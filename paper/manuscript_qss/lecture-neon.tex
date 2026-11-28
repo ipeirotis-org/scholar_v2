@@ -1,0 +1,1620 @@
+% Lecture-style rewrite for Quantitative Science Studies.
+% Companion draft to main.tex; preserves the QSS template, figures, bibliography, and verified findings
+% (from paper/FINDINGS.md and paper/results/) while reorganizing the exposition as a guided lecture.
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{libertine}
+  \usepackage[libertine]{newtxmath}
+\else
+  \usepackage{unicode-math}
+  \setmainfont{Libertinus Serif}
+  \setsansfont{Libertinus Sans}
+  \setmonofont[Scale=MatchLowercase]{Libertinus Mono}
+  \setmathfont{Libertinus Math}
+\fi
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{threeparttable}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{setspace}
+\usepackage[round,authoryear,sort]{natbib}
+\makeatletter
+\DeclareRobustCommand{\harvardand}{\ifNAT@swa\&\else and\fi}
+\makeatother
+\usepackage{etoolbox}
+\usepackage{xcolor}
+\definecolor{linkcolor}{HTML}{8C2D19}
+\definecolor{citecolor}{HTML}{1B4F9C}
+\definecolor{urlcolor}{HTML}{0E6B50}
+\usepackage[colorlinks=true,linkcolor=linkcolor,citecolor=citecolor,urlcolor=urlcolor]{hyperref}
+\expandafter\def\expandafter\UrlNoBreaks\expandafter{\UrlNoBreaks\do\:}
+\AtBeginEnvironment{table}{\hypersetup{hidelinks}}
+\AtBeginEnvironment{thebibliography}{\emergencystretch=2em}
+
+\usepackage[mathlines]{lineno}
+\BeforeBeginEnvironment{equation}{\begin{linenomath*}}
+\AfterEndEnvironment{equation}{\end{linenomath*}}
+\linenumbers
+\onehalfspacing
+\graphicspath{{../figures/}}
+
+\newcommand{\PiP}{\mathrm{PiP}}
+
+\title{Percentile in Percentile: Evaluating Scholars Across Career Stages}
+\author{Panos Ipeirotis\thanks{Department of Technology, Operations, and Statistics, Stern School of Business, New York University, New York, NY, USA. ORCID: \url{https://orcid.org/0000-0002-2966-7402}}\textsuperscript{\kern3pt,\kern1pt}\thanks{Corresponding author: \texttt{panos@stern.nyu.edu}}
+  \and Sen Tian\thanks{Ciphero, New York, NY, USA.}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Academic committees make their highest-stakes decisions---hiring, tenure, fellowships, and early-career
+grants---when a scholar's record is still young. Standard citation metrics such as total citations and the $h$-index
+serve these comparisons poorly: they rise mechanically with seniority, vary sharply across disciplines, drift upward
+across decades, and ignore recent papers until raw citations accumulate. Yet while raw citation counts build slowly, a
+paper's \emph{citation percentile} within its publication year settles quickly, correlating at $0.91$ between ages 3
+and 10. We introduce \emph{Percentile in Percentile} (PiP), a career-stage-normalized indicator built from two simple
+ideas: score each paper by its citation percentile within its publication year, and then compare the scholar with peers
+who started in the same year at \emph{every} impact threshold above a cutoff. Averaging a scholar's head-to-head peer
+standing across those thresholds produces a score in $(0, 1)$ whose mean is guaranteed to be exactly $0.5$ in every
+cohort, at every career age, and in every era. Across 11.1 million Semantic Scholar authors reconstructed year by year,
+PiP's distribution remains virtually unchanged from the 1960 to the 2015 cohort, whereas the mean $h$-index at career
+age 10 rose by about 40\%. In every evaluation setting and across all 15 major fields, PiP predicts the next decade of
+a scholar's research---future top-10\% output, breakthrough top-1\% papers, and average future citation impact---better
+than the $h$-index, and reaches the $h$-index's age-10 accuracy in identifying future high performers 1.6 to 1.8 years
+earlier. Measured early in a career, PiP also better anticipates later national academy memberships, learned-society
+fellowships, and major prizes.
+\end{abstract}
+
+\noindent\textbf{Keywords:} research evaluation; citation percentiles; $h$-index; career age; indicators; Semantic
+Scholar
+
+\section{Introduction}
+\label{sec:intro}
+
+Imagine sitting on a tenure committee comparing two assistant professors in their sixth year, or on a grant panel
+weighing a promising fourth-year researcher against a fifteen-year veteran. Committees rely primarily on reading the
+work and exercising expert judgment, yet bibliometric indicators almost always enter the room alongside them. The most
+familiar indicators---total citations and the $h$-index \citep{hirsch2005index}---seem simple and objective, but they
+quietly distort the very comparisons committees care about most. Both numbers grow mechanically with career length,
+vary dramatically across fields, and inflate across generations as the scientific literature expands: ten years into a
+career, the average $h$-index of a scholar who started in 2010 is 40\% higher than that of a scholar who started in
+1960 (Section~\ref{sec:cohorts}). A raw $h$-index means very little until you ask: \emph{compared to whom, and when?}
+
+The deeper problem is timing. The most consequential career evaluations happen early, when a scholar's best work is
+only a few years old. Under the $h$-index, a scholar's score is the largest $h$ such that $h$ papers have at least $h$
+citations each---geometrically, the corner of the largest $h \times h$ square fitting under the sorted citation curve.
+That single corner discards almost everything else in the record. Citations above $h$ do not count, so a scholar with
+one landmark paper and another with one barely cited paper both have $h = 1$. Worse, papers below the corner do not
+count at all: a brilliant one-year-old paper that already leads its publication year with three citations is completely
+invisible to an author with $h = 4$. Raw citation metrics force committees to wait years for signal that is already
+hiding in plain sight.
+
+Why is that signal already there? Because while raw citation counts accumulate slowly, a paper's \emph{relative
+standing} among papers published in the same year settles remarkably fast. Compare a two-year-old paper only with other
+two-year-old papers, and its citation percentile---the share of same-year papers it out-cites---already correlates at
+$0.85$ with its percentile at age 10; by age 3, that correlation reaches $0.91$ (Section~\ref{sec:paperstability}).
+Percentiles have therefore become the gold standard for normalizing single papers \citep{bornmann2013use,
+waltman2016review,hicks2015bibliometrics}: they resist skew, require no parametric growth model, and do not inflate
+with the calendar.
+
+That brings us to the central design puzzle of this paper. Once we know how to put every \emph{paper} on a clean,
+age-free percentile scale, how should we combine a scholar's portfolio of paper percentiles into a single
+\emph{scholar-level} indicator? Each standard shortcut solves one flaw while introducing another. Summing paper
+percentiles, as in the I3 indicator \citep{leydesdorff2011integrated}, grows without bound as a scholar publishes more
+papers, allowing a flood of mediocre work to outweigh a single breakthrough. Taking the mean percentile ignores volume
+altogether and can actually penalize a scholar for publishing an additional decent paper. Counting papers in the top
+10\% \citep{waltman2012leiden,bornmann2014individual} chooses a single arbitrary threshold, discarding everything below
+it and treating a 91st-percentile paper the same as a 99.9th-percentile landmark.
+
+We propose \emph{Percentile in Percentile} (PiP), an indicator that resolves this trade-off by applying the percentile
+idea twice: once to papers within their publication year, and once to scholars within their career cohort---the peers
+whose first research article appeared in the same year. Pick any impact threshold $\theta$ above a chosen quality
+cutoff $\tau$ (by default, the median, $\tau = 0.5$). Count how many papers the scholar has at or above percentile
+$\theta$, and ask what fraction of their career peers have fewer such papers (counting ties as one half). Doing this at
+every threshold from $\tau$ to $1$ traces the scholar's \emph{standing curve} against their cohort. PiP is simply the
+average height of that curve above $\tau$. Where the $h$-index reads one corner of a career, PiP reads the entire
+impact profile above the cutoff. And because the cutoff $\tau$ decides where credit begins, it acts as a single,
+transparent dial between quantity and impact.
+
+The rest of the paper proceeds as a structured investigation of this idea, moving from first principles to large-scale
+empirical evidence:
+\begin{enumerate}
+  \item \textbf{How PiP is built} (Section~\ref{sec:pip}): We construct PiP through a four-scholar worked example
+  whose numbers can be checked by hand, show how standing curves work on real careers, prove the score's core
+  guarantees (including why its cohort average is always exactly $0.5$), and place existing indicators inside the same
+  unifying framework.
+  \item \textbf{A testbed without hindsight} (Section~\ref{sec:data}): We reconstruct 11.1 million Semantic Scholar
+  careers year by year from 1950 to 2025 using only information available at each evaluation date, complemented by
+  16,218 author-curated Google Scholar profiles and 65 senior scientific honors from Wikidata.
+  \item \textbf{Does PiP behave like a trustworthy ruler?} (Section~\ref{sec:measurement}): We test whether paper
+  percentiles really settle fast, show how turning the cutoff dial $\tau$ shifts the score from quantity to impact,
+  and verify that PiP's distribution stays flat across 56 cohorts (1960--2015) while remaining far steadier over a
+  career than the $h$-index.
+  \item \textbf{Does PiP predict what committees care about?} (Section~\ref{sec:outcomes}): We test whether PiP
+  anticipates purely \emph{future} papers over the next decade, measure how many years earlier it identifies future
+  high performers, and check whether early-career PiP anticipates non-citation recognition in the form of academies,
+  fellowships, and prizes.
+  \item \textbf{Fields, stress tests, and responsible use} (Sections~\ref{sec:fields_robustness}--\ref{sec:discussion}):
+  We show how field normalization removes cross-disciplinary bias, stress-test every headline result against
+  self-citations, looser eligibility rules, author disambiguation, and career attrition, situate PiP within the
+  bibliometrics literature, and outline how it should---and should not---be used in real evaluations.
+\end{enumerate}
+
+To keep the narrative clear and uninterrupted, secondary technical mechanics---why naive horizontal normalization of
+the citation curve breaks down, exact grid convergence, out-of-sample cutoff selection, matching protocols, full tables
+across all settings, and machine-checked Lean~4 proofs---are collected in Appendices~\ref{app:naive}--\ref{app:proofs}
+and signposted wherever they are relevant.
+
+\section{Building PiP from first principles}
+\label{sec:pip}
+
+How do we turn a messy list of papers published in different years into a fair, readable score for a scholar? Rather
+than jumping straight to an integral, let us build PiP in two intuitive steps: first putting individual papers on a
+common scale, and then running a head-to-head tournament against career peers at every level of impact.
+
+\subsection{Step one: Putting papers of different ages on a common ruler}
+\label{sec:paper_pct}
+
+A paper published ten years ago has had ten years to gather citations; a paper published last year has had one. Raw
+citation counts treat them as if they competed on the same track. Replacing raw citations with \emph{within-year
+citation percentiles} immediately fixes the track. At any evaluation year, an article's percentile is the share of
+articles from the same publication year that have strictly fewer citations at that moment. An article at percentile
+$0.90$ out-cites 90\% of articles published in its year; an uncited article sits at $0$.
+
+Because every paper is judged strictly against same-year peers, a one-year-old paper competes only with other
+one-year-old papers, and a 1975 paper competes only with other 1975 papers. No age-correction curve or inflation factor
+is needed. Better yet, a standout recent paper jumps straight to the top of the $[0, 1]$ scale instead of waiting years
+to clear an $h$-index hurdle. For the main analysis we pool all fields within a publication year;
+Section~\ref{sec:fields} extends the exact same definition to within-field percentiles.
+
+\subsection{Step two: A head-to-head tournament at every impact threshold}
+\label{sec:tournament}
+
+Now suppose we have converted every paper in a scholar's record into a within-year percentile. How do we compare two
+scholars who started publishing in the same year?
+
+Consider a tiny career cohort of just four peers---Cara, Ben, Alice, and Dan---evaluated at the same career age
+(Table~\ref{tab:toy}). Each represents an archetype every evaluation committee recognizes:
+\begin{itemize}
+  \item \textbf{Cara} combines steady output with consistently strong impact: three papers at the 90th, 80th, and 60th
+  percentiles.
+  \item \textbf{Ben} has low volume but one breakout paper: a 95th-percentile hit alongside one modest paper at the
+  30th percentile.
+  \item \textbf{Alice} is steadily productive with middling impact: four papers at percentiles $0.60$, $0.60$, $0.40$,
+  and $0.20$.
+  \item \textbf{Dan} publishes the most---five papers---but every single one sits below the median of its year
+  ($0.45$, $0.40$, $0.30$, $0.20$, and $0.10$).
+\end{itemize}
+
+Before defining PiP, glance at the right-hand columns of Table~\ref{tab:toy} to see how standard indicators rank these
+four scholars. Total article count puts Dan first (5) and Ben last (2), turning impact upside down. Summing paper
+percentiles (I3) rewards Dan ($1.45$) and Alice ($1.80$) more than Ben ($1.25$)---five below-median papers outscore a
+top-5\% breakthrough. Counting top-10\% papers ties Cara and Ben at $1$ (ignoring Cara's two other strong papers and
+Ben's slight edge at the top) while tying Alice and Dan at $0$. Mean percentile puts Cara first ($0.77$) and Ben
+second ($0.63$), yet if Ben had simply never written his 30th-percentile paper, his mean would leap to $0.95$ and beat
+Cara---a perverse penalty for publishing a second paper.
+
+\begin{table}[t]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{3pt}
+  \begin{threeparttable}
+  \caption{A four-scholar cohort illustrating how PiP ($\tau = 0.50$) compares with standard percentile indicators.
+  Middle columns show each scholar's mid-rank standing $g(\theta)$ on each threshold interval above $\tau = 0.50$
+  (interval width in parentheses). PiP is the width-weighted average of $g(\theta)$ over $[0.50, 1.00]$; the four
+  scores average exactly $0.5000$.}
+  \label{tab:toy}
+  \begin{tabular}{llcccccccccc}
+    \toprule
+    & & \multicolumn{5}{c}{Standing $g(\theta)$ on threshold interval (width)} & & \multicolumn{4}{c}{Standard indicators} \\
+    \cmidrule(lr){3-7}\cmidrule(lr){9-12}
+    Scholar & Percentiles & $(.5,.6]$ & $(.6,.8]$ & $(.8,.9]$ & $(.9,.95]$ & $(.95,1]$ & \textbf{PiP} & $N$ & I3 & Top10 & Mean \\
+    & & $(.10)$ & $(.20)$ & $(.10)$ & $(.05)$ & $(.05)$ & $(\tau{=}.5)$ & & & & \\
+    \midrule
+    Cara  & $.90, .80, .60$           & $.875$ & $.875$ & $.750$ & $.375$ & $.500$ & \textbf{.7625} & 3 & 2.30 & 1 & .77 \\
+    Ben   & $.95, .30$                & $.375$ & $.625$ & $.750$ & $.875$ & $.500$ & \textbf{.6125} & 2 & 1.25 & 1 & .63 \\
+    Alice & $.60, .60, .40, .20$      & $.625$ & $.250$ & $.250$ & $.375$ & $.500$ & \textbf{.3625} & 4 & 1.80 & 0 & .45 \\
+    Dan   & $.45, .40, .30, .20, .10$ & $.125$ & $.250$ & $.250$ & $.375$ & $.500$ & \textbf{.2625} & 5 & 1.45 & 0 & .29 \\
+    \midrule
+    \multicolumn{2}{l}{Cohort average} & $.500$ & $.500$ & $.500$ & $.500$ & $.500$ & \textbf{.5000} & -- & -- & -- & -- \\
+    \bottomrule
+  \end{tabular}
+  \end{threeparttable}
+\end{table}
+
+Now watch what happens when we instead run a simple head-to-head tournament across every impact threshold $\theta$
+above a quality cutoff $\tau = 0.50$ (the median of the publication year). Pick any threshold $\theta \in [0.50, 1]$
+and ask: \emph{how many articles does each scholar have at or above percentile $\theta$?} Call that count $n(\theta)$.
+Then match the scholar head-to-head against every peer in the cohort (including themselves): score $1$ for each peer
+with strictly fewer qualifying papers, $\frac{1}{2}$ for each peer with the exact same count, and $0$ for each peer
+with more. The average outcome across all $N$ peers is the scholar's \emph{standing} at threshold $\theta$, written
+$g(\theta)$---equivalently, their mid-rank percentile \citep{hazen1914storage} on the count $n(\theta)$:
+\begin{linenomath*}
+\[
+  g(\theta) = \text{share of peers with fewer papers at or above }\theta + \tfrac{1}{2}\,(\text{share of peers with equally many}).
+\]
+\end{linenomath*}
+
+Walk across the five intervals in Table~\ref{tab:toy} to feel how $g(\theta)$ moves:
+\begin{itemize}
+  \item Just above the median, on $(0.50, 0.60]$, Cara has 3 qualifying papers, Alice has 2, Ben has 1, and Dan has 0.
+  Alice beats Ben and Dan and ties herself: $g(\theta) = (2 + 0.5)/4 = 0.625$. Ben beats only Dan: $0.375$.
+  \item Cross $0.60$ into $(0.60, 0.80]$, and Alice's two 60th-percentile papers drop away. Now Cara has 2 papers, Ben
+  still has 1, and both Alice and Dan have 0. Ben's standing jumps from $0.375$ to $(2 + 0.5)/4 = 0.625$, while Alice
+  drops to tie Dan at $(0 + 1)/4 = 0.250$.
+  \item On $(0.80, 0.90]$, Cara and Ben tie with 1 paper each ($g = 0.750$).
+  \item On $(0.90, 0.95]$, Cara's 90th-percentile paper drops off, leaving Ben alone at the top with $g = 0.875$.
+  \item Finally, above $0.95$, nobody has a paper, so all four tie at $g = 0.500$.
+\end{itemize}
+
+Averaging each scholar's standing across the entire interval from the cutoff $\tau$ to $1$ defines the \emph{PiP
+score}:
+\begin{equation}
+  \PiP = \frac{1}{1-\tau} \int_\tau^1 g(\theta)\, d\theta .
+  \label{eq:pip}
+\end{equation}
+In our four-scholar cohort, weighting each column by its width and dividing by $1 - 0.50 = 0.50$ gives Cara $0.7625$,
+Ben $0.6125$, Alice $0.3625$, and Dan $0.2625$. Notice four things immediately. First, the ranking---Cara $>$ Ben $>$
+Alice $>$ Dan---matches scholarly intuition cleanly. Second, Dan sits on the cohort floor ($0.2625$) and would receive
+the exact same score whether he published five below-median papers or fifty. Third, Ben's lone top-5\% paper lifts him
+well above Alice's four modest papers because it keeps winning at high thresholds where peers have nothing. Fourth,
+look at the bottom row: on every single interval, and therefore in the final PiP score, the cohort mean is
+\emph{exactly $0.5000$}.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{fig_standing_curves.pdf}
+  \caption{Standing curves of three real scholars who published their first article in 1995, evaluated in 2005 (career
+  age 10), near the lower quartile, the median, and the top decile of their cohort: at the (a) 27th, (b) 49th, and (c)
+  90th percentile of cohort PiP scores. At each threshold $\theta$, the blue curve $g(\theta)$ shows the share of
+  eligible 1995-cohort peers with fewer articles at or above percentile $\theta$, plus half the share with equally
+  many. PiP ($\tau = 0.5$) is the average height of the curve across the shaded region $\theta \ge 0.5$ (dashed line).
+  Orange triangles mark each author's articles (\#1 = highest citation percentile), and vertical orange segments mark
+  the downward steps where $\theta$ passes one of the author's own papers.}
+  \label{fig:curves}
+\end{figure}
+
+Figure~\ref{fig:curves} scales this exact picture up from four toy scholars to three real authors from the 1995
+Semantic Scholar cohort, evaluated in 2005 at career age 10: one near the 27th percentile (6 articles, $\PiP = 0.30$),
+one near the median (7 articles, $\PiP = 0.47$), and one at the 90th percentile (13 articles, $\PiP = 0.86$). The
+standing curve $g(\theta)$ has a distinctive \emph{sawtooth} shape, and once you notice why, you can read any scholar's
+career at a glance. Between two of an author's own papers (marked by orange triangles along the horizontal axis),
+raising the threshold $\theta$ leaves the author's count unchanged while peers' papers steadily drop below the bar---so
+the author's standing can only climb. The curve can fall \emph{only} at an orange marker, where $\theta$ crosses one
+of the author's own papers (with steeper drops where several papers share a percentile, such as \#8--10 and \#2--4 in
+panel~c). Look closely at the median author in panel~b: they have two papers in the top 10\% ($\theta = 0.90$), where
+63\% of peers have fewer than two and 14\% have exactly two, lifting their standing to $g(0.90) = 0.63 + 0.14/2 =
+0.70$, even though their standing at $\theta = 0.75$ is only $0.37$. Above their top paper, at $\theta = 0.975$, they
+have nothing---and neither do three quarters of their peers---so they tie at $0.38$. Averaged across all thresholds
+above $\tau = 0.5$, the shaded area yields $\PiP = 0.47$.
+
+A natural question arises at this point: instead of comparing counts at every threshold $\theta$, why not keep the
+familiar citation-rank plot (paper percentile on the vertical axis, paper rank $k$ on the horizontal axis) and simply
+normalize the horizontal axis by the distribution of peers' \emph{total} article counts? That seemingly direct approach
+turns out to suffer from three fatal flaws: the resulting area is capped by raw paper count ($r = 0.90$ with volume vs.\
+$0.13$ with mean percentile), it assigns \emph{zero} weight to a scholar's very best papers because no eligible peer
+has fewer than three articles, and adding a quality cutoff makes the score halve between 1960 and 2010.
+Appendix~\ref{app:naive} walks through that failed alternative visually (Figure~\ref{fig:construction}) so readers can
+see directly why threshold-by-threshold peer comparison is necessary.
+
+\subsection{Five practical guarantees}
+\label{sec:properties}
+
+Before testing PiP on millions of real careers, a committee member should ask what mathematical behavior the score
+guarantees. Every property below holds for any fixed peer group containing the author, is proved in
+Appendix~\ref{app:proofs}, and has been formally verified in Lean~4 \citep{ipeirotis2026replication}:
+
+\begin{enumerate}
+  \item \textbf{A built-in benchmark: cohort mean $= 0.5$, always.} Because every head-to-head matchup between two
+  peers at threshold $\theta$ sums to $1$ (either a win and a loss, or two halves for a tie), the average standing of
+  any peer group is \emph{identically} $0.5$ at every threshold $\theta$. Averaging over $[\tau, 1]$ preserves that
+  exact mean: $\frac{1}{N}\sum_a \PiP(a) = 0.5$ in every start year, at every career age, and for every cutoff $\tau$.
+  As a consequence, a raw PiP score tracks a scholar's actual percentile in their cohort remarkably closely---within
+  $0.04$ on average at career age 10 across cohorts from 1960 to 2015, so a score of $0.60$ sits right around the 64th
+  percentile (Section~\ref{sec:tau}). Counting ties as zero instead of one half would break this calibration: the
+  cohort mean would drift downward as ties proliferate, without improving rankings or prediction
+  (Appendix~\ref{app:mechanics}).
+
+  \item \textbf{Strict bounds and a transparent floor.} Because the author is part of the peer group and ties with
+  themselves, $1/(2N) \le \PiP \le 1 - 1/(2N)$, so $0 < \PiP < 1$ strictly. The minimum possible score in a cohort goes
+  to authors whose papers all sit strictly below $\tau$: at every threshold above $\tau$ they tie with all peers who
+  also have nothing there. At career age 10 and $\tau = 0.5$, this cohort floor sits between $0.07$ and $0.11$, and at
+  most $1.3\%$ of a cohort occupies it.
+
+  \item \textbf{Monotonicity.} Holding peers and the percentiles of an author's other papers fixed, adding a new paper
+  or raising an existing paper's percentile can never lower PiP, because the author's qualifying count $n(\theta)$ can
+  only rise or stay flat at every threshold. (One subtle caveat arises for \emph{raw citations} rather than fixed
+  percentiles: if a paper gains a citation and ties another of the \emph{same} author's papers from the \emph{same}
+  publication year, strict within-year percentiles drop the tied paper slightly and can produce a tiny dip;
+  Appendix~\ref{app:proofs} gives an explicit four-paper counterexample.)
+
+  \item \textbf{No reward for below-bar volume, real credit for breakthroughs.} At $\tau = 0.5$, any paper below the
+  median of its publication year adds literally zero. Against a simulated cohort of 2,000 eligible peers
+  (Appendix~\ref{app:naive}), publishing 40 papers at the 10th percentile produces the exact same floor score ($0.24$)
+  as publishing five below-median papers. Conversely, a single standout paper earns credit at every threshold up to its
+  percentile: against that same simulated cohort, a single paper at the 97.5th, 99th, or 99.9th percentile scores
+  $0.52$, $0.54$, or $0.55$---whereas a single 50th-percentile paper stays at $0.24$, and the $h$-index scores all four
+  records identically ($h = 1$).
+
+  \item \textbf{Genuine balance of quantity and impact.} Because PiP evaluates peer standing at every threshold above
+  $\tau$, a scholar with fewer but stronger papers can outrank a higher-volume peer: at $\tau = 0.5$, 54--55\% of
+  eligible authors (career ages 5 to 30) achieve a PiP score higher than their standing on total article count $g(0)$.
+  At career age 10, PiP correlates $0.64$ with total article count, $0.58$ with top-2.5\% article count, and $0.46$
+  with mean paper percentile (Section~\ref{sec:tau}).
+\end{enumerate}
+
+\subsection{One unifying lens---and a diagnostic ablation}
+\label{sec:relation}
+
+Step back for a moment and notice something remarkably clean. Let $n(\theta)$ denote the number of an author's articles
+at or above paper percentile $\theta$, and let $g(\theta)$ denote their peer standing on $n(\theta)$. Nearly every
+percentile-based scholar indicator in the literature can be written as a simple summary of those two curves
+(Table~\ref{tab:taxonomy}). Total article count reads $n(0)$ at a single point; a top-10\% count reads $n(0.90)$ at a
+single point; I3 integrates the raw count curve across all thresholds, $\int_0^1 n(\theta)\,d\theta$ (which equals the
+sum of paper percentiles and grows without bound); and the $h$-index reads one corner of the analogous curve in raw
+citation space.
+
+\begin{table}[t]
+  \centering
+  \small
+  \caption{A unifying view of scholar indicators in terms of the qualifying-count curve $n(\theta)$ (the author's
+  number of articles at or above percentile $\theta$) and the peer-standing curve $g(\theta)$.}
+  \label{tab:taxonomy}
+  \begin{tabular}{llll}
+    \toprule
+    Indicator & Formula in terms of curves & Thresholds used & Comparison with peers \\
+    \midrule
+    Article count & $n(0)$ & one ($\theta = 0$) & none, or once by rank \\
+    Top-10\% count & $n(0.90)$ & one ($\theta = 0.90$) & none, or once by rank \\
+    I3 (percentile sum) & $\int_0^1 n(\theta)\,d\theta$ & all & none, or once by rank \\
+    PiP-simple & $\frac{1}{1-\tau}\int_\tau^1 n(\theta)\,d\theta$ & $\theta \ge \tau$ & once, by rank \\
+    \textbf{PiP} & $\frac{1}{1-\tau}\int_\tau^1 g(\theta)\,d\theta$ & $\theta \ge \tau$ & \textbf{at every threshold} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Table~\ref{tab:taxonomy} immediately suggests a sharp scientific control. Suppose PiP outperforms the $h$-index in our
+empirical tests. How will we know whether the gain comes from (a) using within-year paper percentiles with a cutoff
+$\tau$, or (b) comparing the scholar with peers \emph{at every threshold}? To separate the two mechanisms, we define
+\emph{PiP-simple}: it keeps the exact same paper percentiles and cutoff $\tau$, averages the raw count curve
+$\frac{1}{1-\tau}\int_\tau^1 n(\theta)\,d\theta$ (equivalently, summing each article's excess above $\tau$, divided by
+$1-\tau$), and ranks that single sum within the cohort once. Watching where PiP and PiP-simple agree---and where they
+part ways---will tell us exactly what threshold-by-threshold peer comparison buys (Sections~\ref{sec:prediction}
+and~\ref{sec:early}).
+
+For large-scale computation across millions of authors, we approximate the integral in Eq.~\eqref{eq:pip} on a uniform
+40-bin grid of width $0.025$ (averaging $g(\theta)$ across the 20 thresholds $0.50, 0.525, \ldots, 0.975$ at $\tau =
+0.5$). As Appendix~\ref{app:proofs} proves, this grid average equals the exact integral when paper percentiles are
+rounded up to the top of their bin; empirically, it correlates at $0.9996$ with the unrounded exact integral at career
+age 10 and changes predictive metrics by at most $0.004$ (Appendix~\ref{app:mechanics}).
+
+We now have a transparent score with clean mathematical properties and a sharp ablation to diagnose it. Next, we need a
+large-scale historical laboratory in which we can put it to the test without peeking into the future.
+
+\section{The empirical testbed: Reconstructing science without hindsight}
+\label{sec:data}
+
+To test whether an indicator truly helps committees evaluate scholars in real time, we must enforce one strict rule:
+when evaluating an author in year $Y$, every paper percentile, peer cohort, $h$-index, and PiP score may use
+\emph{only} articles published up to year $Y$ and citations received up to year $Y$. No future information may leak
+backward into the score.
+
+\paragraph{Papers and research articles.}
+Our primary corpus is the 27 October 2026 release of the Semantic Scholar Academic Graph \citep{kinney2023semantic,
+s2datasets2026}, comprising 226.0 million papers published from 1950 to 2025. Counting citations by the publication year
+of each citing paper reconstructs every paper's cumulative citation history at each age through 2025 (matching 97.5\%
+of Semantic Scholar's reported citation totals for 2000--2005 papers, $r = 0.999$; the remaining 2.5\% come from 2026
+and undated citing papers).
+
+Many records in bibliographic databases are not research articles---they include editorials, news items, letters, and
+untyped entries. Mixing those into reference sets distorts percentiles: among all records published in 2000, 63\% are
+uncited at age 5, compared with only 30\% of actual research articles. We therefore restrict the analysis to the 71.5
+million records typed as journal articles, conference papers, reviews, studies, clinical trials, meta-analyses, or case
+reports (excluding editorials, news, and letters). Each carries zero or more of Semantic Scholar's 23 fields of study
+\citep{s2graphapi}. From here on, ``papers'' means these research articles.
+
+\paragraph{Authors, careers, and eligibility.}
+Linking authors to their articles yields 277.8 million author--article pairs, built from Semantic Scholar's automatic
+author disambiguation \citep{kinney2023semantic}. An author's \emph{start year} is the year of their first article, and
+their \emph{career age} at evaluation is the number of years elapsed since that start year (so a scholar starting in
+1995 has career age 10 in 2005). We follow every author from career age 1 to 30, or until 2025, whichever comes first.
+Our reconstruction is strictly point-in-time for publications and citations, though author identities, publication
+types, and fields necessarily come from the 2026 snapshot.
+
+One practical choice requires candor upfront: \emph{who enters the peer cohort?} In bibliographic graphs, millions of
+records belong to one-off coauthors (such as students who publish a single paper and leave research). Following
+standard practice, our main analysis defines an author as \emph{eligible} in a given evaluation year once they have at
+least three articles and an $h$-index of at least three based on citations received through that year (which
+automatically implies at least three articles, and once met, persists forever). Across all years, 11.1 million authors
+meet this bar at some career age, producing 111.6 million author-age observations.
+
+Notice the trade-off built into that rule: requiring $h \ge 3$ filters out transient records, \emph{but} it is
+demanding very early in a career and in slow-citing disciplines. Among authors starting in 1975--2000 who have at least
+three articles, the $h \ge 3$ requirement excludes 79\% at career age 3 and 43\% at career age 10---ranging from 22\% in
+biology to 64\% in economics and 97\% in history and philosophy. Worse, it filters the sample using one of the
+indicators ($h$-index) we are comparing! To make sure our conclusions do not depend on that filter, we repeat our main
+prediction and early-detection tests under a citation-free \emph{three-article rule} that requires only three articles
+(Sections~\ref{sec:early} and~\ref{sec:robustness}).
+
+\paragraph{Two external validation datasets.}
+Finally, because Semantic Scholar relies on automatic disambiguation and because citation metrics should also be tested
+against non-citation outcomes, we pair it with two independent sources:
+\begin{itemize}
+  \item \textbf{Author-curated Google Scholar profiles:} 16,218 profiles (mostly university faculty) collected for
+  \url{https://www.pip-score.org}, seeded from US faculty directories and expanded via site lookups and Wikidata.
+  Because scholars curate their own Google Scholar pages \citep{googlescholarprofiles}, matching them to Semantic
+  Scholar checks whether automatic disambiguation distorts rankings (Section~\ref{sec:robustness}; matching details in
+  Appendix~\ref{app:mechanics}).
+  \item \textbf{Senior scientific honors from Wikidata:} 65 curated research honors queried from Wikidata
+  \citep{wikidata2026}---national academies, learned-society fellowships, and major prizes, excluding citation-based
+  awards---used to test whether early-career PiP anticipates peer recognition decades later
+  (Section~\ref{sec:honors}).
+\end{itemize}
+
+With 11.1 million reconstructed careers in hand, we are ready to put PiP through two batteries of tests: first, does it
+behave like a trustworthy measurement ruler over time? Second, does it actually predict future research and
+recognition?
+
+\section{Does PiP behave like a trustworthy ruler?}
+\label{sec:measurement}
+
+Before asking whether PiP predicts the future, we need to verify three foundational claims embedded in its design: that
+paper percentiles settle quickly enough to score young work, that the cutoff $\tau$ behaves as a clean dial between
+quantity and impact, and that the resulting scholar score neither inflates across decades nor jumps erratically over a
+career.
+
+\subsection{Do paper percentiles settle fast enough to judge young work?}
+\label{sec:paperstability}
+
+PiP's promise of early credit hinges on an empirical bet: that a paper's percentile at age 2 or 3 already resembles its
+percentile at age 10 or 30. To test that bet, we take all 7.2 million articles published from 1980 to 1995, compute
+each article's within-year Hazen mid-rank percentile \citep{hazen1914storage} at every age (whose Pearson correlation
+equals the Spearman rank correlation of citation counts), and measure how tightly early percentiles track age-10 and
+age-30 percentiles (Figure~\ref{fig:paperstability}, Table~\ref{tab:paperstability}).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{fig_paper_stability.pdf}
+  \caption{How quickly a paper's citation percentile settles. (a) Correlation between an article's within-year
+  percentile at an early age and its percentile at age 10 or age 30 (7.2 million articles published 1980--1995, averaged
+  over publication years). (b) The same correlation computed within each field and publication year for articles
+  published 1985--1995 (fields with more than 20,000 articles).}
+  \label{fig:paperstability}
+\end{figure}
+
+\begin{table}[t]
+  \centering
+  \small
+  \caption{Agreement between an article's within-year citation percentile at an early age and at age 10 or 30 (7.2
+  million articles, publication years 1980--1995). Slope is from regressing the later percentile on the earlier one.}
+  \label{tab:paperstability}
+  \begin{tabular}{lccc}
+    \toprule
+    Ages compared & Correlation & OLS slope & Mean absolute change \\
+    \midrule
+    1 vs.\ 10  & 0.724 & 0.846 & 0.161 \\
+    2 vs.\ 10  & 0.850 & 0.911 & 0.115 \\
+    3 vs.\ 10  & 0.908 & 0.944 & 0.086 \\
+    5 vs.\ 10  & 0.959 & 0.975 & 0.051 \\
+    \addlinespace
+    3 vs.\ 30  & 0.835 & 0.882 & 0.125 \\
+    5 vs.\ 30  & 0.889 & 0.918 & 0.100 \\
+    10 vs.\ 30 & 0.942 & 0.956 & 0.068 \\
+    20 vs.\ 30 & 0.984 & 0.989 & 0.030 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The bet pays off strikingly. After just one year, a paper's percentile already correlates at $0.72$ with its age-10
+standing; after two years, $0.85$; after three years, $0.91$; and after five years, $0.96$. Even looking thirty years
+ahead, the correlation is $0.84$ at age 3 and $0.89$ at age 5. Equally reassuring, the regression slope of age-10 on
+age-3 percentile is $0.94$: early standouts do not suffer strong regression to the mean, though individual papers still
+move by an average of $8.6$ percentile points between ages 3 and 10. This pattern is not a quirk of one era---the
+age-3-to-age-10 correlation sits between $0.875$ and $0.912$ in every publication year from 1960 to 1995---and early
+signals have actually grown \emph{faster} over time, with the age-1-to-age-10 correlation rising from $0.72$ in
+1980--1995 to $0.83$ for 2015 papers.
+
+There is, however, an important disciplinary caveat visible in Figure~\ref{fig:paperstability}b, echoing
+\citet{wang2013window} and \citet{abramo2011window}. Fast-citing sciences settle within three years---biology ($0.93$),
+chemistry ($0.92$), and physics, medicine, and computer science ($0.91$)---whereas slower fields such as history
+($0.79$) and art ($0.75$) take about five years to reach comparable stability (by age 5, correlations with age 10 reach
+$0.92$ in philosophy, $0.91$ in law, $0.88$ in history, and $0.86$ in art). In the humanities and law, therefore, very
+recent papers carry noisier percentiles, a point we return to when discussing practical use
+(Section~\ref{sec:discussion}).
+
+Paper percentiles settle quickly. That invites the next design question: when we aggregate them into PiP, what does our
+one tunable parameter---the cutoff $\tau$---actually do?
+
+\subsection{How does the cutoff \texorpdfstring{$\tau$}{tau} trade off quantity and impact?}
+\label{sec:tau}
+
+Remember how $\tau$ enters Eq.~\eqref{eq:pip}: papers below percentile $\tau$ earn zero credit, and PiP averages the
+author's peer standing from $\tau$ to $1$. Intuitively, a low cutoff rewards breadth of output, while a high cutoff
+focuses exclusively on standout papers. To see that dial in action, we compute PiP at six cutoffs---$\tau = 0, 0.25,
+0.5, 0.6, 0.75,$ and $0.9$---for 3.43 million eligible authors at career age 10 (start years 1975--2010) and examine
+both what the score tracks and how well it predicts the next decade (Figure~\ref{fig:tau}, Table~\ref{tab:tau}).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{tau_sweep.pdf}
+  \caption{Turning the cutoff dial $\tau$ moves PiP smoothly from quantity toward impact (eligible authors at career
+  age 10, start years 1975--2010). (a) Within-cohort Spearman correlation of PiP with total article count, top-2.5\%
+  article count, and mean paper percentile. (b--d) Predictive accuracy over the next ten years (start years
+  1975--2000; Section~\ref{sec:prediction}) compared with the $h$-index (dotted horizontal line). In the shaded region
+  ($\tau > 0.6$), growing ties at the cohort floor cause the score's distribution to drift across cohorts.}
+  \label{fig:tau}
+\end{figure}
+
+\begin{table}[t]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{threeparttable}
+  \caption{How the cutoff $\tau$ shapes PiP at career age 10. Columns 2--4: within-cohort Spearman correlation with
+  record characteristics (3.43 million authors, start years 1975--2010). Columns 5--7: prediction of the next ten years
+  (1.45 million authors, start years 1975--2000). Final column: cohort median PiP from 1960 to 2010.}
+  \label{tab:tau}
+  \begin{tabular}{lccccccc}
+    \toprule
+    & \multicolumn{3}{c}{Correlation with current record} & \multicolumn{3}{c}{Prediction of next 10 years} & \\
+    \cmidrule(lr){2-4}\cmidrule(lr){5-7}
+    $\tau$ & Articles & Mean pct. & Top 2.5\% & Top-10\% count & Top-1\% AUC & Mean pct. & Cohort median \\
+    \midrule
+    0 & 0.858 & 0.211 & 0.477 & \textbf{0.444} & 0.765 & 0.219 & $0.49 \to 0.47$ \\
+    0.25 & 0.778 & 0.327 & 0.522 & 0.442 & 0.769 & 0.262 & $0.49 \to 0.47$ \\
+    \textbf{0.5} & 0.643 & 0.463 & 0.585 & 0.427 & \textbf{0.771} & 0.318 & $0.48 \to 0.48$ \\
+    0.6 & 0.581 & 0.504 & 0.616 & 0.415 & 0.771 & 0.337 & $0.48 \to 0.48$ \\
+    0.75 & 0.481 & \textbf{0.535} & 0.672 & 0.389 & 0.766 & \textbf{0.354} & $0.47 \to 0.47$ \\
+    0.9 & 0.374 & 0.488 & \textbf{0.773} & 0.339 & 0.751 & 0.331 & $0.48 \to 0.41$ \\
+    \midrule
+    $h$-index & -- & -- & -- & 0.352 & 0.719 & 0.230 & -- \\
+    \bottomrule
+  \end{tabular}
+  \end{threeparttable}
+\end{table}
+
+Figure~\ref{fig:tau}a shows the dial working exactly as theory predicts. As $\tau$ rises from $0$ to $0.9$, PiP's
+correlation with total article count falls monotonically from $0.86$ to $0.37$, while its correlation with top-2.5\%
+papers climbs from $0.48$ to $0.77$ and its correlation with mean paper percentile peaks at $\tau = 0.75$ ($0.54$).
+Panels~b--d preview that the exact same trade-off governs prediction of future work: low $\tau$ best predicts the
+\emph{count} of future top-10\% papers, $\tau = 0.75$ best predicts future \emph{average citation impact}, and the broad
+middle range $\tau \in [0.25, 0.6]$ maximizes the AUC for publishing a future top-1\% breakthrough.
+
+Why not set $\tau$ very high, say at $0.9$, if a committee cares only about elite papers? Look at the shaded right-hand
+region of Figure~\ref{fig:tau} and at Figure~\ref{fig:calibration}. Although the cohort \emph{mean} stays pinned at
+$0.50$ at every cutoff, raising $\tau$ above $0.6$ pushes a rapidly growing share of scholars onto the cohort floor
+with zero qualifying papers. Between the 1960 and 2010 cohorts, the share of eligible age-10 authors sitting on the
+floor rises from under $0.1\%$ to $15\%$ at $\tau = 0.75$ (nudging the lower quartile from $0.29$ to $0.26$), and from
+$6\%$ to $42\%$ at $\tau = 0.9$, where all 42\% bunch onto a single floor score of $0.28$ and pull the cohort median
+down from $0.48$ to $0.41$.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{fig_calibration.pdf}
+  \caption{How closely a raw PiP score matches a scholar's true percentile in their cohort across six cutoffs $\tau$
+  (5.28 million eligible authors at career age 10, start years 1960--2015). Solid blue line: mean cohort percentile at
+  each score under the standard half-tie rule; dashed orange line: under a zero-tie rule (Appendix~\ref{app:mechanics});
+  dotted diagonal: exact equality. From $\tau = 0$ to $0.75$, 80--84\% of authors score within $0.05$ of their cohort
+  percentile; at $\tau = 0.9$, ties on the floor break calibration (only 27\% within $0.05$).}
+  \label{fig:calibration}
+\end{figure}
+
+Figure~\ref{fig:calibration} shows the practical payoff of keeping $\tau$ in the stable zone. Across $\tau = 0$ to
+$0.75$, a raw PiP score can be read almost directly as a cohort percentile: the two differ by only $0.036$--$0.040$ on
+average (and never by more than $0.12$), with 80--84\% of authors falling within $0.05$ of their exact cohort
+percentile. (There is slight compression near the bottom, where a score of $0.15$ at $\tau = 0.5$ corresponds to about
+the 7th percentile, while above the median scores sit up to $0.04$ below the percentile, so $\PiP = 0.60$ is near the
+64th percentile.) At $\tau = 0.9$, the floor pile-up shatters that calibration: only 27\% of authors stay within $0.05$
+of their cohort percentile.
+
+This is why we adopt $\tau = 0.5$ as our default throughout the paper. It has a one-line explanation anyone on a
+committee can remember---\emph{only papers in the top half of their publication year earn credit}---strikes a clean
+balance between quantity ($0.64$) and top-2.5\% impact ($0.58$), peaks on predicting future top-1\% breakthroughs, and
+keeps the score distribution stable across cohorts. Evaluators who prefer to emphasize volume or impact can move $\tau$
+downward or up to roughly $0.6$ (pre-committed in advance). What if we had chosen $\tau$ strictly out-of-sample on
+earlier cohorts (1975--1990) before ever looking at later cohorts? Appendix~\ref{app:mechanics} runs that exact
+holdout test: it selects $\tau = 0.6$ at age 10, with $\tau = 0.5$ within $0.002$ and every single comparative
+conclusion on the post-1990 test cohorts unchanged.
+
+\subsection{Does the ruler drift across decades or wobble over a career?}
+\label{sec:cohorts}
+\label{sec:careerstability}
+
+With $\tau = 0.5$ fixed, we test two essential properties of any measurement scale: comparability across generations
+and stability across an individual's own career.
+
+\paragraph{Half a century without inflation.}
+Committees routinely apply mental rules of thumb---``an $h$-index of 10 by year 10 is strong''---that silently break
+down when publication and citation rates grow. Figure~\ref{fig:cohorts} plots the distribution of PiP ($\tau = 0.5$)
+and the raw $h$-index at career age 10 across every start-year cohort from 1960 to 2015. Over those 56 cohorts, the
+academic workforce expanded nearly a hundredfold, from 4,031 eligible authors in 1960 to 392,360 in 2015. During that
+boom, the mean $h$-index at age 10 inflated by 40\%, from $4.4$ in 1960 to $6.2$ in 2010 ($6.1$ in 2015), and its 90th
+percentile climbed from $7$ to $11$. Over the exact same half-century, PiP's distribution is practically a set of flat
+horizontal lines: the mean is fixed at $0.50$, the lower quartile stays at $0.28$--$0.29$, the median at $0.47$--$0.48$,
+the upper quartile at $0.70$--$0.71$, and the 90th percentile at $0.87$. Only the mean is fixed by algebra; the
+quartiles and top decile are completely free to drift---and as we just saw above $\tau = 0.6$, they do drift when ties
+pile up. At $\tau = 0.5$, a PiP score of $0.60$ at career age 10 was just as rare in 1970 as in 2010, so raw PiP scores
+can be compared directly across start years.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{fig_cohorts.pdf}
+  \caption{Half a century of cohort stability at career age 10 (start years 1960--2015). (a) PiP ($\tau = 0.5$) keeps
+  a virtually flat distribution across 56 cohorts as eligible cohort size grows nearly a hundredfold. (b) Over the same
+  span, the mean raw $h$-index inflates by roughly 40\% and its 90th percentile rises from 7 to 11.}
+  \label{fig:cohorts}
+\end{figure}
+
+\paragraph{Stability over a career.}
+Even an inflation-free ruler is unhelpful if it scrambles scholars' rankings every few years. Table~\ref{tab:careerstability}
+tracks eligible authors from the 1975--1995 cohorts across five career spans, correlating each indicator's within-cohort
+ranking at an earlier age with its ranking later (434,000 authors in the 5-vs-30 span). Over long horizons starting
+early in a career, PiP is dramatically steadier than the $h$-index: between career ages 5 and 30, PiP's rank
+correlation is $0.56$, versus just $0.37$ for the $h$-index and $0.45$ for total citations. Why does the $h$-index
+wobble so badly early on? Partly because it is coarse and integer-valued---at career age 5, huge numbers of eligible
+scholars are tied at $h = 3$ or $h = 4$---and partly because recent work has not yet crossed the corner. Over the short
+5-to-10-year span, raw citations slightly edge PiP ($0.80$ vs.\ $0.78$), before falling behind over longer horizons.
+Total article count is even steadier than PiP at every span ($0.64$ at 5 vs.\ 30), for a mechanical reason: past papers
+never disappear, whereas ongoing citations keep re-ranking existing work.
+
+\begin{table}[t]
+  \centering
+  \small
+  \caption{Career-long rank stability of scholar indicators (within-cohort Spearman correlation between two career
+  ages; eligible authors, start years 1975--1995; 434,000 authors in the 5-vs-30 column).}
+  \label{tab:careerstability}
+  \begin{tabular}{lccccc}
+    \toprule
+    Indicator & 5 vs.\ 10 & 5 vs.\ 15 & 5 vs.\ 30 & 10 vs.\ 30 & 20 vs.\ 30 \\
+    \midrule
+    Articles & 0.847 & 0.754 & 0.642 & 0.800 & 0.946 \\
+    \textbf{PiP} ($\tau = 0.5$) & 0.781 & 0.686 & 0.561 & 0.724 & 0.911 \\
+    Citations & 0.798 & 0.659 & 0.451 & 0.620 & 0.886 \\
+    $h$-index & 0.604 & 0.496 & 0.370 & 0.599 & 0.877 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+That observation sets up the decisive test of the paper. Stability alone proves little---article count is the most
+stable indicator in Table~\ref{tab:careerstability}, yet sheer volume tells us nothing about whether a scholar's work
+matters. The real question a committee cares about is predictive: \emph{which indicator best anticipates what a scholar
+will accomplish next?}
+
+\section{Does PiP predict what matters?}
+\label{sec:outcomes}
+
+We now put PiP through three escalating tests of predictive validity: (1) forecasting the next ten years of a scholar's
+research output and impact, (2) measuring how many years earlier PiP spots future high performers, and (3) checking
+whether early-career PiP anticipates an independent, human-judged outcome---senior scientific honors.
+
+\subsection{Predicting the next decade of research}
+\label{sec:prediction}
+
+Evaluating predictive power requires avoiding a classic trap. If you use a scholar's $h$-index at year 10 to predict
+their cumulative $h$-index at year 20, much of the apparent accuracy is mechanical, because the year-20 score contains
+every paper already written by year 10 \citep{penner2013predictability}. We eliminate that overlap completely. Every
+predictor uses \emph{only} articles and citations up to the evaluation year; every outcome is built \emph{solely} from
+new articles published during the next ten years, each scored by its citation percentile within its own publication
+year at age 5 (where percentiles already correlate at $0.96$ with age 10; Section~\ref{sec:paperstability}).
+
+Because committees care about more than one dimension of future research, we measure three distinct outcomes:
+\begin{enumerate}
+  \item \textbf{Future top-10\% output:} How many top-10\% articles will the scholar publish in the next decade?
+  (Evaluated by Spearman correlation.)
+  \item \textbf{Future breakthrough:} Will the scholar publish \emph{at least one} top-1\% article in the next decade?
+  (Evaluated by ROC AUC---the probability that a randomly chosen scholar who achieves the outcome outranks one who does
+  not, counting ties as one half, so $0.50$ is random guessing.)
+  \item \textbf{Future citation impact:} Among scholars who publish at least once in the next decade, what is the
+  \emph{mean percentile} of their future articles? (Evaluated by Spearman correlation.)
+\end{enumerate}
+
+We test every indicator in two committee scenarios, yielding five settings in total. \emph{Same career age} mirrors a
+tenure or early-career review, pooling eligible authors at career age 5, 10, or 15 (start years from 1975 up to 2005,
+2000, or 1995, respectively, so every future article reaches age 5 by 2025). \emph{Same calendar year} mirrors a
+university-wide or grant panel mixing seniorities, pooling all eligible authors in 2000 or 2005 across career ages
+2--30. Within any single cohort, a raw score and its cohort percentile rank authors identically; across mixed
+seniorities they differ, so in the same-year settings we compare both raw scores and cohort percentiles.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{fig_prediction.pdf}
+  \caption{Predicting the next ten years of a scholar's research across all five committee settings: same career age
+  (ages 5, 10, 15, left of vertical line) and mixed-seniority pools in 2000 and 2005 (career ages 2--30, right). Gray
+  vertical segments show the gap between raw PiP ($\tau = 0.5$) and the cohort percentile of the $h$-index; triangles
+  show the raw $h$-index. PiP leads on all three outcomes in every setting.}
+  \label{fig:prediction}
+\end{figure}
+
+\begin{table}[t]
+  \centering
+  \small
+  \begin{threeparttable}
+  \caption{Prediction of the next ten years of purely future work at career age 10 (1.45 million authors, start years
+  1975--2000; raw values) and in calendar year 2005 (1.85 million authors, career ages 2--30; within-cohort percentiles
+  except where noted). Best value in each column is in bold.}
+  \label{tab:prediction}
+  \begin{tabular}{lcccccc}
+    \toprule
+    & \multicolumn{3}{c}{Career age 10 (raw)} & \multicolumn{3}{c}{Year 2005 (cohort pct.)} \\
+    \cmidrule(lr){2-4}\cmidrule(lr){5-7}
+    Indicator & Top-10\% & Top-1\% & Mean pct. & Top-10\% & Top-1\% & Mean pct. \\
+    \midrule
+    \textbf{PiP} ($\tau = 0.5$) & 0.427 & \textbf{0.771} & 0.318 & 0.417 & \textbf{0.781} & 0.316 \\
+    \quad PiP-simple ($\tau = 0.5$) & 0.430 & 0.765 & 0.296 & 0.422 & 0.778 & 0.296 \\
+    \addlinespace
+    $h$-index & 0.352 & 0.719 & 0.230 & 0.363 & 0.737 & 0.241 \\
+    \quad raw, in 2005 & & & & 0.284 & 0.691 & 0.174 \\
+    Citations & 0.290 & 0.714 & 0.298 & 0.312 & 0.733 & 0.303 \\
+    Articles & 0.437 & 0.740 & 0.000 & \textbf{0.439} & 0.757 & 0.019 \\
+    \addlinespace
+    Top-10\% count & 0.360 & 0.748 & 0.338 & 0.354 & 0.762 & 0.324 \\
+    \quad per year of career, raw & & & & 0.379 & 0.771 & 0.345 \\
+    Top-1\% count & 0.250 & 0.641 & 0.228 & 0.262 & 0.698 & 0.225 \\
+    I3 (sum of percentiles) & \textbf{0.438} & 0.755 & 0.182 & 0.434 & 0.769 & 0.189 \\
+    Mean percentile & $-0.043$ & 0.523 & \textbf{0.394} & $-0.042$ & 0.526 & \textbf{0.404} \\
+    \bottomrule
+  \end{tabular}
+  \end{threeparttable}
+\end{table}
+
+\paragraph{PiP versus the $h$-index.}
+Figure~\ref{fig:prediction} and Table~\ref{tab:prediction} tell an unambiguous story: PiP beats the $h$-index on all
+three outcomes in every one of the five settings (full five-setting results appear in Appendix~\ref{app:prediction}).
+At career age 10, PiP improves the correlation with future top-10\% papers from $0.35$ to $0.43$, lifts the AUC for a
+future top-1\% paper from $0.72$ to $0.77$, and raises the correlation with future mean citation impact from $0.23$ to
+$0.32$. Because authors share coauthored papers, observations are not strictly independent; the cleanest check of
+consistency is cohort-by-cohort replication across all 26 individual start years from 1975 to 2000 (17,867 to 122,114
+authors each). PiP beats the $h$-index on all three outcomes in \emph{all 26 cohorts} without exception
+(Appendix~\ref{app:mechanics}).
+
+When seniorities are mixed---as in the year-2005 panel---the contrast widens dramatically. Raw $h$-index drops to
+$0.28 / 0.69 / 0.17$, crippled by comparing newcomers with senior veterans. Converting the $h$-index into a
+within-cohort percentile recovers much of the loss ($0.36 / 0.74 / 0.24$), yet still trails raw PiP ($0.42 / 0.78 /
+0.32$) by a wide margin. Crucially, converting PiP into a cohort percentile barely changes its numbers ($0.42 / 0.78 /
+0.32$), because raw PiP is already calibrated to the same $[0, 1]$ cohort scale across every career age.
+
+\paragraph{The quantity--impact frontier.}
+What about stronger competitors built from the \emph{same} paper percentiles---I3 \citep{leydesdorff2011integrated},
+mean percentile, top-10\% count \citep{waltman2012leiden}, top-10\% count per career year
+\citep{bornmann2014individual}, and top-1\% count---plus raw article and citation counts? Table~\ref{tab:prediction}
+exposes an instructive division of labor. Almost every alternative is a specialist that excels on one outcome by
+sacrificing another. Mean percentile predicts future average impact best ($0.39$ at age 10), yet has essentially zero
+ability to predict future top-10\% volume ($-0.04$) or a top-1\% breakthrough (AUC $0.52$). Article count and I3 match
+or slightly beat PiP on future top-10\% output ($0.44$), yet collapse on future citation impact ($0.00$ and $0.18$).
+Top-10\% count edges PiP on future citation impact ($0.34$ vs.\ $0.32$) but falls far behind on future top-10\% output
+($0.36$ vs.\ $0.43$). Across all five settings, no competing indicator beats PiP on more than one of the three
+outcomes, and \emph{none} beats PiP on anticipating a future top-1\% breakthrough.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{fig_frontier.pdf}
+  \caption{The quantity--impact prediction frontier: Spearman correlation with future top-10\% paper count (horizontal)
+  against Spearman correlation with future mean paper percentile (vertical). Sweeping $\tau$ from $0$ to $0.75$, PiP
+  (solid blue curve; large dot at $\tau = 0.5$) traces the outer frontier relative to competing indicators (gray
+  squares) and relative to PiP-simple (dashed curve; open circle at $\tau = 0.5$). At every cutoff from $0$ to $0.75$,
+  PiP also beats every gray indicator on the third outcome (AUC for a future top-1\% paper).}
+  \label{fig:frontier}
+\end{figure}
+
+Figure~\ref{fig:frontier} turns this table into a single, memorable geometric picture. Plotting future quantity
+prediction on the horizontal axis against future impact prediction on the vertical axis reveals a Pareto frontier. As
+you turn the cutoff dial $\tau$ from $0$ to $0.75$, PiP traces the outer boundary of achievable performance: at
+$\tau = 0$, it dominates I3 on all three outcomes in every setting; at $\tau = 0.75$, it matches or beats the top-10\%
+count on all three outcomes in every setting; and from $\tau = 0.25$ to $0.75$, it dominates the $h$-index everywhere.
+Only the two single-purpose extremes (mean percentile and raw article count) and the mixed-seniority top-10\% rate per
+year touch the curve. And notice where our default $\tau = 0.5$ sits: right at the \emph{knee} of the frontier. Raising
+$\tau$ from $0.25$ to $0.5$ gains $0.056$ on future citation impact at a tiny cost of $0.015$ on future quantity;
+pushing $\tau$ further sacrifices steep quantity for diminishing impact gains, until ties at $\tau = 0.9$ bend the
+curve inward.
+
+\paragraph{What does comparing with peers at every threshold add?}
+Now recall our ablation, PiP-simple (the dashed curve in Figure~\ref{fig:frontier}), which uses the exact same paper
+percentiles and cutoff $\tau$ but ranks scholars against peers only \emph{once}. In every single one of the 26 cohorts
+at career ages 5, 10, and 15, replacing a single cohort rank with threshold-by-threshold peer standing pushes the
+frontier outward: it improves future citation impact by $0.021$ to $0.034$ and future top-1\% AUC by $0.003$ to $0.010$,
+while staying within $0.01$ on future top-10\% output. Simple linear blends of cohort article-count percentile and
+mean-percentile also fall well inside PiP's frontier (Appendix~\ref{app:mechanics}). Comparing like with like at every
+threshold genuinely extracts information that summing and ranking once leaves behind.
+
+Predicting well at career age 10 is valuable, yet hiring, fellowship, and tenure committees often must decide much
+earlier. That leads directly to our next question: \emph{how many years earlier does PiP spot tomorrow's leaders?}
+
+\subsection{Spotting future stars years earlier}
+\label{sec:early}
+
+To measure speed cleanly, we hold both the population and the future target fixed and vary \emph{only} the career age
+at which we evaluate each scholar. Our fixed population is every author eligible by career age 3 (306,854 authors,
+start years 1975--2000). Our fixed target is their research output during career ages 11--20 (each paper scored at its
+own age 5). Define a \emph{future star} as an author who finishes in the top 10\% of their start-year cohort on the
+number of top-10\% articles published at ages 11--20 (breaking ties by mean percentile).
+
+At each career age from 3 through 10, we rank each cohort by every indicator and measure three things: (1)
+\emph{precision} of the top 10\%---what fraction of the scholars flagged in the top decile actually become future stars
+(random guessing gives $10\%$, with ties at the boundary split proportionally); (2) ROC AUC for becoming a future star;
+and (3) ROC AUC for publishing at least one top-1\% article at ages 11--20 (Figure~\ref{fig:early},
+Table~\ref{tab:early}).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{fig_early.pdf}
+  \caption{Early detection of future high performers (306,854 authors eligible at career age 3, start years 1975--2000;
+  fixed outcome at career ages 11--20). (a) Share of each indicator's top-10\% cohort picks who become future stars.
+  (b) ROC AUC for publishing at least one top-1\% article at ages 11--20. Horizontal arrows show that PiP reaches the
+  $h$-index's age-10 accuracy nearly two years earlier, around career age 8.}
+  \label{fig:early}
+\end{figure}
+
+\begin{table}[t]
+  \centering
+  \small
+  \caption{Lead time in years: how much earlier PiP reaches each competing indicator's accuracy across target career
+  ages 5 to 10 (range of interpolated lead times across target ages 5--10; authors eligible at career age 3, fixed
+  outcome at ages 11--20).}
+  \label{tab:early}
+  \begin{tabular}{lccc}
+    \toprule
+    Compared with & Precision for future stars & AUC for future stars & AUC for a future top-1\% paper \\
+    \midrule
+    Citations & 1.7--3.3 & 1.4--2.8 & 1.2--2.5 \\
+    $h$-index & 1.2--1.8 & 1.1--1.6 & 1.3--1.9 \\
+    Articles & 0.7--1.6 & 0.3--0.9 & 0.6--1.3 \\
+    Top-10\% count & 0.5--0.6 & 1.0--1.3 & 0.8--1.3 \\
+    I3 & 0.4--0.8 & 0.2--0.5 & 0.4--0.8 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+PiP sits at the top of every curve at every age from 3 to 10. Even at career age 3---just three years after a scholar's
+first paper---the top 10\% of a cohort by PiP already yields 21\% future stars (more than double chance), compared with
+18\% for the $h$-index; at age 5, the gap widens to 30\% against 25\%, and at age 10, 49\% against 42\%. On the AUC for
+a future top-1\% paper, PiP leads $0.63$ to $0.56$ at age 3 and $0.70$ to $0.66$ at age 5.
+
+Because every indicator becomes more accurate as more years of data arrive, we can convert these vertical accuracy gaps
+into a much more concrete unit: \emph{years saved} (the horizontal arrows in Figure~\ref{fig:early} and
+Table~\ref{tab:early}). Across the three measures, PiP matches the $h$-index's age-10 accuracy \textbf{1.6 to 1.9 years
+earlier} (1.6 to 1.8 years on future-star precision and AUC), arriving around career age 8 where the $h$-index does not
+arrive until age 10. Against raw citations, PiP arrives \textbf{2.5 to 3.3 years earlier}. Its lead over other
+percentile metrics and article count is smaller (up to 1.6 years), and repeating the experiment on the larger cohort of
+711,986 authors eligible at age 5 yields nearly identical lead times ($1.5$--$1.8$ years ahead of the $h$-index,
+$2.3$--$2.9$ years ahead of citations).
+
+Two follow-up checks sharpen the lesson. First, recall our concern from Section~\ref{sec:data}: requiring $h \ge 3$ by
+career age 3 keeps only 21\% of three-article authors and selects on one of the metrics being tested. Dropping the
+$h$-index condition altogether---evaluating all 1,455,891 authors with at least three articles at age 3---leaves the
+story intact: PiP still leads the $h$-index at every age (24\% vs.\ 20\% future stars at age 3; 31\% vs.\ 27\% at age
+5), reaching the $h$-index's age-10 accuracy $1.3$ to $1.7$ years earlier, while continuing to lead every competitor on
+precision and top-1\% AUC (with I3 catching up on future-star AUC from age 6).
+
+Second, what does our ablation PiP-simple do here? Interestingly, in early detection PiP-simple matches PiP closely
+(within $0.008$ on accuracy and $0.3$ years in lead time, slightly ahead on future-star AUC from age 6--7 under the
+three-article rule). That pair of results teaches a crisp diagnostic lesson: PiP's \emph{speed} advantage over the
+$h$-index comes chiefly from what PiP and PiP-simple share---scoring recent papers immediately by within-year
+percentiles above a cutoff---whereas its \emph{frontier} advantage on future quality and breakthroughs
+(Section~\ref{sec:prediction}) comes from comparing against peers at every threshold.
+
+So far, however, we have used a citation-based score to predict later citations. A skeptical reader should ask an
+obvious next question: \emph{does PiP also anticipate scientific recognition judged by human peers rather than citation
+counts?}
+
+\subsection{Anticipating later scientific honors}
+\label{sec:honors}
+
+To step outside citation outcomes, we assembled a curated list of 65 senior research honors in Wikidata
+\citep{wikidata2026}: national academies (such as the US National Academy of Sciences, the Royal Society, and the
+Leopoldina), learned-society fellowships (AAAS, ACM, IEEE, APS, and others), and major prizes and fellowships (such as
+Guggenheim, MacArthur, and Gairdner awards), deliberately excluding plain memberships, state orders, student awards,
+and citation-based distinctions like Clarivate Citation Laureates. Linking honorees to Semantic Scholar through
+Wikidata's Semantic Scholar IDs (41,272 items) and Google Scholar IDs (12,434 honorees matched by title) allows us to
+track early-career scores against honors received decades later.
+
+To guarantee genuine prediction rather than retrodiction, our main test keeps only \emph{dated} honors awarded strictly
+\emph{after} the evaluation age (dropping anyone whose first honor arrived earlier or whose honors are undated). That
+yields 919 future honorees evaluated at career age 5 and 1,308 at career age 10 (start years 1960--2000), scored by
+cohort percentile. We test how well each indicator separates future honorees from non-honorees across three
+progressively more selective pools: all eligible authors (all honorees against a 10\% random sample of peers), scholars
+who already have a Wikidata item, and our matched Google Scholar faculty profiles. As a final check of contemporaneous
+\emph{agreement} (not prediction), we also compare current Google Scholar scores against holding an honor or having an
+English Wikipedia biography (Table~\ref{tab:honors}).
+
+\begin{table}[t]
+  \centering
+  \small
+  \begin{threeparttable}
+  \caption{ROC AUC for senior scientific honors (and Wikipedia biographies). Columns 2--5 predict \emph{dated future
+  honors} from Semantic Scholar indicators measured at career age 5 or 10 (all eligible authors: 919 future honorees
+  among 78,431 sampled authors at age 5; 1,308 among 161,609 at age 10; plus within Wikidata items and matched Google
+  Scholar faculty). Columns 6--7 measure contemporaneous agreement on 15,953 eligible Google Scholar profiles in
+  cohorts of $\ge 30$ profiles. Bootstrap uncertainty for PiP is roughly $\pm 0.015$ overall and $\pm 0.025$ in the
+  smaller groups; paired differences between indicators are tighter.}
+  \label{tab:honors}
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{lcccccc}
+    \toprule
+    & \multicolumn{4}{c}{Predicting later honors (Semantic Scholar)} & \multicolumn{2}{c}{Google Scholar, now} \\
+    \cmidrule(lr){2-5}\cmidrule(lr){6-7}
+    & All, age 5 & All, age 10 & Wikidata, 10 & GS faculty, 10 & Honors & Wikipedia \\
+    Positives & 919 & 1,308 & 629 & 755 & 1,524 & 2,231 \\
+    \midrule
+    \textbf{PiP} ($\tau = 0.5$) & 0.750 & 0.826 & 0.639 & 0.647 & 0.712 & 0.714 \\
+    PiP ($\tau = 0.75$) & \textbf{0.760} & \textbf{0.836} & \textbf{0.657} & \textbf{0.653} & 0.711 & \textbf{0.719} \\
+    $h$-index & 0.709 & 0.790 & 0.618 & 0.637 & 0.708 & 0.702 \\
+    Citations & 0.700 & 0.798 & 0.637 & 0.638 & \textbf{0.714} & \textbf{0.719} \\
+    Articles & 0.694 & 0.783 & 0.579 & 0.628 & 0.677 & 0.674 \\
+    Top-10\% count & 0.748 & 0.826 & 0.656 & 0.649 & 0.708 & \textbf{0.719} \\
+    I3 & 0.722 & 0.799 & 0.607 & 0.639 & 0.696 & 0.691 \\
+    Mean percentile & 0.531 & 0.572 & 0.574 & 0.541 & 0.610 & 0.609 \\
+    \bottomrule
+  \end{tabular}
+  \end{threeparttable}
+\end{table}
+
+Three clear lessons emerge from Table~\ref{tab:honors}. First, among all eligible scholars, PiP ($\tau = 0.5$) clearly
+outperforms the $h$-index and raw citations at both career age 5 ($0.750$ vs.\ $0.709$ and $0.700$; paired lead over
+$h$-index $+0.041$, 95\% CI $[0.031, 0.052]$) and career age 10 ($0.826$ vs.\ $0.790$ and $0.798$; paired lead
+$+0.036$, $[0.031, 0.041]$). Treating undated honors as future awards produces virtually identical gaps
+(Appendix~\ref{app:mechanics}).
+
+Second, this test reveals the real-world meaning of our cutoff dial $\tau$. Academies and major prizes reward landmark
+work, not sheer paper volume---notice that article count fares worst among volume-aware metrics. Accordingly, dialing
+PiP toward impact ($\tau = 0.75$) lifts the AUC further to $0.760$ at age 5 and $0.836$ at age 10 ($+0.010$ over $\tau =
+0.5$, with paired confidence intervals strictly above zero overall and in both notable subgroups at age 10), while
+default PiP ties the top-10\% count. Because raw PiP drifts across cohorts above $\tau = 0.6$ (Section~\ref{sec:tau}),
+high-cutoff scores should be read as cohort percentiles, as done here.
+
+Third, honesty about scope matters. Once we zoom inside already-selective groups (Wikidata biographies or Google
+Scholar faculty), \emph{every} early-career citation indicator has only modest power (AUC $0.54$--$0.66$ at age 10).
+Inside those groups, PiP is level with the $h$-index at age 5 ($-0.005$ in Wikidata, $+0.001$ among Google Scholar
+faculty) and modestly ahead at age 10 ($+0.021$ $[0.013, 0.028]$ and $+0.011$ $[0.004, 0.017]$), while tying the
+top-10\% count; on contemporaneous Google Scholar profiles, PiP, citations, top-10\% count, and $h$-index cluster
+tightly ($0.708$--$0.714$ for honors; $0.702$--$0.719$ for Wikipedia). Moreover, Wikidata coverage is uneven across
+countries and disciplines, older cohorts have had longer to receive honors, and nominations reflect networks as well as
+scientific contributions. These AUCs therefore measure alignment with recorded recognition, not pure merit---yet they
+confirm outside citation counts that PiP outperforms the $h$-index early in a career.
+
+Every test so far pooled all disciplines together. Any faculty member who has served on a university-wide committee
+immediately sees the next challenge: physics and medicine cite far more densely than economics or education. How does
+PiP behave across fields, and how well do our findings survive rigorous stress tests?
+
+\section{Fields and stress tests}
+\label{sec:fields_robustness}
+
+A practical indicator must survive two kinds of scrutiny: cross-disciplinary fairness and methodological stress tests.
+
+\subsection{Comparing within and across fields}
+\label{sec:fields}
+
+Pooling papers across disciplines raises two distinct questions. First, does PiP's predictive lead over the $h$-index
+hold \emph{within} individual fields, or is it merely an artifact of sorting high-citation fields above low-citation
+fields? Assigning each author their most frequent field of study through career age 10, 15 fields contain at least
+3,000 eligible authors (start years 1975--2000). In \emph{every single one of those 15 fields}, PiP beats the $h$-index
+on all three future outcomes---for instance, reaching $0.39 / 0.74 / 0.27$ against $0.31 / 0.66 / 0.17$ in economics,
+and $0.38 / 0.75 / 0.28$ against $0.29 / 0.68 / 0.19$ in mathematics.
+
+Second, what happens when a university-wide committee compares scholars \emph{across} fields using pooled paper
+percentiles? Figure~\ref{fig:fields} gives a stark answer. Under a field-neutral score, roughly 10\% of each field's
+scholars should sit in the top 10\% of their start-year cohort. Under pooled PiP, high-citation fields capture far more
+than their share---14.5\% in physics---while lower-citation fields are pushed out, dropping to 2.0\% in economics and
+1.3\% in education.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.72\textwidth]{fig_fields.pdf}
+  \caption{Cross-field fairness at career age 10 (eligible authors, start years 1975--2010; fields with at least 5,000
+  authors). A field-neutral indicator places 10\% of each field in the cohort top decile (dashed line). Pooled PiP
+  heavily favors high-citation fields (14.5\% in physics vs.\ 1.3\% in education); field-normalized PiP brings every
+  field into the narrow band of 7.9--10.9\%.}
+  \label{fig:fields}
+\end{figure}
+
+The remedy follows the exact logic of PiP: construct a \emph{field-normalized PiP} by computing each paper's percentile
+within its publication year \emph{and} the author's main field (falling back to the pooled percentile for papers
+outside that field), and comparing the scholar against start-year peers in that same main field. (A subtle side effect
+is that a coauthored paper can receive different percentiles for coauthors in different main fields; a paper-level
+field rule would avoid that.) Figure~\ref{fig:fields} shows how cleanly this fixes the distortion: every field's top-10\%
+share snaps into $7.9\%$--$10.9\%$. (Residual variation likely reflects out-of-field papers keeping pooled percentiles
+and differences in tie rates across fields.)
+
+Crucially, within any single discipline, pooled and field-normalized PiP correlate at $0.90$ to $0.99$. Each version
+predicts its own matching outcome best---pooled PiP leads on pooled future outcomes ($0.427 / 0.771 / 0.318$ vs.\
+$0.413 / 0.769 / 0.300$), while field-normalized PiP leads or ties on field-normalized future outcomes ($0.405 / 0.770
+/ 0.314$ vs.\ $0.405 / 0.768 / 0.297$)---and both remain far ahead of the $h$-index ($0.333 / 0.717 / 0.209$ on
+field-normalized outcomes). The practical guidance is simple: use field-normalized PiP whenever comparing across
+fields; within a single department, the two versions are nearly interchangeable.
+
+\subsection{Five stress tests of the main findings}
+\label{sec:robustness}
+
+Finally, let us confront the five toughest methodological objections a skeptical colleague might raise. Full tables and
+supporting numbers are documented in Appendices~\ref{app:mechanics}--\ref{app:prediction}.
+
+\paragraph{1. Self-citations.}
+Could PiP's predictive edge stem from prolific authors citing their own work? Counting any citation where citing and
+cited papers share an author flags $8.1\%$ of all citations \citep{aksnes2003macro}. Removing all self-citations and
+re-running the entire pipeline---paper percentiles, eligibility, peer groups, scores, and future outcomes---barely
+moves PiP on future top-10\% output or top-1\% AUC (at most $0.003$), while nudging the $h$-index down slightly more
+(e.g., $0.352 \to 0.340$ at age 10). Future citation impact drops more for PiP ($0.019$--$0.028$) than for the $h$-index
+($0.005$--$0.009$), narrowing the gap slightly, yet PiP remains clearly ahead of the $h$-index on all three outcomes in
+every setting ($0.295$ vs.\ $0.221$ at age 10; Appendix~\ref{app:selfcites}). Because removing self-citations
+simultaneously alters eligibility, peer groups, and outcomes, this check does not isolate behavioral self-citation, but
+it confirms that self-citation is not driving PiP's advantage.
+
+\paragraph{2. Citation-free eligibility.}
+Does our $h \ge 3$ eligibility rule tilt the playing field? Switching to the pure three-article rule roughly doubles
+the cohort sizes (from 1.17, 1.45, and 1.24 million to 2.81, 2.54, and 2.00 million authors at career ages 5, 10, and
+15). Every indicator predicts future citation impact better across this wider population (e.g., mean percentile jumps
+from $0.394$ to $0.519$ at age 10) because the newly included authors have fewer citations overall. PiP still beats the
+$h$-index on all three outcomes at every age by $0.03$ to $0.05$---half to two thirds of the main margin---reaching
+$0.418 / 0.803 / 0.487$ against $0.376 / 0.770 / 0.443$ at age 10 (Appendix~\ref{app:prediction}), while retaining the
+highest top-1\% AUC and never losing to any competitor on more than one outcome.
+
+\paragraph{3. Automatic author disambiguation.}
+Semantic Scholar disambiguates authors algorithmically, which can split one scholar's publications across several IDs
+or merge namesakes. Matching our 16,218 author-curated Google Scholar profiles to Semantic Scholar by normalized paper
+titles finds confident counterparts for 89\% (14,511 profiles). Splitting is indeed common: 64\% of matched scholars
+have at least two papers sitting on a second same-surname record, and 47\% have a later inferred start year in Semantic
+Scholar (Appendix~\ref{app:mechanics}). Even so, current rankings agree strongly across the two platforms: among 9,784
+authors scored in both sources (start year 1995 or later, evaluated in 2025, each normalized against its own
+population), the Spearman correlation between Semantic Scholar and Google Scholar is $0.77$ for PiP and $0.82$ for the
+$h$-index, dipping only slightly for scholars split across three or more records ($0.72$ vs.\ $0.74$). Automatic
+disambiguation adds noise at the individual level---so real evaluations of individuals should always use curated
+records---but it does not manufacture our population-level results.
+
+\paragraph{4. Career attrition and survivorship.}
+Our prediction benchmarks keep every eligible author, scoring scholars who leave research as having zero future top
+papers. That design naturally favors indicators that predict whether an author continues publishing. At career age 5,
+predicting whether an author still publishes during ages 11--15 yields an AUC of $0.68$ for article count, $0.62$ for
+PiP, $0.58$ for the $h$-index, and $0.54$ for citations. Volume predicts survival best, yet PiP still beats pure article
+count on both future top-1\% breakthroughs and future citation impact.
+
+\paragraph{5. Tie-breaking and grid discretization.}
+Neither numerical choice drives our empirical results. Replacing our half-tie mid-rank rule with a strict zero-tie rule
+produces a within-cohort rank correlation of $0.9994$ at career age 10 (97\% top-decile agreement) and changes future
+prediction by at most $0.003$; likewise, exact continuous integration matches our 40-bin grid at $r = 0.9996$. What the
+half-tie convention uniquely delivers is clean interpretability: a fixed cohort mean of $0.50$ and direct calibration to
+cohort percentiles (Appendix~\ref{app:mechanics}).
+
+\section{Discussion: Why PiP works, how it fits the literature, and how to use it}
+\label{sec:discussion}
+
+We began with a simple puzzle: how to evaluate a scholar fairly early in their career without letting seniority,
+disciplinary norms, or calendar inflation distort the picture. Having constructed PiP and tested it on 11.1 million
+careers, we can now synthesize why it works, situate it within decades of bibliometric scholarship, and lay out clear
+boundaries for responsible use.
+
+\subsection{Why PiP outperforms the \texorpdfstring{$h$}{h}-index}
+
+Three distinct mechanisms explain PiP's gains, and our comparison with PiP-simple reveals which mechanism does which
+job. First, PiP credits recent papers \emph{immediately} once they stand out among same-year papers, rather than
+waiting years for them to cross a raw citation hurdle. That mechanism drives PiP's nearly two-year head start in early
+detection---which is why PiP-simple, sharing both within-year percentiles and the cutoff $\tau$, achieves nearly the
+same early-detection speed. Second, PiP credits standout papers in proportion to their \emph{rarity among peers} at
+every impact threshold. That mechanism is what pushes PiP outside PiP-simple on the quantity--impact frontier, lifting
+predictions of future citation impact and top-1\% breakthroughs in every cohort. Third, PiP's scale stays invariant
+across cohorts and seniorities, letting raw scores work directly in mixed-seniority pools where the raw $h$-index
+collapses.
+
+\subsection{Placing PiP in the bibliometrics literature}
+\label{sec:related}
+
+Now that PiP's machinery is clear, its relationship to prior work falls cleanly into place.
+
+\paragraph{The $h$-index and its variants.}
+Since \citet{hirsch2005index} introduced the $h$-index, dozens of variants have sought to patch its blind spots: the
+$g$-index credits excess citations above the corner \citep{egghe2006theory}; age-adjusted variants divide by career
+length or discount older work \citep{hirsch2005index,sidiropoulos2007generalized,harzing2014hia}; and field-rescaled
+variants divide by field averages \citep{kaur2013universality}. Yet a meta-analysis of 37 variants found that most
+correlate tightly with the original $h$-index \citep{bornmann2011metaanalysis}, because they preserve its single-corner
+architecture. PiP steps outside that architecture entirely by reading the full curve of a scholar's record above the
+cutoff.
+
+\paragraph{Paper percentiles and scholar aggregation.}
+At the single-paper level, percentile normalization \citep{leydesdorff2011turning,bornmann2013use,
+waltman2013percentile,bornmann2020evaluation} has largely superseded mean-normalized citation ratios
+\citep{schubert1986relative,Radicchi2008} because citation distributions are heavily skewed, a consensus endorsed by
+the Leiden Manifesto \citep{hicks2015bibliometrics}. Handling ties carefully matters \citep{waltman2013percentile}: we
+use strict lower shares for paper percentiles (so uncited papers equal $0$) and Hazen's mid-rank
+\citep{hazen1914storage} for peer standings (fixing the cohort mean at $0.5$).
+
+At the scholar level, prior percentile proposals either fix one threshold---such as counting top-10\% papers per year
+of career \citep{waltman2012leiden,bornmann2014individual}---or sum percentiles across all papers, as in I3
+\citep{leydesdorff2011integrated,rousseau2012basic}. Other frameworks build composite citation indices
+\citep{ioannidis2019standardized}, relate normalized citations to labor cost \citep{abramo2014productivity}, or use
+double-rank analysis for institutions and nations by fitting a power law to a unit's paper ranks against the world
+distribution \citep{rodriguez2018double,brito2018percentile}. PiP's distinctive contribution is \emph{double
+normalization across the full threshold spectrum}: papers are normalized by publication year, and the scholar's count
+at every threshold is normalized against career peers rather than summed unboundedly or reduced to a single cutoff.
+
+\paragraph{Prediction, citation windows, and cumulative advantage.}
+Early studies of predictive validity tested whether the $h$-index anticipates a scholar's later cumulative $h$-index
+and citations \citep{hirsch2007does,acuna2012future}, prompting the important critique that cumulative targets bake in
+mechanical overlap \citep{penner2013predictability}; later work modeled scholarly impact via a stable individual
+parameter coupled with random paper quality \citep{sinatra2016quantifying,clauset2017datadriven}. Avoiding overlap by
+predicting strictly future papers clarifies how strongly early signals persist.
+
+One deeper caveat, however, applies to \emph{every} citation-based indicator---PiP and the $h$-index alike. Citations
+reflect visibility and reputation as well as intrinsic research quality: prominent scholars attract more citations for
+comparable work, a feedback loop known as the Matthew effect \citep{merton1968matthew,petersen2014reputation}. Removing
+self-citations rules out the most mechanical channel of feedback, not broader reputation effects, which also shape
+nominations for honors. Distinguishing persistent research quality from cumulative advantage would require exogenous
+variation in visibility unrelated to quality, and differences between indicators may partly reflect how differently
+they absorb that feedback.
+
+\subsection{Limitations and honest boundaries}
+
+Five structural limitations qualify our findings and should guide future work:
+\begin{itemize}
+  \item \textbf{Disambiguation.} Automatic disambiguation in Semantic Scholar splits or merges records, shortening
+  apparent careers and shifting start years. Any evaluation of an \emph{individual} scholar must rely on a curated
+  record such as Google Scholar or ORCID.
+  \item \textbf{Whole counting.} Like the $h$-index, our implementation grants full credit to every coauthor regardless
+  of team size or role, favoring researchers in large collaborations. A fractional-counting extension would simply weight
+  each qualifying paper by the author's credit share when counting papers above $\theta$ \citep{waltman2015field}, an
+  important avenue we have not yet tested.
+  \item \textbf{Start-year cohorts and career paths.} Defining peers by the year of their first article treats
+  uninterrupted and interrupted careers identically, disadvantaging scholars who took parental, clinical, or industry
+  breaks. Likewise, neither our main rule ($h \ge 3$) nor the three-article rule covers a scholar with a single
+  landmark paper and nothing else; PiP scores such a record cleanly against a cohort (Section~\ref{sec:properties}),
+  but our empirical tests do not evaluate that regime.
+  \item \textbf{Field taxonomy and slow-citing disciplines.} Field normalization introduces its own design choices
+  regarding classification schemes and multi-field papers \citep{zitt2005relativity,waltman2015field,waltman2019field}.
+  Semantic Scholar's 23 fields are broad, leaving subfield citation differences unnormalized. In slow-citing fields
+  such as history, art, and law, recent paper percentiles settle more slowly (Section~\ref{sec:paperstability});
+  evaluators there may prefer excluding papers younger than two or three years, trading timeliness for stability.
+  \item \textbf{Retrospective metadata and coverage.} While publications and citations are reconstructed strictly as of
+  each evaluation year, author IDs, fields, and article types come from the 2026 release, and untyped Semantic Scholar
+  records are excluded from reference sets.
+\end{itemize}
+
+\subsection{Responsible use in practice}
+
+No single number captures a scholar's contribution, and a predictive correlation around $0.4$ leaves most of a scholar's
+future unexplained. Consistent with the Leiden Manifesto \citep{hicks2015bibliometrics} and DORA \citep{dora2012}, PiP
+is designed to inform peer-stage comparisons \emph{alongside} careful reading of the work and domain expertise, never to
+replace them. In practice, four rules keep its use disciplined: (1) choose and state the cutoff $\tau$ \emph{before}
+inspecting candidates, rather than tuning it to favor a preferred file; (2) use field-normalized PiP for any
+cross-disciplinary comparison; (3) compute individual scores from curated publication lists; and (4) read the standing
+curve itself---not merely its average---whenever a committee wants to see \emph{how} a scholar's impact is distributed
+between steady contributions and rare breakthroughs.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Evaluating scholars fairly requires comparing papers with papers of the same age and scholars with scholars at the same
+career stage. Percentile in Percentile (PiP) puts both ideas into a single, transparent construction: rank each paper
+within its publication year, then average the scholar's head-to-head standing against start-year peers across every
+impact threshold above a cutoff $\tau$. The resulting score lies in $(0, 1)$, averages exactly $0.5$ in every cohort
+and era, resists inflation across half a century of scientific growth, and turns a single parameter $\tau$ into a clear
+dial between quantity and impact.
+
+Across 11.1 million Semantic Scholar authors, PiP is steadier over a career than the $h$-index, outperforms the
+$h$-index on all three future research outcomes in every committee setting and all 15 major fields, traces the outer
+quantity--impact frontier among percentile indicators, spots future high performers 1.6 to 1.8 years earlier, and
+better anticipates later scientific honors. The score requires nothing beyond each scholar's publication years and
+citation histories: an interactive implementation on Google Scholar profiles is available at
+\url{https://www.pip-score.org}, and our open replication package computes PiP at scale from standard relational
+tables.
+
+\section*{Author contributions}
+Panos Ipeirotis: Conceptualization, Methodology, Software, Formal analysis, Data curation, Visualization, Supervision,
+Writing -- original draft, Writing -- review \& editing. Sen Tian: Conceptualization, Methodology, Formal analysis,
+Writing -- review \& editing.
+
+\section*{Competing interests}
+Panos Ipeirotis developed and maintains \url{https://www.pip-score.org}, a free, non-commercial website computing
+scholar indicators from Google Scholar profiles. The authors have no other competing interests.
+
+\section*{Funding information}
+No specific funding was received for this work.
+
+\section*{Data availability}
+The replication package is archived on Zenodo \citep{ipeirotis2026replication}. It holds the SQL that builds every
+table, the 28 aggregate result tables that reproduce every table and number in the paper, the Lean~4 and numerical
+checks of the properties in Section~\ref{sec:pip}, the data behind every figure, the plotting scripts, and the scripts
+and curated honors of Section~\ref{sec:honors}. Its \texttt{COMPUTATION.md} explains how the SQL evaluates the integral
+that defines PiP. Semantic Scholar data are available under the ODC-BY license from the Semantic Scholar Datasets API
+\citep{s2datasets2026}; Wikidata is available under CC0 \citep{wikidata2026}. For legal reasons (Google Scholar's terms
+of service), raw per-article data from Google Scholar profiles cannot be made openly available; aggregated author-level
+statistics for the profiles can be downloaded from \url{https://www.pip-score.org/data}, and the aggregate validation
+outputs are included in the Zenodo archive. Because the intermediate article-level reconstruction and per-author score
+tables ($\approx$527~GB) exceed Zenodo's per-record size limit, they are hosted in the publicly queryable BigQuery
+datasets \texttt{scholar-version2.paper\_rp} and \texttt{scholar-version2.paper\_rp\_noself} (without self-citations),
+which anyone signed in to Google Cloud can query (queries are billed to the reader's own project).
+
+\bibliographystyle{qss-apa}
+\bibliography{references}
+
+\appendix
+
+\section{Why naive horizontal normalization fails}
+\label{app:naive}
+
+A natural first attempt at building a bounded, career-normalized citation indicator starts directly from the classic
+citation-rank graph (Figure~\ref{fig:construction}a), where an author's papers are sorted from most to least cited and
+the $h$-index fits the largest $h \times h$ square beneath the curve. Replacing raw citations on the vertical axis with
+within-year paper percentiles lifts promising recent work immediately (Figure~\ref{fig:construction}b, where
+hypothetical recent top-10\% article \#2 jumps from 3 citations below $h = 4$ up to percentile $0.925$), yielding an
+area equal to the unbounded sum of percentiles ($\mathrm{I3} = 4.40$).
+
+To bound that area inside the unit square $[0, 1]^2$, one might replace paper rank $k$ on the horizontal axis with the
+share of start-year peers who have \emph{at most $k$ articles in total} (Figure~\ref{fig:construction}c). The curve now
+stops horizontally at the author's own productivity percentile ($0.53$ for the median seven-article author of
+Figure~\ref{fig:curves}b), and the shaded area equals horizontal width (productivity percentile) times weighted average
+paper percentile.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{fig_pip_construction.pdf}
+  \caption{Why normalizing the horizontal axis by total peer productivity breaks down, illustrated on the
+  seven-article percentile profile of the median 1995-cohort author at career age 10 (Figure~\ref{fig:curves}b). (a)
+  Illustrative raw citations against rank ($h = 4$): the $h \times h$ square ignores excess citations above $h$ and
+  papers beyond $h$, including a hypothetical recent top-10\% paper (\#2, 3 citations). (b) Within-year paper
+  percentiles lift article \#2 to $0.925$, but unit bar widths give an unbounded sum ($\mathrm{I3} = 4.40$). (c)
+  Normalizing the horizontal axis by the share of peers with at most $k$ total articles bounds the area in $[0, 1]$
+  (area $= 0.28$), but gives articles \#1 and \#2 width zero and assigns the widest bars to middle ranks (\#4--\#5).}
+  \label{fig:construction}
+\end{figure}
+
+Despite its geometric appeal, this productivity-normalized area fails in three fundamental ways:
+\begin{enumerate}
+  \item \textbf{Capped by volume, nearly blind to quality.} Because the curve has height at most $1$ and stops at the
+  author's total-article percentile, the area can never exceed that productivity percentile, no matter how cited the
+  papers are. At career age 10, this area correlates $0.90$ with total article count and only $0.13$ with mean paper
+  percentile.
+  \item \textbf{Zero or tiny weights on a scholar's strongest papers.} The horizontal width of the $k$-th bar equals
+  the share of peers with \emph{exactly} $k$ total articles. Among eligible peers, nobody has fewer than three
+  articles, so an author's first and second best papers receive bar width \emph{zero} (Figure~\ref{fig:construction}c);
+  among Google Scholar faculty profiles, the median author's top four papers receive zero width. Even past the minimum,
+  bar widths \emph{grow} toward the cohort's modal paper count, giving wider bars to middle papers (\#4--\#5) than to
+  leading ones (\#3). Against a simulated cohort of 2,000 eligible peers, an author with a single 99th-percentile paper
+  gets an area of \emph{zero}, whereas an author with 40 papers at the 10th percentile gets $0.10$ (compared with $0.06$
+  for five papers below the median).
+  \item \textbf{Cross-cohort drift under a quality cutoff.} Read horizontally at impact level $\theta$, the shaded
+  width in Figure~\ref{fig:construction}c compares the author's count of papers above $\theta$ against peers'
+  \emph{total} paper counts rather than peers' counts above $\theta$. Adding a cutoff $\tau$ compares partial counts
+  with total counts that inflate across cohorts, causing the median area at career age 10 to halve between the 1960 and
+  2010 cohorts.
+\end{enumerate}
+
+Replacing that horizontal slice with a like-for-like comparison at every threshold $\theta$---counting peers who have
+fewer papers \emph{at or above $\theta$}---eliminates all three pathologies at once and yields PiP
+(Section~\ref{sec:pip}).
+
+\section{Implementation details, sensitivity checks, and validation mechanics}
+\label{app:mechanics}
+
+This appendix gathers technical verification details summarized in the main text so every methodological claim is
+fully documented.
+
+\paragraph{Numerical grid convergence.}
+Our empirical pipeline partitions $[0, 1)$ into 40 uniform bins of width $0.025$ and averages $g(\theta)$ across
+$\theta \in \{0.50, 0.525, \ldots, 0.975\}$ at $\tau = 0.5$. Comparing this 40-bin score against exact continuous
+integration (Proposition~E.5 in Appendix~\ref{app:proofs}) at career age 10 yields a within-cohort rank correlation of
+$0.9996$ and approximately 97\% top-decile overlap; predictive statistics differ by at most $0.004$ at $\tau = 0.5$ and
+about $0.005$ at higher cutoffs. Illustrative examples and convergence checks are documented in the replication package
+\citep{ipeirotis2026replication}.
+
+\paragraph{Tie-breaking rule: half-tie versus zero-tie.}
+Counting only peers with strictly fewer qualifying articles (scoring ties as $0$ instead of $\frac{1}{2}$, as in an
+earlier draft of this work) leaves rankings and prediction virtually unchanged: across 5.28 million age-10 authors
+(1960--2015) at $\tau = 0.5$, the two versions correlate at $0.9994$ within cohorts, agree on 97\% of each cohort's
+top decile, and predict the next decade within $0.003$ on every outcome ($0.427$ vs.\ $0.427$ for top-10\% count;
+$0.771$ vs.\ $0.772$ for top-1\% AUC; $0.318$ vs.\ $0.321$ for mean percentile). What degrades is scale calibration:
+under zero-tie, the cohort mean equals half the non-tying pair share (Appendix~\ref{app:proofs}), dropping to $0.42$
+at $\tau = 0.5$ (varying between $0.41$ and $0.44$ across cohorts) and $0.31$ at $\tau = 0.9$; scores fall below
+cohort percentiles by $0.08$ on average at $\tau = 0.5$ (rising from $0.062$ at $\tau = 0$ to $0.188$ at $\tau = 0.9$;
+Figure~\ref{fig:calibration}); and at $\tau = 0.9$ the cohort median drops from $0.37$ in 1960 to $0.16$ in 2010
+(versus $0.49$ to $0.41$ under the half-tie rule).
+
+\paragraph{Out-of-sample cutoff selection.}
+To verify that choosing $\tau = 0.5$ did not overfit pooled cohorts, we split the same-career-age prediction settings
+into a choice sample (start years 1975--1990) and a held-out test sample (start years 1991 and later). Applying the
+explicit rule---pick the cutoff maximizing top-1\% AUC among cohort-stable cutoffs ($\tau \le 0.6$)---on the choice
+sample alone selects $\tau = 0.6$ at career age 10, with $\tau = 0.5$ within $0.002$. (In the earlier choice cohorts,
+the frontier knee lies between $0.6$ and $0.75$, and at age 5 the top-10\% count edges $\tau = 0.5$ by $0.001$ on
+top-1\% AUC and on future citation impact, whereas $\tau = 0.6$ retains its lead.) On the held-out test cohorts at
+career ages 5, 10, and 15, \emph{both} $\tau = 0.5$ and $\tau = 0.6$ preserve every headline result: both beat the
+$h$-index on all three outcomes, no competing indicator beats either on more than one outcome, and both achieve the
+highest top-1\% AUC (which varies by less than $0.01$ across $\tau \in [0.25, 0.6]$).
+
+\paragraph{Cohort-by-cohort replication and linear-blend baselines.}
+Repeating the career-age-10 prediction benchmark separately within each of the 26 start-year cohorts from 1975 to 2000
+($N = 17{,}867$ to $122{,}114$ per cohort): PiP beats the $h$-index on all three outcomes in all 26 cohorts (by
+$0.06$--$0.10$ on future top-10\% papers); beats the top-10\% count on future top-10\% papers (by $0.05$--$0.08$) and
+top-1\% AUC in all 26 cohorts while trailing it on future mean percentile in 21 (by up to $0.08$); and beats I3 and
+article count on top-1\% AUC and future impact in all 26 cohorts while winning future top-10\% output in 12 and 11 of
+the 26 (differences between $-0.03$ and $+0.04$). Simple weighted mixtures of cohort percentiles of article count and
+mean paper percentile also fall inside PiP's frontier at career age 10: $0.33 / 0.72 / 0.32$ for a $50/50$ blend,
+$0.44 / 0.75 / 0.14$ for $75/25$, and $0.10 / 0.61 / 0.40$ for $25/75$.
+
+\paragraph{Google Scholar matching and undated honors.}
+We matched the 16,218 Google Scholar profiles to Semantic Scholar on 4 November 2026 (Google Scholar scores use the 16
+November 2026 profile snapshot). A profile publication matches a Semantic Scholar paper on normalized title (at least
+25 characters) and publication year within $\pm 1$ year; the counterpart is the same-surname Semantic Scholar author
+record holding the most matched works. Requiring at least five matched works and at least 30\% of the profile's titles
+yields confident counterparts for 14,511 profiles (89\%). For the median matched scholar, 76\% of Google Scholar works
+appear in Semantic Scholar and 90\% of those sit under the counterpart; however, 64\% have at least two works on a
+second record sharing surname and first initial, 42\% on a third, the counterpart captures a median 67\% of cited works
+and 77\% of the profile's $h$-index, and its inferred start year is later than the profile's for 47\% of scholars.
+
+For Wikidata honors (queried 5 November 2026; English Wikipedia links drawn from the monthly Wikidata copy used by
+\url{https://www.pip-score.org}), counting undated honors as occurring after evaluation expands the honoree sample to
+1,064 at age 5 and 1,555 at age 10 with almost identical AUCs: PiP achieves $0.75$ against $0.71$ for the $h$-index at
+age 5, and $0.82$ against $0.78$ at age 10.
+
+\section{Self-citations}
+\label{app:selfcites}
+
+\begin{table}[ht]
+  \centering
+  \small
+  \caption{Prediction results with and without self-citations (with / without). Self-citations are removed throughout:
+  in paper percentiles, eligibility, peer groups, scores, and future outcomes. Raw scores, pooled over start years
+  (Table~\ref{tab:prediction} reports cohort percentiles for year 2005, which differ slightly).}
+  \label{tab:selfcites}
+  \begin{tabular}{llccc}
+    \toprule
+    Setting & Indicator & Top-10\% count & Top-1\% AUC & Mean pct. \\
+    \midrule
+    Age 5 & PiP & .377 / .377 & .714 / .711 & .262 / .234 \\
+          & $h$-index & .268 / .257 & .646 / .640 & .155 / .148 \\
+    \addlinespace
+    Age 10 & PiP & .427 / .427 & .771 / .770 & .318 / .295 \\
+           & $h$-index & .352 / .340 & .719 / .714 & .230 / .221 \\
+    \addlinespace
+    Age 15 & PiP & .436 / .437 & .799 / .798 & .341 / .322 \\
+           & $h$-index & .384 / .374 & .758 / .754 & .270 / .261 \\
+    \addlinespace
+    Year 2005 & PiP & .417 / .417 & .780 / .781 & .316 / .297 \\
+              & $h$-index & .284 / .277 & .691 / .689 & .174 / .169 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\clearpage
+\section{Prediction results in all settings}
+\label{app:prediction}
+
+\begin{table}[ht]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \caption{Prediction of the next ten years of purely future work across all five settings, plus same-career-age
+  results under the citation-free three-article rule. Same-year settings pool career ages 2--30. PiP is shown as the
+  raw score pooled over start years (Table~\ref{tab:prediction} reports cohort percentiles for year 2005); the
+  $h$-index is reported both raw and as a cohort percentile.}
+  \label{tab:predictionall}
+  \begin{tabular}{lccccccccc}
+    \toprule
+    & \multicolumn{3}{c}{PiP ($\tau = 0.5$), raw} & \multicolumn{3}{c}{$h$-index, raw} & \multicolumn{3}{c}{$h$-index, cohort pct.} \\
+    \cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}
+    Setting & Top-10\% & Top-1\% & Mean pct. & Top-10\% & Top-1\% & Mean pct. & Top-10\% & Top-1\% & Mean pct. \\
+    \midrule
+    Age 5 & .377 & .714 & .262 & .268 & .646 & .155 & .256 & .647 & .178 \\
+    Age 10 & .427 & .771 & .318 & .352 & .719 & .230 & .352 & .721 & .238 \\
+    Age 15 & .436 & .799 & .341 & .384 & .758 & .270 & .385 & .760 & .272 \\
+    Year 2000 & .388 & .764 & .296 & .269 & .682 & .152 & .328 & .721 & .232 \\
+    Year 2005 & .417 & .780 & .316 & .284 & .691 & .174 & .363 & .737 & .241 \\
+    \addlinespace
+    \multicolumn{10}{l}{\emph{Three-article rule}} \\
+    Age 5 & .391 & .759 & .505 & .338 & .719 & .452 & -- & -- & -- \\
+    Age 10 & .418 & .803 & .487 & .376 & .770 & .443 & -- & -- & -- \\
+    Age 15 & .423 & .829 & .470 & .393 & .802 & .432 & -- & -- & -- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\clearpage
+\section{Mathematical proofs and formal verification}
+\label{app:proofs}
+\newcommand{\Peers}{{\mathcal{P}\mkern2.5mu}}
+\providecommand{\square}{\mdlgwhtsquare}
+
+This appendix states and proves the mathematical properties of the standing curve, the grid and integral forms of PiP,
+the cohort mean, the upward-rounding equivalence, and the order-statistics formula for exact integration referenced in
+Section~\ref{sec:pip} and \texttt{COMPUTATION.md}. Every proposition is formally verified in Lean~4 with Mathlib
+(\texttt{paper/lean/} in the replication package; Table~\ref{tab:lean}).
+
+Let $\Peers$ be a finite peer cohort of size $N = |\Peers| \ge 1$. Each author $b \in \Peers$ has a finite list of
+article percentiles $(y_{b,1}, \dots, y_{b,n_b(0)})$ in $[0, 1)$, and at any threshold $\theta \in [0, 1]$ has
+qualifying count $n_b(\theta) = |\{j : y_{b,j} \ge \theta\}| \in \mathbb{N}_0$. For a focal author $a \in \Peers$, the
+standing at $\theta$ is $g_a(\theta) = N^{-1}\sum_{b \in \Peers} \bigl(\mathbf{1}\{n_b(\theta) < n_a(\theta)\} +
+\tfrac12 \mathbf{1}\{n_b(\theta) = n_a(\theta)\}\bigr)$, where the sum includes $b = a$, and the continuous score with
+cutoff $\tau \in [0, 1)$ is $\PiP_\tau(a) = (1-\tau)^{-1}\int_\tau^1 g_a(\theta)\,d\theta$. Given a non-empty finite
+threshold grid $\mathcal{T} = \{t_1, \dots, t_K\} \subset [\tau, 1]$ of size $K \ge 1$ and counts $n_{b,k} = n_b(t_k)$,
+the finite-grid score is
+\begin{equation}
+  S(a) = \frac{1}{K}\sum_{k=1}^{K} g_a(t_k)
+  = \frac{1}{NK}\sum_{k=1}^{K}\sum_{b \in \Peers} \Bigl(\mathbf{1}\{n_{b,k} < n_{a,k}\} + \tfrac12
+  \mathbf{1}\{n_{b,k} = n_{a,k}\}\Bigr).
+  \label{eq:gridscore}
+\end{equation}
+Writing $L_\theta(m) = N^{-1}|\{b \in \Peers : n_b(\theta) < m\}|$ for the share of peers with fewer than $m$
+qualifying articles, the standing is the mean of two such shares, $g_a(\theta) = \tfrac12\bigl(L_\theta(n_a(\theta)) +
+L_\theta(n_a(\theta) + 1)\bigr)$, because a peer has at most $m$ articles exactly when it has fewer than $m + 1$.
+
+\paragraph{Proposition E.1 (Bounds, floor below the cutoff, and sawtooth step).}
+\emph{Let $a \in \Peers$ ($N = |\Peers| \ge 1$).}
+\begin{enumerate}
+  \item[(i)] \emph{At every threshold $\theta$, $1/(2N) \le g_a(\theta) \le 1 - 1/(2N)$, and thus both $S(a)$ and
+  $\PiP_\tau(a)$ lie in $[1/(2N),\, 1 - 1/(2N)] \subset (0, 1)$.}
+  \item[(ii)] \emph{If $n_a(\theta) = 0$, then $g_a(\theta) = z(\theta)/2$, where $z(\theta) = N^{-1}|\{b \in \Peers :
+  n_b(\theta) = 0\}|$ is the share of peers with no qualifying article, and $g_a(\theta) \le g_b(\theta)$ for every
+  $b \in \Peers$. If every article of $a$ has $y_{a,j} < \tau$, then $S(a) = (2K)^{-1}\sum_{k} z(t_k)$ and
+  $\PiP_\tau(a) = (2(1-\tau))^{-1}\int_\tau^1 z(\theta)\,d\theta$, and no peer in $\Peers$ has a lower score.}
+  \item[(iii)] \emph{If $\theta_1 \le \theta_2$ and $n_a(\theta_1) = n_a(\theta_2)$, then $g_a(\theta_1) \le
+  g_a(\theta_2)$.}
+\end{enumerate}
+
+\noindent\emph{Proof.}
+(i) The sets $B = \{b \in \Peers : n_b(\theta) < n_a(\theta)\}$ and $E = \{b \in \Peers : n_b(\theta) = n_a(\theta)\}$
+are disjoint subsets of $\Peers$, and $a \in E$, so $|E| \ge 1$ and $|B| + |E| \le N$. Hence $N g_a(\theta) = |B| +
+\tfrac12|E| \ge \tfrac12$ and $N g_a(\theta) = (|B| + |E|) - \tfrac12|E| \le N - \tfrac12$; averaging over $k$ or
+integrating over $[\tau, 1]$ preserves both bounds.
+(ii) Since $n_b(\theta) \ge 0$ for all $b \in \Peers$, $n_a(\theta) = 0$ gives $B = \emptyset$ and $|E| = N z(\theta)$,
+so $g_a(\theta) = z(\theta)/2$. A peer $b$ with $n_b(\theta) = 0$ has the same standing; a peer with $n_b(\theta) > 0$
+ranks above every peer with none, so $g_b(\theta) \ge z(\theta) + 1/(2N) > z(\theta)/2$. If $y_{a,j} < \tau$ for all
+$j$, then $n_a(\theta) = 0$ for every $\theta \ge \tau$, and averaging or integrating gives the claim.
+(iii) For every $b \in \Peers$, $\theta_1 \le \theta_2$ implies $\{j : y_{b,j} \ge \theta_2\} \subseteq \{j : y_{b,j}
+\ge \theta_1\}$ and thus $n_b(\theta_2) \le n_b(\theta_1)$. With $m = n_a(\theta_1) = n_a(\theta_2)$, a peer with fewer
+than $m$ (or than $m + 1$) qualifying articles at $\theta_1$ still has fewer at $\theta_2$, so $L_{\theta_1}(m) \le
+L_{\theta_2}(m)$ and $L_{\theta_1}(m + 1) \le L_{\theta_2}(m + 1)$, yielding $g_a(\theta_1) \le g_a(\theta_2)$.
+\hfill$\square$
+
+\begin{table}[t]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \caption{Mapping between Appendix~\ref{app:proofs} and the machine-checked Lean~4 theorems in \texttt{paper/lean/PiP/}
+  (Lean and Mathlib \texttt{v4.35.0}); \texttt{lake build} compiles all modules and checks their axioms via
+  \texttt{\#print axioms}.}
+  \label{tab:lean}
+  \begin{tabular}{llp{7.9cm}}
+    \toprule
+    Result & Module (\texttt{PiP/}) & Principal Lean theorem names \tabularnewline
+    \midrule
+    Prop.\ E.1(i): Score bounds & \texttt{Basic.lean} &
+      \raggedright\texttt{gridScore\_ge\_inv\_two\_card}, \texttt{gridScore\_le\_one\_sub\_inv\_two\_card}, \texttt{gridScore\_lt\_one} \tabularnewline
+    Prop.\ E.1(ii): Floor below cutoff & \texttt{Basic.lean} &
+      \raggedright\texttt{standing\_of\_count\_eq\_zero}, \texttt{gridScore\_eq\_of\_all\_below\_cutoff}, \texttt{gridScore\_le\_of\_all\_below\_cutoff} \tabularnewline
+    Prop.\ E.1(iii): Sawtooth step & \texttt{Basic.lean} &
+      \raggedright\texttt{standing\_mono\_threshold\_on\_const\_count} \tabularnewline
+    Prop.\ E.2: Monotonicity & \texttt{Basic.lean} &
+      \raggedright\texttt{standing\_mono\_focal}, \texttt{gridScore\_mono\_focal} \tabularnewline
+    Prop.\ E.2(i)--(iii): Paper edits & \texttt{Basic.lean} &
+      \raggedright\texttt{gridScore\_add\_paper\_le}, \texttt{gridScore\_raise\_paper\_le}, \texttt{gridScore\_add\_paper\_below\_cutoff\_eq} \tabularnewline
+    Remark: Citation ties & \texttt{Basic.lean} &
+      \raggedright\texttt{citation\_monotonicity\_counterexample} \tabularnewline
+    Prop.\ E.3: Cohort mean & \texttt{CohortMean.lean} &
+      \raggedright\texttt{cohort\_mean\_standing}, \texttt{cohort\_mean\_gridScore}, \texttt{cohort\_mean\_pip} \tabularnewline
+    Prop.\ E.4: Strict rounding & \texttt{GridIntegral.lean} &
+      \raggedright\texttt{roundUp\_ge\_iff\_ge\_grid}, \texttt{standingAt\_roundUp\_eq\_on\_cell}, \texttt{grid\_eq\_integral\_roundUp} \tabularnewline
+    Prop.\ E.5: Exact integration & \texttt{ExactIntegral.lean} &
+      \raggedright\texttt{countAboveList\_lt\_iff\_kthPercentile\_lt}, \texttt{integral\_standingAt\_const\_eq\_H\_sub\_H}, \texttt{pip\_eq\_sum\_H\_sub\_H}, \texttt{H\_eq\_asof\_formula} \tabularnewline
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Proposition E.2 (Conditional monotonicity with peer-group update).}
+\emph{Let $a \in \Peers$, and let $n, n' : \Peers \times \{1, \dots, K\} \to \mathbb{N}_0$ be two qualifying-count
+profiles such that $n'_{b,k} = n_{b,k}$ for every peer $b \ne a$ and $n'_{a,k} \ge n_{a,k}$ for every threshold $k \in
+\{1, \dots, K\}$. Recomputing standings within the updated cohort $\Peers$ (with $a$ included in $\Peers$ under both
+profiles) gives $g'_a(t_k) \ge g_a(t_k)$ for all $k$ and $S'(a) \ge S(a)$. Thus, with peers' article percentiles and
+the focal author's other article percentiles held fixed:}
+\begin{enumerate}
+  \item[(i)] \emph{adding an article with assigned percentile $y$ to author $a$ cannot lower $S(a)$ or $\PiP_\tau(a)$;}
+  \item[(ii)] \emph{raising an article's assigned percentile from $y$ to $y' \ge y$ cannot lower $S(a)$ or
+  $\PiP_\tau(a)$; and}
+  \item[(iii)] \emph{adding an article with assigned percentile $y < \tau$ leaves $S(a)$ and $\PiP_\tau(a)$ unchanged.}
+\end{enumerate}
+
+\noindent\emph{Proof.}
+Fix $k$ and write $2N g_a(t_k) = |\{b \in \Peers : n_{b,k} < n_{a,k}\}| + |\{b \in \Peers : n_{b,k} \le n_{a,k}\}|$.
+The focal author belongs to the second set and not to the first under both profiles. Any other peer $b \ne a$ with
+$n_{b,k} < n_{a,k}$ satisfies $n'_{b,k} = n_{b,k} < n_{a,k} \le n'_{a,k}$, and likewise with $\le$ in place of $<$, so
+both sets can only grow. This yields $g_a(t_k) \le g'_a(t_k)$ for each $k$ and $S(a) \le S'(a)$ upon averaging. Under
+(i), appending $y$ increases $n_a(\theta)$ by $\mathbf{1}\{y \ge \theta\} \ge 0$ while leaving $n_b(\theta)$ unchanged
+for $b \ne a$; under (ii), replacing $y$ by $y' \ge y$ satisfies $\mathbf{1}\{y \ge \theta\} \le \mathbf{1}\{y' \ge
+\theta\}$ at every $\theta$; under (iii), $y < \tau \le \theta$ implies $\mathbf{1}\{y \ge \theta\} = 0$ for all
+$\theta \in [\tau, 1]$, so every count $n_b(\theta)$ on $[\tau, 1]$ is unchanged. \hfill$\square$
+
+\paragraph{Remark (Citation-monotonicity counterexample).}
+Proposition~E.2 holds fixed the assigned percentiles of other articles. When a paper instead gains raw citations and
+same-year percentiles are recomputed via $y_i = |\{\ell : c_\ell < c_i\}|/M_{\text{year}}$, a tie with another of the
+focal author's papers lowers that second paper's percentile and can reduce PiP. Consider a publication year with four
+papers and citation counts $c = (0, 0, 1, 2)$, giving strict percentiles $(0, 0, 1/2, 3/4)$. Let $\Peers = \{a, b\}$,
+where $a$ authored the third and fourth papers (percentiles $1/2$ and $3/4$) and $b$ authored the first two (percentile
+$0$). On $(1/2, 3/4]$, $n_a(\theta) = 1 > 0 = n_b(\theta)$, so $g_a(\theta) = (1 + \tfrac12)/2 = 3/4$; on $(3/4, 1]$
+both have no article and $g_a(\theta) = 1/2$; hence $\PiP_{1/2}(a) = 2\,(\tfrac14 \cdot \tfrac34 + \tfrac14 \cdot
+\tfrac12) = 5/8$. When $a$'s third paper gains one citation, $c' = (0, 0, 2, 2)$ and the recomputed percentiles become
+$(0, 0, 1/2, 1/2)$; on $(1/2, 3/4]$, $n_a(\theta)$ drops from $1$ to $0$, reducing $g_a(\theta)$ from $3/4$ to $1/2$
+and $\PiP_{1/2}(a)$ from $5/8$ to $1/2$.
+
+\paragraph{Proposition E.3 (Cohort mean).}
+\emph{At every threshold $\theta$ the standings of a peer group average one half, and so do its scores, for every grid
+and every cutoff:}
+\begin{equation}
+  \frac{1}{N}\sum_{a \in \Peers} g_a(\theta) = \frac{1}{2},
+  \qquad
+  \frac{1}{N}\sum_{a \in \Peers} S(a) = \frac{1}{2},
+  \qquad
+  \frac{1}{N}\sum_{a \in \Peers} \PiP_\tau(a) = \frac{1}{2} .
+  \label{eq:gridmean}
+\end{equation}
+
+\noindent\emph{Proof.}
+Fix $\theta$ and partition the $N^2$ ordered pairs $(a, b) \in \Peers \times \Peers$ by trichotomy into $W = \{(a,b) :
+n_b(\theta) < n_a(\theta)\}$, $L = \{(a,b) : n_a(\theta) < n_b(\theta)\}$, and $T = \{(a,b) : n_a(\theta) =
+n_b(\theta)\}$. The involution $(a, b) \mapsto (b, a)$ is a bijection between $W$ and $L$, so $|W| = |L|$ and $2|W| +
+|T| = N^2$. Because $N\sum_{a \in \Peers} g_a(\theta) = |W| + \tfrac12|T| = N^2/2$, the mean standing is $1/2$.
+Averaging over the grid gives the second identity in Eq.~\eqref{eq:gridmean}, and integrating over $\theta \in [\tau,
+1]$ and dividing by $1 - \tau$ gives the third. Three conventions enter: every author is evaluated against $\Peers$;
+the focal author remains in $\Peers$ (contributing $(a,a) \in T$); and peers with no qualifying article stay in
+$\Peers$. \hfill$\square$
+
+\paragraph{Remark (Ties counted zero).}
+If the standing counted only peers with strictly fewer articles, the same partition would give a mean standing of
+$|W|/N^2 = \tfrac12\bigl(1 - \sum_{m \ge 0} p_{\theta,m}^2\bigr)$, where $p_{\theta,m} = N^{-1}|\{a \in \Peers :
+n_a(\theta) = m\}|$ is the share of peers with qualifying count $m$ (grouping $T$ by the common count gives $|T| = N^2
+\sum_{m} p_{\theta,m}^2$). That mean is below $1/2$ and falls as ties become more common (Appendix~\ref{app:mechanics});
+this remark is not part of the Lean formalization.
+
+\paragraph{Proposition E.4 (Grid-to-integral equivalence under strict upward rounding).}
+\emph{For an integer grid size $M \ge 1$ and cutoff index $0 \le q < M$ with $\tau = q/M$, define $R_M(y) = (\lfloor M
+y \rfloor + 1)/M$ and let $g_a^{R_M}(\theta)$ be author $a$'s standing at $\theta$ after replacing every article
+percentile $y$ in $\Peers$ by $R_M(y)$. For $0 \le k < M$ and $\theta \in (k/M, (k+1)/M]$, $g_a^{R_M}(\theta) =
+g_a(k/M)$ and}
+\begin{equation}
+  \frac{1}{M - q}\sum_{k=q}^{M-1} g_a(k/M) = \frac{1}{1-\tau}\int_\tau^1 g_a^{R_M}(\theta)\, d\theta .
+  \label{eq:gridequiv}
+\end{equation}
+
+\noindent\emph{Proof.}
+Fix $k \in \{0, \dots, M-1\}$ and $\theta \in (k/M, (k+1)/M]$. Because $M\theta \in (k, k+1]$ and $\lfloor M y \rfloor$
+is an integer, $\lfloor M y \rfloor + 1 \ge M\theta$ holds if and only if $\lfloor M y \rfloor + 1 \ge k + 1$, which is
+equivalent to $\lfloor M y \rfloor \ge k$ and hence to $y \ge k/M$. Dividing by $M > 0$ shows that $R_M(y) \ge \theta
+\iff y \ge k/M$ for every article of every peer $b \in \Peers$. Thus $n_b^{R_M}(\theta) = n_b(k/M)$ for all $b \in
+\Peers$, so $g_a^{R_M}(\theta) = g_a(k/M)$ on $(k/M, (k+1)/M]$ (length $1/M$), with cell integral $\int_{k/M}^{(k+1)/M}
+g_a^{R_M}(\theta)\, d\theta = M^{-1} g_a(k/M)$. Summing $k = q, \dots, M-1$ from $\tau = q/M$ to $1$ and dividing by
+$1 - \tau = (M-q)/M$ gives Eq.~\eqref{eq:gridequiv}; in particular, an article at $y = \tau$ has $R_M(\tau) =
+(q+1)/M$ and qualifies throughout $(\tau, (q+1)/M]$. \hfill$\square$
+
+\paragraph{Proposition E.5 (Exact integration via order statistics).}
+\emph{For each peer $b \in \Peers$, sort $b$'s article percentiles in non-increasing order $y_{b,(1)} \ge y_{b,(2)} \ge
+\cdots \ge y_{b,(n_b(0))}$ and set $y_{b,(k)} = 0$ for $k > n_b(0)$. Then for every integer $k \ge 1$ and threshold
+$\theta > 0$, $n_b(\theta) < k$ if and only if $y_{b,(k)} < \theta$. Therefore, on any interval $(x_0, x_1] \subseteq
+[\tau, 1]$ with $0 \le x_0 \le x_1$ on which the focal author has constant count $n_a(\theta) = k \ge 0$,}
+\begin{equation}
+  \begin{aligned}
+  \int_{x_0}^{x_1} g_a(\theta)\, d\theta &= \tfrac12\bigl[H_k(x_1) - H_k(x_0)\bigr] + \tfrac12\bigl[H_{k+1}(x_1) -
+  H_{k+1}(x_0)\bigr], \\
+  H_k(x) &= \frac{1}{N}\sum_{b \in \Peers} \max\!\bigl(x - y_{b,(k)},\, 0\bigr)
+  = \frac{c_k(x)\, x - s_k(x)}{N},
+  \end{aligned}
+  \label{eq:exactint}
+\end{equation}
+\emph{where $H_0 \equiv 0$, $c_k(x) = |\{b \in \Peers : y_{b,(k)} \le x\}|$ and $s_k(x) = \sum_{b \in \Peers : y_{b,(k)}
+\le x} y_{b,(k)}$ for $k \ge 1$. The case $k = 0$ covers the thresholds above the focal author's best article.}
+
+\noindent\emph{Proof.}
+Since $b$'s percentiles are non-increasing in $[0, 1)$, at least $k$ entries satisfy $y_{b,j} \ge \theta > 0$ if and
+only if $k \le n_b(0)$ and the $k$-th entry satisfies $y_{b,(k)} \ge \theta$; since $y_{b,(k)} = 0 < \theta$ when $k >
+n_b(0)$, negation gives $n_b(\theta) < k \iff y_{b,(k)} < \theta$, that is, $L_\theta(k) = N^{-1}\sum_{b \in \Peers}
+\mathbf{1}\{y_{b,(k)} < \theta\}$ for $k \ge 1$, while $L_\theta(0) = 0$. For $\theta \in (x_0, x_1]$ where
+$n_a(\theta) = k$, $g_a(\theta) = \tfrac12\bigl(L_\theta(k) + L_\theta(k+1)\bigr)$. For each peer $b$ and each $m \ge
+1$, $\int_{x_0}^{x_1} \mathbf{1}\{y_{b,(m)} < \theta\}\, d\theta = \max(x_1 - \max(x_0, y_{b,(m)}), 0) = \max(x_1 -
+y_{b,(m)}, 0) - \max(x_0 - y_{b,(m)}, 0)$ whenever $x_0 \le x_1$. Averaging over $b \in \Peers$ gives
+$\int_{x_0}^{x_1} L_\theta(m)\, d\theta = H_m(x_1) - H_m(x_0)$, and applying it to $m = k$ and $m = k + 1$ gives
+Eq.~\eqref{eq:exactint}. Finally, partitioning $\Peers$ into $\{b : y_{b,(k)} \le x\}$ (where $\max(x - y_{b,(k)}, 0) =
+x - y_{b,(k)}$) and $\{b : y_{b,(k)} > x\}$ (where $\max(x - y_{b,(k)}, 0) = 0$) gives $N H_k(x) = c_k(x)\, x -
+s_k(x)$, the running count-and-sum formula evaluated by \texttt{sql/25\_pip\_exact.sql}. \hfill$\square$
+
+\end{document}
