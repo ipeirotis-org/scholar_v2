@@ -350,7 +350,11 @@ class TestNewAuthorShare:
     def test_coauthor_candidates_query(self):
         sql = scheduler.candidates_query()
         tier = sql[sql.index("new_coauthors AS ("):sql.index("untitled AS (")]
-        assert "UNNEST(a.coauthors) AS c" in tier
+        assert "UNNEST(s.coauthors) AS c" in tier
+        # Every snapshot's list (SerpApi lists only 20), from profiled authors only.
+        assert "gs_data.author_snapshots` s" in tier
+        assert "s.scholar_id IN (SELECT scholar_id FROM `" in tier
+        assert "COUNT(DISTINCT s.scholar_id) AS listed_by" in tier
         assert "HAVING listed_by >= @coauthor_min_listed_by" in tier
         assert "ORDER BY listed_by DESC, c.scholar_id" in tier and "LIMIT @coauthor_limit" in tier
         # Never crawled, not queued, not cooling down, not already chosen from Wikidata, not dead.

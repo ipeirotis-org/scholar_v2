@@ -17,7 +17,8 @@ class Config:
     # are listed as co-authors on a profiled author's page.
     BQ_GS_DATASET = os.environ.get("BQ_GS_DATASET", "gs_data")
     WIKIDATA_AUTHORS_TABLE = "wikidata_authors"
-    AUTHORS_LATEST_VIEW = "authors_latest"  # co-author lists of profiled authors
+    AUTHORS_LATEST_VIEW = "authors_latest"  # the profiled authors
+    AUTHOR_SNAPSHOTS_TABLE = "author_snapshots"  # every crawl of them, with its co-author list
     RETIRED_PROFILES_VIEW = "retired_profiles"  # profiles Google Scholar no longer serves
 
     # Firestore cache collection for search results

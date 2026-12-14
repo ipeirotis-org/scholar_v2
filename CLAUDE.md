@@ -40,8 +40,9 @@ See the [blog post](https://www.behind-the-enemy-lines.com/2024/01/the-pip-auc-s
 > **Data source (2026-11-03):** the live app serves Google Scholar profile data (`DATA_SOURCE=gs`, see
 > [`docs/architecture-gs-crawler.md`](docs/architecture-gs-crawler.md)). The S2 pipeline below is frozen: no new
 > fetches, kept for rollback (`DATA_SOURCE=s2`).
-> Name search covers the profiled GS authors, ~121K unprofiled people whose GS ID is on Wikidata
-> (`gs_data.wikidata_authors`, reloaded monthly) and ~180K unprofiled co-authors from profiled authors' pages.
+> Name search covers the profiled GS authors, ~123K unprofiled people whose GS ID is on Wikidata
+> (`gs_data.wikidata_authors`, reloaded monthly) and ~190K unprofiled co-authors from profiled authors' pages
+> (from every snapshot: SerpApi lists only 20 co-authors a profile, the legacy crawls the full lists).
 > Misspelled names get approximate matches from that index; a name it does not have is looked up live on
 > Google Scholar through SerpApi (one paid search each, at most 25 a day), and a pasted profile URL always works.
 
@@ -160,7 +161,7 @@ scholar_v2/
              → S2 API fallback for less-known researchers (102M authors) — off by default since
                2026-11-02 (S2_SEARCH_FALLBACK=true re-enables)
              → Results cached in Firestore (24h TTL)
-           In GS mode (live): ~290K names, loaded in the background at instance start from a
+           In GS mode (live): ~307K names, loaded in the background at instance start from a
            gzip-JSON copy in Firestore (version checked every 6h)
              → A query inspects only the names containing its longest word (~10 ms)
              → No exact match: approximate matches (misspellings, dropped initials), marked "fuzzy"

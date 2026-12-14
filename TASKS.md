@@ -94,6 +94,12 @@ via a managed scraping API instead of `scholarly`. Vendor evaluation: [docs/goog
       more were retired by the scheduled runs since 12-03). Percentile tables rebuilt afterwards. 2,546
       searches were left; the scheduled runs refresh the profiles from early November down to the 1,000
       reserve, then wait for the reset (~2027-01-02)
+    - [x] Co-author lists shrank with the re-crawl (found 2026-12-12, fixed 2026-12-14): SerpApi returns only
+      the 20 co-authors in a profile's sidebar (9.8 on average), the legacy crawls held the full lists (21.7 on
+      average, up to 345). The name index, built from the latest snapshots, went from 289,399 names (2026-11-16)
+      to 256,265 (2026-12-07) and would have dropped to ~225K; the co-author crawl pool (listed by 3+) fell from
+      20,758 to 7,034. The index and the scheduler's co-author pool now read the lists of every snapshot of a
+      profiled author (`author_snapshots`), newest name and affiliation first: ~307K names, 191,097 co-authors
     - Leak, small: a never-crawled Wikidata author larger than what is left of a run's new-author share is
       discarded after its searches are paid for, then retried after the 30-day cooldown (21 such, 106
       searches, 2026-12-03 to 12)

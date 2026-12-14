@@ -216,8 +216,13 @@ class TestWikidataIndex:
         assert index["W"]["coauthor_of"] == 4 and index["W"]["name"] == "Both Places"
         assert index["C"]["source"] == "coauthor"
         co_sql = client._query.call_args_list[2][0][0]
-        assert "UNNEST(a.coauthors)" in co_sql and "ranked_author_current`" in co_sql
+        assert "UNNEST(s.coauthors)" in co_sql and "ranked_author_current`" in co_sql
         assert "gs_data.retired_profiles`" in co_sql
+        # Every snapshot's list (SerpApi lists only 20), from profiled, non-retired authors only.
+        assert "FROM `scholar-version2.gs_data.author_snapshots` s" in co_sql
+        assert "s.scholar_id IN (SELECT scholar_id FROM `scholar-version2.gs_data.authors_latest`)" in co_sql
+        assert "COUNT(DISTINCT s.scholar_id) AS coauthor_of" in co_sql
+        assert "ORDER BY s.fetched_at DESC LIMIT 1" in co_sql  # newest name and affiliation
 
     def test_failed_coauthor_query_keeps_the_rest(self, gs_mode):
         client = self._client([{"scholar_id": "A", "name": "Profiled"}],

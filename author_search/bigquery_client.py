@@ -82,18 +82,28 @@ class BigQuerySearchClient:
         return self._query(sql)
 
     def get_coauthor_names(self):
-        """Unprofiled people listed as co-authors on profiled GS authors (~180K), GS mode only.
+        """Unprofiled people listed as co-authors on profiled GS authors (~190K), GS mode only.
 
         Each comes with the name and affiliation shown in the profile's co-author box,
         plus how many profiled authors list them (`coauthor_of`, for ranking). Returns []
         if the query fails, leaving the rest of the index intact.
+
+        The lists come from every snapshot of a profiled author, not only the latest one.
+        SerpApi returns only the 20 co-authors in the profile's sidebar, while the legacy
+        crawls hold the full lists (up to 345). Once the legacy snapshots were re-crawled
+        (2026-12-12), the latest lists alone would have dropped ~82K names from the index.
+        Name and affiliation come from the most recent snapshot that lists the person.
         """
         sql = f"""
-            SELECT c.scholar_id, ANY_VALUE(c.name) AS name,
-                   ANY_VALUE(NULLIF(TRIM(c.affiliation), '')) AS affiliation,
-                   COUNT(DISTINCT a.scholar_id) AS coauthor_of, 'coauthor' AS source
-            FROM {Config.bq_gs_table(Config.AUTHORS_LATEST_VIEW)} a, UNNEST(a.coauthors) c
-            WHERE REGEXP_CONTAINS(c.scholar_id, r'^[A-Za-z0-9_-]{{12}}$')
+            SELECT c.scholar_id,
+                   ARRAY_AGG(c.name ORDER BY s.fetched_at DESC LIMIT 1)[OFFSET(0)] AS name,
+                   ARRAY_AGG(NULLIF(TRIM(c.affiliation), '') IGNORE NULLS
+                             ORDER BY s.fetched_at DESC LIMIT 1)[SAFE_OFFSET(0)] AS affiliation,
+                   COUNT(DISTINCT s.scholar_id) AS coauthor_of, 'coauthor' AS source
+            FROM {Config.bq_gs_table(Config.AUTHOR_SNAPSHOTS_TABLE)} s, UNNEST(s.coauthors) c
+            -- Lists of retired profiles are left out, as before.
+            WHERE s.scholar_id IN (SELECT scholar_id FROM {Config.bq_gs_table(Config.AUTHORS_LATEST_VIEW)})
+              AND REGEXP_CONTAINS(c.scholar_id, r'^[A-Za-z0-9_-]{{12}}$')
               AND TRIM(IFNULL(c.name, '')) != ''
               AND c.scholar_id NOT IN (
                 SELECT scholar_id FROM {Config.bq_view('ranked_author_current')})

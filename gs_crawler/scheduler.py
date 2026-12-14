@@ -54,6 +54,7 @@ def candidates_query():
     lacks a title is not re-crawled every day."""
     queue = Config.bq_table_ref(Config.REFRESH_QUEUE_TABLE)
     latest = Config.bq_table_ref(Config.AUTHORS_LATEST_VIEW)
+    snapshots = Config.bq_table_ref(Config.AUTHOR_SNAPSHOTS_TABLE)
     publications = Config.bq_table_ref(Config.PUBLICATIONS_LATEST_VIEW)
     wikidata = Config.bq_table_ref(Config.WIKIDATA_AUTHORS_TABLE)
     failures = Config.bq_table_ref(Config.CRAWL_FAILURES_TABLE)
@@ -84,9 +85,12 @@ def candidates_query():
         new_coauthors AS (
           -- People on profiled authors' co-author lists who have no profile here. Those
           -- Wikidata records as dead or as politicians are left out, as in new_authors.
-          SELECT c.scholar_id, COUNT(DISTINCT a.scholar_id) AS listed_by
-          FROM {latest} a, UNNEST(a.coauthors) AS c
-          WHERE c.scholar_id IS NOT NULL
+          -- The lists come from every snapshot of a profiled author: SerpApi returns only
+          -- the 20 co-authors in the sidebar, the legacy crawls hold the full lists.
+          SELECT c.scholar_id, COUNT(DISTINCT s.scholar_id) AS listed_by
+          FROM {snapshots} s, UNNEST(s.coauthors) AS c
+          WHERE s.scholar_id IN (SELECT scholar_id FROM {latest})
+            AND c.scholar_id IS NOT NULL
             AND c.scholar_id NOT IN (SELECT scholar_id FROM {latest})
             AND c.scholar_id NOT IN (SELECT scholar_id FROM pending)
             AND c.scholar_id NOT IN (SELECT scholar_id FROM failed)
