@@ -144,9 +144,11 @@ after the monthly Wikidata reload; `CRAWL_MODE=featured` rebuilds it alone. An e
 the stored list. The featured authors' result pages are cached like any other: on first view, and
 dropped when the profile is re-crawled or the percentile tables are rebuilt.
 
-**Search.** The index holds every profiled author, the unprofiled Wikidata ones (~121K) and the
-unprofiled co-authors listed on profiled authors' pages (~180K, ~157K of them not on Wikidata),
-about 290K entries. Unprofiled entries show "not analyzed yet"; selecting one crawls the profile on
+**Search.** The index holds every profiled author, the unprofiled Wikidata ones (~123K) and the
+unprofiled co-authors listed on profiled authors' pages (~191K, ~166K of them not on Wikidata),
+about 307K entries (2026-12-14). Co-authors come from every snapshot of a profiled author, not only
+the latest: SerpApi returns only the 20 co-authors in the profile's sidebar, while the legacy crawls
+hold the full lists (up to 345). The latest lists alone would leave ~84K co-authors. Unprofiled entries show "not analyzed yet"; selecting one crawls the profile on
 demand. Ranking: profiled authors by citations, then Wikidata people by sitelinks, then co-authors by
 how many profiled authors list them. For people in both lists, the co-author box's affiliation
 replaces the Wikidata description.
@@ -166,8 +168,9 @@ capped at what is left of it, and one too large to fit is cooled down like a fai
 median h-index of 50. The working academics around the profiled authors are mostly not on Wikidata, but
 they are on those authors' co-author lists (11,162 of 17,178 profiles list co-authors, 19 on average).
 `COAUTHOR_NEW_SHARE` of the new-author budget goes to co-authors we have never crawled who are listed by at
-least `COAUTHOR_MIN_LISTED_BY` (3) profiled authors, most-listed first: 20,758 people on 2026-11-23, about
-60,000 searches (172K are listed by at least one). The two sources alternate in crawl order, and the share
+least `COAUTHOR_MIN_LISTED_BY` (3) profiled authors in any of their snapshots, most-listed first: 20,758
+people on 2026-11-23, about 60,000 searches (172K are listed by at least one). Counted on the latest
+snapshots only, that pool fell to 7,034 once the legacy profiles were re-crawled (2026-12-12). The two sources alternate in crawl order, and the share
 is enforced for them together on actual searches. People Wikidata records as dead or as politicians are
 left out; an ID with no profile behind it cools down like any other failure. Co-author lists are
 self-curated and cluster around the fields already covered, so this route deepens coverage where it

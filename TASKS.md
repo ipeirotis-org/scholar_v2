@@ -81,10 +81,28 @@ via a managed scraping API instead of `scholarly`. Vendor evaluation: [docs/goog
     catch-up, a 45-minute limit per run, profiles crawled in the last 30 days left alone
   - [x] Percentile tables rebuilt daily (`gs-daily-percentiles`); every rebuild drops the cached author profiles,
     which otherwise keep the percentiles of the day they were cached (236 cached profiles on 2026-11-19)
-  - [ ] Catch-up: ~15,200 stale profiles, ~44,000 searches, stalest first, after the 759 ACM Fellows queued on
-    2026-11-17. Expected to finish in the cycle that starts 2026-12-02; check that no legacy snapshot is left
+  - [x] Catch-up: ~15,200 stale profiles, ~44,000 searches, stalest first, after the 759 ACM Fellows queued on
+    2026-11-17. Finished 2026-12-12: no legacy snapshot is left; every profile in `authors_latest` (17,622) was
+    crawled through SerpApi in 2026-11 or 2026-12
     - 2026-11-23: 14 of 15 runs succeeded; 2,157 profiles crawled since the upgrade (657 of the 659 queued
       Fellows, 1,343 of the 8,241 profiles from 2024-02); 17,615 searches left until 2026-12-02
+    - 2026-11-30 to 12-02: no runs, the month's searches were used up (only the 1,000 reserve was left)
+    - 2026-12-12: the scheduled runs had left 2,130 legacy profiles (all from 2025-04/05 and 2025-12 to
+      2026-03). Crawled at once with `CRAWL_MODE=authors`, 13 batches of ~440 searches, four running at a
+      time (~4,500 searches an hour; the Big Data plan allows 6,000): 2,083 crawled, 5,614 searches, no HTTP
+      429s, done in 80 minutes. The other 47 are gone from Google Scholar and were retired (565 in all; ~170
+      more were retired by the scheduled runs since 12-03). Percentile tables rebuilt afterwards. 2,546
+      searches were left; the scheduled runs refresh the profiles from early November down to the 1,000
+      reserve, then wait for the reset (~2027-01-02)
+    - [x] Co-author lists shrank with the re-crawl (found 2026-12-12, fixed 2026-12-14): SerpApi returns only
+      the 20 co-authors in a profile's sidebar (9.8 on average), the legacy crawls held the full lists (21.7 on
+      average, up to 345). The name index, built from the latest snapshots, went from 289,399 names (2026-11-16)
+      to 256,265 (2026-12-07) and would have dropped to ~225K; the co-author crawl pool (listed by 3+) fell from
+      20,758 to 7,034. The index and the scheduler's co-author pool now read the lists of every snapshot of a
+      profiled author (`author_snapshots`), newest name and affiliation first: ~307K names, 191,097 co-authors
+    - Leak, small: a never-crawled Wikidata author larger than what is left of a run's new-author share is
+      discarded after its searches are paid for, then retried after the 30-day cooldown (21 such, 106
+      searches, 2026-12-03 to 12)
     - [x] A run no longer loses its profiles to one failure (2026-11-23): the 2026-11-19 22:17 UTC run ended on a
       dropped connection during a raw-page upload and discarded ~115 searches' worth. Snapshots are now loaded
       every 25 profiles and when a run ends in an error; raw uploads are retried, then only logged; an
