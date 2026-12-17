@@ -1,6 +1,6 @@
 """Tests for wikidata.py (GS IDs + pageviews) and the scheduler's new-author share."""
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 
@@ -459,8 +459,9 @@ class TestFailures:
         assert summary["failed"] == 2
         recorded = rec.call_args[0][0]
         assert [f["scholar_id"] for f in recorded] == ["GONEAAAAAAAJ"]
-        # The profile found gone loses its cached page too, so visitors see that it was retired
-        invalidate.assert_called_once_with(["GOODAAAAAAAJ", "GONEAAAAAAAJ"])
+        # The crawled profile is marked stale; the one found gone loses its stored page too,
+        # so visitors see that it was retired
+        assert invalidate.call_args_list == [call(["GOODAAAAAAAJ"]), call(["GONEAAAAAAAJ"], purge=True)]
 
 
 class TestNewAuthorBudgetEnforced:

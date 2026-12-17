@@ -80,7 +80,7 @@ def crawl_and_store(author_ids, budget, new_ids=(), new_budget=None):
                 "failed_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
 
     def store(also_invalidate=()):
-        """Load the profiles crawled since the last call, then drop their cached pages.
+        """Load the profiles crawled since the last call, then mark their cached pages stale.
 
         The buffers are emptied before the load, so a load that fails is never sent again:
         load_snapshots is two appends (publications, then authors), and repeating it after the
@@ -93,7 +93,10 @@ def crawl_and_store(author_ids, budget, new_ids=(), new_budget=None):
         author_rows, pub_rows, crawled_ids = [], [], []
         writer.load_snapshots(authors, pubs)
         # Only after the snapshots are in BigQuery, so a repopulation sees the new data.
-        cache_invalidate.invalidate_authors(ids + list(also_invalidate))
+        cache_invalidate.invalidate_authors(ids)
+        # A profile gone from Google Scholar must not be shown from its stored copy.
+        if also_invalidate:
+            cache_invalidate.invalidate_authors(list(also_invalidate), purge=True)
 
     try:
         for scholar_id in author_ids:
@@ -175,7 +178,7 @@ def refresh_featured():
 
 
 def rebuild_percentiles():
-    """Rebuild the distribution tables, then drop the cached profiles that hold the old percentiles."""
+    """Rebuild the distribution tables, then mark stale the cached profiles that hold the old percentiles."""
     logger.info("Rebuilt: %s", materialize.run(kinds=("table",)))
     cache_invalidate.invalidate_all_gs()
 
@@ -208,6 +211,10 @@ def main():
         summary = run_authors(ids)
     elif mode == "percentiles":
         rebuild_percentiles()
+        # The homepage lists carry scores too: rebuilt with the percentiles, so they match
+        # what a profile shows (2026-12-17: a weekly list next to a daily rebuild showed one
+        # author with two scores on the homepage).
+        refresh_featured()
         return
     elif mode == "materialize":
         rebuild_percentiles()
