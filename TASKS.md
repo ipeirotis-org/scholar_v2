@@ -976,6 +976,38 @@ Replace three schedules (weekly ingestion + quarterly distributions + daily snap
 
 ---
 
+## Site review of 2026-12-17 (external UX critique)
+
+- [x] **Cached profiles are served at once** (branch `claude/dazzling-ride-05uaw9`). The reported "outage" was the
+  daily percentile rebuild (05:47 UTC) deleting every author's cached documents, so the first visitor to each profile
+  each day got the "Author Data Processing" page, which waited 10 s before reloading although the cache layer needs
+  0.3 to 3 s. The queue was healthy throughout. Now the rebuild deletes only the freshness document; the frontend
+  serves the stored profile with a "being updated" note and enqueues a refresh in the background; the waiting page
+  (authors never cached) polls `/api/author/<id>/status` and carries `noindex`.
+- [x] **Navigation and rebuild link**: "Health" is out of the navbar; "Recalculate" is a button (it always sent a
+  POST), capped at 10 IDs a request, one refresh per author per 5 minutes per instance.
+- [x] **Homepage**: plain-language description under the title, "Career start" column, sortable table headers,
+  recent authors no longer repeat the featured ones and take their scores from the same daily rebuild, tables without
+  the purple header bars.
+- [x] **Layout and contrast**: no outer page margin, footer at the bottom of short pages, muted text / navbar
+  subtitle / teal links at 4.5:1 or better, tabular numerals.
+- [x] **Results page**: the formal definition and the τ presets are in a collapsed block under one plain sentence;
+  "Copy link" and "Copy citation" buttons.
+- [x] **Search page** (`/search?q=`): Enter on the homepage opens the full list of matches as a page; the paid Google
+  Scholar lookup runs only on a POST from that page.
+- [x] **/data**: file size, row count and snapshot date read from the public file, column dictionary, BibTeX.
+- [ ] **Regenerate the public CSV on a schedule.** `gs://scholar_data_share/all_authors_stats.csv` is a one-off
+  export of 2026-11-05 (16,215 rows, 24 columns, no `pip_score`); no job rewrites it. Add an export step to the
+  weekly materialize run, with `pip_score` and its percentile.
+- [ ] **Compare with another scholar** on the results page (second author's standing curve over the first).
+- [ ] **Contact address**: the site footer and help page say `panos@nyu.edu`; decide whether that or the Stern
+  address is the one to publish, and use it everywhere.
+- [ ] **/health-dashboard** is still a stub that always shows "No data available" (it is only out of the navbar).
+  Either remove the route or feed it the queue depth, the last crawl and the last percentile rebuild.
+- [ ] **Mobile chart**: the y-axis title of the standing chart is cut off at 375 px.
+
+---
+
 ## Product UX & Benchmarking — from [UX recommendations](docs/product_ux_benchmark_recommendations.md)
 
 The product doc proposes reframing PiP Score from a "ranking" tool into a confidence-aware, cohort-based decision-support product. Items below are roughly ordered by the doc's recommended priority. Most require both frontend work and new analytics in the cache layer.

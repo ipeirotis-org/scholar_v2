@@ -145,6 +145,9 @@
         this.listMore = document.getElementById(opts.listMoreId);
         this.listNote = document.getElementById(opts.listNoteId);
         this.finding = document.getElementById(opts.findingId);
+        // Optional: where the standing view's formal description goes (a closed <details> on the
+        // results page). Without it, that text follows the finding.
+        this.findingDetail = opts.findingDetailId ? document.getElementById(opts.findingDetailId) : null;
         this.tauControls = opts.tauControlsId ? document.getElementById(opts.tauControlsId) : null;
         this.tauSlider = document.getElementById('tauSlider');
         this.tauReadout = document.getElementById('tauReadout');
@@ -351,6 +354,8 @@
                 e.preventDefault();
                 self.setView(btn.getAttribute('data-explorer-view'));
                 if (btn.hasAttribute('data-explorer-scroll')) {
+                    // "How the score is computed": show the formal description too.
+                    if (self.tauControls && self.tauControls.tagName === 'DETAILS') self.tauControls.open = true;
                     document.getElementById(self.opts.sectionId).scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }
             });
@@ -871,14 +876,30 @@
             if (stdScore !== null) {
                 this.finding.appendChild(el('strong', null,
                     'Official PiP (at τ = 0.50) is ' + stdScore.toFixed(4) + '.'));
-                this.finding.appendChild(document.createTextNode(' '));
+                // The score in words: it is the curve's mean height over the top half of the thresholds.
+                var careerYear = Number(this.opts.startYear);
+                var peers = isFinite(careerYear) && careerYear > 0
+                    ? 'active peers who started publishing in ' + careerYear
+                    : 'active peers with the same career start';
+                this.finding.appendChild(document.createTextNode(
+                    ' It is the average height of the curve from the 50th percentile up: there, ' +
+                    (this.opts.authorName || 'this author') + ' has more works above each threshold than ' +
+                    trim1(100 * stdScore) + '% of ' + peers + ', on average. '));
             }
             this.finding.appendChild(document.createTextNode(
-                'The dashed line marks the curve’s mean height above the selected cutoff τ (matching official PiP at τ = 0.50, where ' +
-                fmtInt(counted50) + ' of ' + fmtInt(n) + ' cited works are counted).' +
-                ' At each threshold θ, the curve shows the share of career-stage peers with fewer works' +
+                fmtInt(counted50) + ' of ' + fmtInt(n) + ' cited works reach the 50th percentile for their year' +
+                ' and count toward the score.'));
+            var formal =
+                'At each threshold θ, the curve shows the share of career-stage peers with fewer works' +
                 ' at or above θ, counting a peer with the same number as half;' +
-                ' between works it rises as peers drop out, and at each work’s threshold it steps down.'));
+                ' between works it rises as peers drop out, and at each work’s threshold it steps down.' +
+                ' The dashed line marks the curve’s mean height above the selected cutoff τ;' +
+                ' at τ = 0.50 that mean is the official PiP.';
+            if (this.findingDetail) {
+                this.findingDetail.textContent = formal;
+            } else {
+                this.finding.appendChild(document.createTextNode(' ' + formal));
+            }
         } else if (this.state.view === 'year') {
             var lead = el('strong', null, countAtLeast(papers, TIERS[0].min) + ' of ' + n +
                 ' scored works reached the ' + ordinal(TIERS[0].min) + ' percentile for their publication year.');

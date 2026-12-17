@@ -2,6 +2,7 @@
 // results page, with a loading overlay while the next page is fetched.
 // Text cut off with an ellipsis is marked (full text as a tooltip), and a
 // click on it expands that row in place instead of navigating.
+// Column headers sort the rows.
 // showLoadingOverlay is also used by the homepage search.
 (function() {
     function showLoadingOverlay() {
@@ -53,6 +54,71 @@
             button.setAttribute('aria-expanded', String(expand));
             button.textContent = expand ? 'Show fewer' : moreLabel;
             markTruncated();
+        });
+    });
+
+    // Column headers sort the rows. Cells carry the value in data-sort; rows without one go
+    // last in either direction. A number column starts with the largest first, except the
+    // rank and career-start columns (data-sort-kind="num-asc"), which start with the smallest.
+    // A table that shows only its first rows (data-initial) keeps showing that many after a
+    // sort, unless "See more" has expanded it.
+    document.querySelectorAll('.author-table').forEach(function(table) {
+        var headers = table.querySelectorAll('th[data-sort-key]');
+        var tbody = table.querySelector('tbody');
+        if (!tbody) return;
+
+        function cellValue(row, index, numeric) {
+            var cell = row.children[index];
+            var raw = cell ? cell.getAttribute('data-sort') : '';
+            if (raw === null || raw === '') return null;
+            if (!numeric) return raw;
+            var n = parseFloat(raw);
+            return isNaN(n) ? null : n;
+        }
+
+        headers.forEach(function(th) {
+            var button = th.querySelector('.th-sort');
+            if (!button) return;
+            button.addEventListener('click', function() {
+                var kind = th.getAttribute('data-sort-kind');
+                var numeric = kind !== 'text';
+                var current = th.getAttribute('aria-sort');
+                var first = kind === 'num' ? 'descending' : 'ascending';
+                var next = current === 'none' ? first
+                    : (current === 'ascending' ? 'descending' : 'ascending');
+                var sign = next === 'ascending' ? 1 : -1;
+                var index = Array.prototype.indexOf.call(th.parentNode.children, th);
+                var rows = Array.prototype.slice.call(tbody.rows);
+                var order = rows.map(function(row, i) {
+                    return { row: row, i: i, v: cellValue(row, index, numeric) };
+                });
+                order.sort(function(a, b) {
+                    if (a.v === null || b.v === null) {
+                        if (a.v === b.v) return a.i - b.i;
+                        return a.v === null ? 1 : -1;
+                    }
+                    if (a.v < b.v) return -sign;
+                    if (a.v > b.v) return sign;
+                    return a.i - b.i;
+                });
+                order.forEach(function(item) { tbody.appendChild(item.row); });
+
+                headers.forEach(function(other) { other.setAttribute('aria-sort', 'none'); });
+                th.setAttribute('aria-sort', next);
+
+                var initial = parseInt(table.getAttribute('data-initial'), 10);
+                if (initial) {
+                    var toggle = document.querySelector('.author-table-toggle[aria-controls="' + table.id + '"]');
+                    var expanded = toggle && toggle.getAttribute('aria-expanded') === 'true';
+                    order.forEach(function(item, position) {
+                        var extra = position >= initial;
+                        if (extra) item.row.setAttribute('data-extra', '');
+                        else item.row.removeAttribute('data-extra');
+                        item.row.hidden = extra && !expanded;
+                    });
+                }
+                markTruncated();
+            });
         });
     });
 

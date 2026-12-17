@@ -11,7 +11,7 @@
     </p>
     <p class="mt-4">
         {% if name %}
-        <a href="{{ url_for('index', author_name=name) }}" class="btn btn-primary">Search for {{ name }}</a>
+        <a href="{{ url_for('search_page', q=name) }}" class="btn btn-primary">Search for {{ name }}</a>
         {% else %}
         <a href="{{ url_for('index') }}" class="btn btn-primary">Search for an author</a>
         {% endif %}

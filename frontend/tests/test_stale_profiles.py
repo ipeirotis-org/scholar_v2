@@ -1,0 +1,201 @@
+"""A stored profile is shown at once while a new copy is built; pages wait only when nothing is stored.
+
+The crawler marks a profile stale by deleting its freshness entry (gs_crawler/cache_invalidate.py):
+after a new crawl, and for every profile after the daily percentile rebuild. Until 2026-12-17 the
+stored statistics were deleted too, so the first visitor of each profile each day got the
+"Author Data Processing" page.
+"""
+
+import datetime
+from unittest import mock
+
+import pytest
+
+from frontend.config import Config
+from frontend.formatting import build_standing, citation_text
+
+AUTHOR = "PA9La6oAAAAJ"
+STATS = {
+    "scholar_id": AUTHOR, "name": "Stored Author", "affiliation": "Univ", "hindex": 60, "citedby": 32000,
+    "hindex_percentile": 0.75, "citedby_percentile": 0.86, "year_of_first_pub": 2000,
+    "pip_score": 0.7287, "pip_score_percentile": 0.746, "pip_auc_score": 0.3, "pip_auc_score_percentile": 0.6,
+    "total_publications": 204, "total_publications_with_citations": 179,
+}
+PUBS = [{"author_pub_id": f"{AUTHOR}:abc", "title": "A paper", "pub_year": 2010, "num_citations": 100,
+         "num_citations_percentile": 0.9, "num_papers_percentile": 0.5, "publication_rank": 1}]
+CACHED_AT = datetime.datetime(2026, 12, 16, 6, 0, tzinfo=datetime.timezone.utc)
+
+
+@pytest.fixture
+def site(monkeypatch):
+    """(client, enqueue mock, docs): a GS-mode app over `docs`, a dict of (collection, id) -> data."""
+    from frontend.app import create_app
+
+    monkeypatch.setattr(Config, "DATA_SOURCE", "gs")
+    docs = {}
+    with mock.patch("frontend.routes.FirestoreCache") as cache_cls, \
+         mock.patch("frontend.routes.enqueue_cache_populate", return_value=True) as enqueue:
+        cache = cache_cls.return_value
+        cache.get.side_effect = lambda collection, doc_id: docs.get((collection, doc_id))
+        cache.get_timestamp.side_effect = (
+            lambda collection, doc_id: CACHED_AT if (collection, doc_id) in docs else None)
+        app = create_app(config={"TESTING": True, "SECRET_KEY": "test"})
+        yield app.test_client(), enqueue, docs
+
+
+def _store(docs, fresh):
+    docs[("v3_author_stats", AUTHOR)] = STATS
+    docs[("v3_author_pub_stats", AUTHOR)] = PUBS
+    if fresh:
+        docs[("v3_author_freshness", AUTHOR)] = {"exists": True, "last_updated": None}
+
+
+def test_stale_profile_is_shown_at_once_and_refreshed_in_background(site):
+    client, enqueue, docs = site
+    _store(docs, fresh=False)
+    response = client.get(f"/results?author_id={AUTHOR}")
+    html = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert "<title>Stored Author -- PiP Score</title>" in html      # the profile, not a waiting page
+    assert "ranks" in html and "74.6th percentile" in html
+    assert 'id="refreshNote"' in html and "Showing statistics from 2026-12-16" in html
+    enqueue.assert_called_once_with("populate_author_profile", {"scholar_id": AUTHOR})
+
+
+def test_stale_profile_is_refreshed_once_not_on_every_view(site):
+    client, enqueue, docs = site
+    _store(docs, fresh=False)
+    for _ in range(5):
+        assert client.get(f"/results?author_id={AUTHOR}").status_code == 200
+    assert enqueue.call_count == 1  # cooldown: crawlers reloading a stale page do not fill the queue
+
+
+def test_fresh_profile_has_no_note_and_enqueues_nothing(site):
+    client, enqueue, docs = site
+    _store(docs, fresh=True)
+    html = client.get(f"/results?author_id={AUTHOR}").get_data(as_text=True)
+    assert "<title>Stored Author -- PiP Score</title>" in html
+    assert 'id="refreshNote"' not in html
+    enqueue.assert_not_called()
+
+
+def test_unknown_profile_waits_and_is_not_indexed(site):
+    client, enqueue, docs = site
+    html = client.get(f"/results?author_id={AUTHOR}").get_data(as_text=True)
+    assert "Preparing this profile" in html
+    assert '<meta name="robots" content="noindex">' in html
+    assert f"/api/author/" in html and "/status" in html  # polls the read-only status, no reload loop
+    enqueue.assert_called_once_with("populate_author_profile", {"scholar_id": AUTHOR})
+
+
+def test_waiting_page_does_not_poll_when_the_task_could_not_be_queued(site):
+    client, enqueue, docs = site
+    enqueue.return_value = False
+    html = client.get(f"/results?author_id={AUTHOR}").get_data(as_text=True)
+    assert "could not be started" in html and "Try again" in html
+    assert "/status" not in html
+
+
+def test_results_page_is_indexable(site):
+    client, _, docs = site
+    _store(docs, fresh=True)
+    assert "noindex" not in client.get(f"/results?author_id={AUTHOR}").get_data(as_text=True)
+
+
+@pytest.mark.parametrize("stored, fresh, expected", [
+    (False, False, "loading"),
+    (True, False, "refreshing"),
+    (True, True, "ready"),
+])
+def test_status_endpoint(site, stored, fresh, expected):
+    client, enqueue, docs = site
+    if stored:
+        _store(docs, fresh=fresh)
+    response = client.get(f"/api/author/{AUTHOR}/status")
+    assert response.json["status"] == expected
+    assert ("cached_at" in response.json) == stored
+    assert response.headers["Cache-Control"] == "no-store"
+    enqueue.assert_not_called()  # polling must never add tasks
+
+
+def test_status_endpoint_reports_retired_and_missing(site):
+    client, _, docs = site
+    docs[("v3_author_freshness", AUTHOR)] = {"exists": False, "retired": True}
+    assert client.get(f"/api/author/{AUTHOR}/status").json["status"] == "retired"
+    docs[("v3_author_freshness", AUTHOR)] = {"exists": False}
+    assert client.get(f"/api/author/{AUTHOR}/status").json["status"] == "not_found"
+    assert client.get("/api/author/2942126/status").status_code == 404  # S2 ID in GS mode
+
+
+def test_data_api_serves_the_stored_copy_while_refreshing(site):
+    client, enqueue, docs = site
+    _store(docs, fresh=False)
+    response = client.get(f"/api/author/{AUTHOR}/data")
+    assert response.status_code == 200
+    assert response.json["author"]["name"] == "Stored Author" and response.json["refreshing"] is True
+    enqueue.assert_called_once()
+
+
+def test_publications_table_serves_the_stored_copy(site):
+    client, enqueue, docs = site
+    _store(docs, fresh=False)
+    response = client.get(f"/publications/{AUTHOR}")
+    assert response.status_code == 200 and b"A paper" in response.data
+    enqueue.assert_called_once()
+
+
+def test_rebuild_is_a_button_and_takes_few_ids(site):
+    client, enqueue, docs = site
+    _store(docs, fresh=True)
+    html = client.get(f"/results?author_id={AUTHOR}").get_data(as_text=True)
+    assert '<button type="button" class="btn btn-link btn-inline" id="rebuildStatsButton"' in html
+    assert "javascript:void" not in html
+    many = ",".join(f"AAAAAAAAA{i:02d}J" for i in range(11))
+    assert client.post("/api/rebuild_statistics", data={"scholar_ids": many}).status_code == 400
+    enqueue.assert_not_called()
+    assert client.post("/api/rebuild_statistics", data={"scholar_ids": AUTHOR}).status_code == 200
+    assert client.post("/api/rebuild_statistics", data={"scholar_ids": AUTHOR}).json["skipped_rate_limited"] == 1
+    assert enqueue.call_count == 1
+
+
+def test_health_dashboard_is_not_in_the_navigation(site):
+    client, _, _ = site
+    html = client.get("/").get_data(as_text=True)
+    assert "health-dashboard" not in html
+    assert client.get("/health-dashboard").status_code == 200  # the page itself stays reachable
+
+
+def test_results_page_offers_link_and_citation(site):
+    client, _, docs = site
+    _store(docs, fresh=True)
+    html = client.get(f"/results?author_id={AUTHOR}").get_data(as_text=True)
+    assert 'id="copyLinkButton"' in html and 'id="copyCitationButton"' in html
+    assert "Stored Author: PiP 0.7287, at the 74.6th percentile of tracked active authors" in html
+    assert "statistics of 2026-12-16" in html
+
+
+def test_citation_text():
+    standing = build_standing(STATS, "gs")
+    assert citation_text(standing, CACHED_AT) == (
+        "Stored Author: PiP 0.7287, at the 74.6th percentile of tracked active authors whose career "
+        "started in 2000. PiP Score (pip-score.org), statistics of 2026-12-16.")
+    assert citation_text(standing).endswith("started in 2000. PiP Score (pip-score.org).")
+    assert citation_text(build_standing({"name": "No Score"}, "gs")) is None
+
+
+def test_data_page_documents_the_export(site):
+    client, _, _ = site
+    html = client.get("/data").get_data(as_text=True)
+    assert "all_authors_stats.csv" in html and "year_of_first_pub" in html
+    assert "arXiv:2103.16025" in html and "10.5281/zenodo.23987119" in html and "@misc{" in html
+
+
+def test_standing_explanation_is_collapsed_by_default(site):
+    client, _, docs = site
+    docs[("v3_author_stats", AUTHOR)] = {**STATS, "pip_standing": [0.5] * 40}
+    docs[("v3_author_pub_stats", AUTHOR)] = PUBS
+    docs[("v3_author_freshness", AUTHOR)] = {"exists": True}
+    html = client.get(f"/results?author_id={AUTHOR}").get_data(as_text=True)
+    assert '<details class="explore-details" id="tauControls">' in html  # no `open` attribute
+    assert 'id="exploreFormal"' in html and 'id="tauSlider"' in html
+    assert "findingDetailId: 'exploreFormal'" in html

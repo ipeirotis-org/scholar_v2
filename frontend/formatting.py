@@ -237,3 +237,23 @@ def build_standing(stats, data_source):
         "num_cited": int(_number(stats.get("total_publications_with_citations")) or 0),
         "num_records": int(_number(stats.get("total_publications")) or 0),
     }
+
+
+def citation_text(standing, calculated_at=None):
+    """One line for citing a profile, without the address (the page appends its own).
+
+    "Ada Lovelace: PiP 0.6752, at the 69.2nd percentile of tracked active authors whose
+    career started in 2001. PiP Score (pip-score.org), statistics of 2026-12-17."
+    None when the profile has no score to cite.
+    """
+    if not standing or not standing.get("has_pip"):
+        return None
+    text = (f"{standing['name']}: {standing['score_label']} {standing['pip_score']:.4f}, "
+            f"{standing['phrase']} of {standing['group']}")
+    if standing.get("cohort"):
+        text += f" {standing['cohort']}"
+    text += ". PiP Score (pip-score.org)"
+    if calculated_at is not None and hasattr(calculated_at, "strftime"):
+        text += f", statistics of {calculated_at.strftime('%Y-%m-%d')}"
+    return text + "."
+

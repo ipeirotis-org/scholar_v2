@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+
+{% block title %}Search: {{ q }} -- PiP Score{% endblock %}
+
+{% block head %}
+    <meta name="robots" content="noindex">
+{% endblock %}
+
+{% set live_enabled = gs_live_search or s2_search_fallback %}
+{% set live_name = "Google Scholar" if data_source == "gs" else "beyond our database" %}
+{# Nothing in the index, not even a similar name: look the name up live, once. #}
+{% set auto_live = live_enabled and not live and not results %}
+
+{% block content %}
+<div class="search-page">
+    <form class="search-page-form" role="search" aria-label="Author search"
+          action="{{ url_for('search_page') }}" method="get">
+        <label for="searchQuery" class="sr-only">Author name</label>
+        <div class="search-input-wrapper">
+            <input type="text" id="searchQuery" name="q" class="form-control" value="{{ q }}"
+                   minlength="2" maxlength="200" autocomplete="off" required
+                   placeholder="{% if data_source == 'gs' %}Search by name, or paste a Google Scholar profile URL...{% else %}Search by author name...{% endif %}">
+            <button type="submit" class="search-btn" aria-label="Search">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            </button>
+        </div>
+    </form>
+
+    <h1 class="search-page-title">
+        {% if not results %}
+            No authors found for “{{ q }}”
+        {% elif fuzzy %}
+            No exact match for “{{ q }}”
+        {% else %}
+            {{ results | length }} author{{ "" if results | length == 1 else "s" }} matching “{{ q }}”
+        {% endif %}
+    </h1>
+
+    {% if results %}
+    <p class="search-page-note text-muted">
+        {% if fuzzy %}
+            Did you mean one of these?
+        {% elif full %}
+            These are the {{ results | length }} most cited matches. Add a first name to narrow the list.
+        {% elif looked_up %}
+            Includes profiles found on Google Scholar.
+        {% else %}
+            Most cited first.
+        {% endif %}
+    </p>
+    <ol class="search-results">
+        {% for author in results %}
+        <li>
+            <a class="search-result" href="{{ url_for('results', author_id=author.scholar_id) }}">
+                <span class="search-result-name">{{ author.name }}</span>
+                {% if author.affiliation %}
+                <span class="search-result-affiliation">{{ author.affiliation }}</span>
+                {% endif %}
+                <span class="search-result-meta">
+                    {% if author.citedby %}{{ "{:,}".format(author.citedby | int) }} citations{% endif %}
+                    {% if author.citedby and author.hindex %} · {% endif %}
+                    {% if author.hindex %}h-index {{ author.hindex }}{% endif %}
+                    {% if author.unanalyzed %}
+                    <span class="search-result-tag" title="The first visit fetches this profile from Google Scholar, which takes about a minute.">not analyzed yet</span>
+                    {% endif %}
+                </span>
+            </a>
+        </li>
+        {% endfor %}
+    </ol>
+    {% endif %}
+
+    <div class="search-page-more">
+        {% if auto_live %}
+        <p id="liveStatus" class="text-muted" role="status">
+            <span class="spinner-border spinner-border-sm text-primary mr-2" aria-hidden="true"></span>
+            Not in our database. Searching {{ live_name }}…
+        </p>
+        {% elif not results %}
+        <p class="text-muted">
+            {% if looked_up %}A lookup on Google Scholar found no profile under this name either.{% else %}Our database has no author under this name.{% endif %}
+        </p>
+        {% endif %}
+
+        {% if live_enabled and not live %}
+        <form id="liveForm" action="{{ url_for('search_page') }}" method="post"
+              {% if auto_live %}class="d-none"{% endif %}>
+            <input type="hidden" name="q" value="{{ q }}">
+            <button type="submit" class="btn btn-outline-primary btn-sm">
+                {% if data_source == "gs" %}Search Google Scholar for “{{ q }}”{% else %}Search beyond our database for “{{ q }}”{% endif %}
+            </button>
+            <small class="form-text text-muted">For people who are not in the list above.</small>
+        </form>
+        {% endif %}
+
+        {% if data_source == "gs" %}
+        <p class="search-page-hint text-muted">
+            {% if results %}Not the right person? Paste{% else %}You can paste{% endif %} their Google Scholar profile URL into the search box.
+            <a href="https://www.google.com/search?q={{ ('site:scholar.google.com/citations "' ~ q ~ '"') | urlencode }}"
+               target="_blank" rel="noopener">Find their profile</a>.
+        </p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if auto_live %}
+<script>
+    // The lookup is a POST so that crawlers following links never start one.
+    document.getElementById("liveForm").submit();
+</script>
+<noscript><style>#liveStatus { display: none; } #liveForm { display: block !important; }</style></noscript>
+{% endif %}
+{% endblock %}

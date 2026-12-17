@@ -181,6 +181,8 @@ class FirestoreCache:
             "citedby": author_stats.get("citedby"),
             "pip_auc_score": author_stats.get("pip_auc_score"),
             "pip_auc_percentile": author_stats.get("pip_auc_score_percentile"),
+            # Career start: the cohort the percentile compares against.
+            "year_of_first_pub": author_stats.get("year_of_first_pub"),
         }
         if "pip_score" in author_stats:
             entry["pip_score"] = author_stats.get("pip_score")

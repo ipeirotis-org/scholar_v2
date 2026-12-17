@@ -1,0 +1,45 @@
+{# Script for the pages shown while an author's profile is being built (redirect.html,
+   loading.html). It polls /api/author/<id>/status, which only reads the cache, and opens
+   the results page as soon as the profile is stored: a profile already in BigQuery takes
+   a few seconds, a first crawl of a Google Scholar profile about a minute. After
+   `give_up_s` it stops and shows #waitSlow, whose link starts the request again. #}
+{% macro wait_for_author(author_id, give_up_s=180) %}
+<script>
+(function () {
+    var authorId = {{ author_id | tojson }};
+    var target = "/results?author_id=" + encodeURIComponent(authorId);
+    var started = Date.now();
+    var giveUpMs = {{ give_up_s | tojson }} * 1000;
+
+    function giveUp() {
+        var slow = document.getElementById("waitSlow");
+        var busy = document.getElementById("waitBusy");
+        if (slow) { slow.hidden = false; }
+        if (busy) { busy.hidden = true; }
+    }
+
+    function check() {
+        var elapsed = Date.now() - started;
+        if (elapsed > giveUpMs) { giveUp(); return; }
+        // Quick checks at first (most profiles are ready within seconds), then slower.
+        var next = elapsed < 15000 ? 1500 : 5000;
+        fetch("/api/author/" + encodeURIComponent(authorId) + "/status", {cache: "no-store"})
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (data && data.status && data.status !== "loading") {
+                    window.location.replace(target);
+                } else {
+                    setTimeout(check, next);
+                }
+            })
+            .catch(function () { setTimeout(check, next); });
+    }
+
+    if (window.fetch) {
+        setTimeout(check, 1200);
+    } else {
+        setTimeout(function () { window.location.href = target; }, 10000);
+    }
+})();
+</script>
+{% endmacro %}

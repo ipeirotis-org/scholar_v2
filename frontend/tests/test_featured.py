@@ -1,5 +1,6 @@
 """Featured authors: the pinned homepage list and /featured (GS mode only)."""
 
+import re
 from unittest import mock
 
 import pytest
@@ -16,6 +17,11 @@ def _author(i, **extra):
 
 
 RECENT = [{"scholar_id": "RECENTAAAAAJ", "name": "Recent Author", "hindex": 20, "citedby": 999}]
+
+
+def _header(html, label):
+    """Whether a column header (a sort button in a <th>) carries exactly this label."""
+    return re.search(r'<button type="button" class="th-sort">\s*' + re.escape(label) + r'\s*</button>', html)
 
 
 def _client(monkeypatch, featured, data_source="gs"):
@@ -99,14 +105,15 @@ def test_numbers_fit_one_line_each(make_client):
                              _author(3, pip_score=None)])
     html = client.get("/").get_data(as_text=True)
     # PiP with four decimals (including 0.0000) and its percentile in a column of its own, both right-aligned.
-    assert '<td class="col-num">0.5950</td>' in html
-    assert '<td class="col-num text-muted">89.5</td>' in html  # one decimal, as on results pages
-    assert '<td class="col-num">0.0000</td>' in html
-    assert '<td class="col-num text-muted">5.0</td>' in html
-    assert '<td class="col-num d-none d-sm-table-cell">756,277</td>' in html
+    assert '<td class="col-num" data-sort="0.5950">0.5950</td>' in html
+    assert '<td class="col-num text-muted" data-sort="89.5">89.5</td>' in html  # one decimal, as on results pages
+    assert '<td class="col-num" data-sort="0.0000">0.0000</td>' in html
+    assert '<td class="col-num text-muted" data-sort="5.0">5.0</td>' in html
+    # The cell shows thousands separators; data-sort holds the plain number the header sorts by.
+    assert '<td class="col-num d-none d-sm-table-cell" data-sort="756277">756,277</td>' in html
     assert "% percentile" not in html
     # Missing scores leave a dash and an empty percentile cell.
-    assert '<td class="col-num text-muted">—</td>' in html
+    assert '<td class="col-num text-muted" data-sort="">—</td>' in html
     assert html.count('class="col-name cell-text"') == 4  # three featured rows, one recent
 
 
@@ -115,9 +122,9 @@ def test_legacy_featured_table_labels_column_pip_auc(make_client):
               "hindex": 40, "citedby": 5000, "pip_auc_score": 0.4321, "pip_auc_percentile": 0.765}
     client, _ = make_client([legacy])
     html = client.get("/").get_data(as_text=True)
-    assert ">PiP-AUC</th>" in html
-    assert '<td class="col-num">0.4321</td>' in html
-    assert '<td class="col-num text-muted">76.5</td>' in html
+    assert _header(html, "PiP-AUC")
+    assert '<td class="col-num" data-sort="0.4321">0.4321</td>' in html
+    assert '<td class="col-num text-muted" data-sort="76.5">76.5</td>' in html
 
 
 def test_mixed_table_does_not_mix_pip_auc_into_pip_column(make_client):
@@ -125,11 +132,11 @@ def test_mixed_table_does_not_mix_pip_auc_into_pip_column(make_client):
               "hindex": 40, "citedby": 5000, "pip_auc_score": 0.4321, "pip_auc_percentile": 0.765}
     client, _ = make_client([_author(1, pip_score=0.5812, pip_percentile=0.861), legacy])
     html = client.get("/featured").get_data(as_text=True)
-    assert ">PiP</th>" in html
-    assert ">PiP-AUC</th>" not in html
-    assert '<td class="col-num">0.5812</td>' in html
+    assert _header(html, "PiP")
+    assert not _header(html, "PiP-AUC")
+    assert '<td class="col-num" data-sort="0.5812">0.5812</td>' in html
     assert "0.4321" not in html
-    assert '<td class="col-num text-muted">—</td>' in html
+    assert '<td class="col-num text-muted" data-sort="">—</td>' in html
 
 
 def test_author_without_pip_score_does_not_break_the_homepage(make_client):
@@ -153,7 +160,7 @@ def test_featured_page_lists_all_with_rank(make_client):
     html = response.get_data(as_text=True)
     assert response.status_code == 200
     assert "Featured Author 1<" in html and "Featured Author 30<" in html
-    assert '<td class="col-rank text-muted">30</td>' in html
+    assert '<td class="col-rank text-muted" data-sort="30">30</td>' in html
     assert "deceased" in html
 
 
@@ -215,3 +222,35 @@ def test_homepage_with_few_recent_has_no_toggle(monkeypatch):
         patcher.stop()
     assert "data-extra" not in html
     assert "See more recent authors" not in html
+
+
+def test_career_start_column_shows_when_entries_carry_it(make_client):
+    client, _ = make_client([_author(1, year_of_first_pub=1994), _author(2)])
+    html = client.get("/featured").get_data(as_text=True)
+    assert 'data-sort-key="start"' in html
+    assert '<td class="col-num col-start" data-sort="1994">1994</td>' in html
+    assert '<td class="col-num col-start" data-sort=""></td>' in html  # unknown: empty, sorts last
+
+
+def test_no_career_start_column_for_entries_stored_before_it_existed(make_client):
+    client, _ = make_client([_author(1), _author(2)])
+    assert 'data-sort-key="start"' not in client.get("/featured").get_data(as_text=True)
+
+
+def test_recent_list_leaves_out_authors_shown_under_featured(make_client, monkeypatch):
+    from frontend.tests import test_featured as this
+    featured = [_author(i) for i in range(1, 31)]
+    # The same people, stored in the recent list at another time with other scores.
+    monkeypatch.setattr(this, "RECENT", [
+        {**_author(2), "pip_score": 0.9038, "pip_percentile": 0.923},    # shown under Featured
+        {**_author(25), "pip_score": 0.1111, "pip_percentile": 0.111},   # only on /featured
+        {"scholar_id": "RECENTAAAAAJ", "name": "Recent Author", "hindex": 20, "citedby": 999},
+    ])
+    client, _ = make_client(featured)
+    html = client.get("/").get_data(as_text=True)
+    recent = html[html.index('id="recentAuthorsTable"'):]
+    assert "Featured Author 2<" not in recent           # listed once, under Featured
+    assert "0.9038" not in html                          # and never with a second score
+    assert "Featured Author 25<" in recent and "Recent Author<" in recent
+    assert "0.1111" not in recent and "0.5500" in recent  # the featured list's numbers win
+
