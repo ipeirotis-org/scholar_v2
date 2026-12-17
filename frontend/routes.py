@@ -208,6 +208,29 @@ def _parallel_cache_reads(read_cache_fn, reads):
     return [f.result() if f in done else None for f in futures]
 
 
+def read_export_info(url):
+    """Size, date, row and column counts of the public CSV, read from the file itself."""
+    import requests
+    from email.utils import parsedate_to_datetime
+
+    with requests.get(url, stream=True, timeout=30) as response:
+        response.raise_for_status()
+        size = rows = 0
+        header = b""
+        for chunk in response.iter_content(chunk_size=1 << 16):
+            if not rows:  # still inside the header row (column names hold no commas)
+                header += chunk.split(b"\n", 1)[0]
+            size += len(chunk)
+            rows += chunk.count(b"\n")
+        modified = response.headers.get("Last-Modified")
+    return {
+        "rows": max(rows - 1, 0),
+        "columns": header.count(b",") + 1,
+        "size_mb": round(size / 1e6, 1),
+        "updated": parsedate_to_datetime(modified).strftime("%Y-%m-%d") if modified else None,
+    }
+
+
 def register_routes(app):
     cache = FirestoreCache()
     app.jinja_env.globals["gs_record_url"] = _gs_record_url
@@ -598,20 +621,8 @@ def register_routes(app):
     _EXPORT_INFO_TTL = 24 * 3600
 
     def _load_export_info():
-        import requests
         try:
-            with requests.get(EXPORT_CSV_URL, stream=True, timeout=30) as response:
-                response.raise_for_status()
-                size = rows = 0
-                for chunk in response.iter_content(chunk_size=1 << 16):
-                    size += len(chunk)
-                    rows += chunk.count(b"\n")
-                modified = response.headers.get("Last-Modified")
-            updated = None
-            if modified:
-                from email.utils import parsedate_to_datetime
-                updated = parsedate_to_datetime(modified).strftime("%Y-%m-%d")
-            value = {"rows": max(rows - 1, 0), "size_mb": round(size / 1e6, 1), "updated": updated}
+            value = read_export_info(EXPORT_CSV_URL)
         except Exception:
             logger.warning("Could not read the export file's details", exc_info=True)
             value = None

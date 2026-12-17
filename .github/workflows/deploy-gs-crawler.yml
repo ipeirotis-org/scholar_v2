@@ -4,7 +4,7 @@ name: Deploy Google Scholar Crawler
 # rebuilds the gs_statistics distribution tables, and loads GS IDs from Wikidata
 # (name search + ingestion priority). The materialize and wikidata modes also
 # rebuild the app's author search index when DATA_SOURCE=gs, and the homepage's
-# featured authors.
+# featured authors. The materialize mode also rewrites the public CSV export.
 
 on:
   push:
@@ -25,6 +25,7 @@ on:
         type: choice
         options:
           - ''
+          - 'export'
           - 'featured'
           - 'materialize'
           - 'percentiles'

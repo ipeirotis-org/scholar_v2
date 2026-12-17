@@ -84,12 +84,13 @@ scholar_v2/
 │   ├── Dockerfile                # Python 3.12-slim
 │   └── tests/
 ├── gs_crawler/                   # Cloud Run Job: Google Scholar profiles via SerpApi → gs_data (DATA_SOURCE=gs)
-│   ├── main.py                   # Modes: refresh (6-hourly, budgeted) / authors / percentiles / materialize / deploy / wikidata / featured
+│   ├── main.py                   # Modes: refresh (6-hourly, budgeted) / authors / percentiles / materialize / deploy / wikidata / featured / export
 │   ├── serpapi_client.py         # SerpApi Scholar Author API + response validation
 │   ├── crawler.py, parser.py     # Profile pagination; pages → snapshot rows
 │   ├── writer.py, scheduler.py   # GCS raw + BigQuery load; refresh selection within budget (on-demand, new from Wikidata and co-author lists, stalest)
 │   ├── materialize.py            # gs_statistics views / dist tables (deploy_order.txt)
 │   ├── featured.py               # Homepage featured authors (most-read Wikipedia articles) → Firestore
+│   ├── export.py                 # Public CSV of author-level statistics (/data download), rewritten weekly
 │   └── tests/
 ├── dataset_ingestion/            # Cloud Run Job: monthly S2 dataset ingestion + materialization
 │   ├── main.py                   # Job entry point (full/diff/auto modes)
@@ -241,7 +242,9 @@ Ranked views default to `active_authors` for user-facing percentiles.
 
 - **GCP Project**: `scholar-version2`
 - **BigQuery Datasets**: `s2_data` (S2 raw tables + derived), `statistics` (analytics views), `scholar_raw_data` (legacy)
-- **GCS Bucket**: `scholar_data_share` (prefixes: `s2_datasets/`, `bq_load_temp/`)
+- **GCS Bucket**: `scholar_data_share` (prefixes: `s2_datasets/`, `bq_load_temp/`; publicly readable). Holds the
+  /data download `all_authors_stats.csv` (one row per profiled GS author, 23 columns, rewritten by
+  `gs_crawler/export.py` in the weekly materialize run) and its earlier copies under `archive/`
 - **Cloud Tasks Queues**: `cache-priority`, `cache-batch` (location: `northamerica-northeast1`)
 - **Cloud Scheduler**: `s2-monthly-ingestion` (monthly 1st of month, 02:00 UTC; **paused** 2026-11-02), `gs-daily-refresh` (every 6 hours from 04:17 UTC), `gs-weekly-materialize` (Mon 05:47 UTC), `gs-daily-percentiles` (other days, 05:47 UTC), `gs-monthly-wikidata` (3rd, 03:41 UTC)
 

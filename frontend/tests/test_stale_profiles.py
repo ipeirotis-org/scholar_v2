@@ -187,7 +187,25 @@ def test_data_page_documents_the_export(site):
     client, _, _ = site
     html = client.get("/data").get_data(as_text=True)
     assert "all_authors_stats.csv" in html and "year_of_first_pub" in html
+    assert "<code>pip_score</code>" in html and "<code>pip_score_percentile</code>" in html
+    assert "5y_percentile" not in html and "rewritten every Monday" in html
     assert "arXiv:2103.16025" in html and "10.5281/zenodo.23987119" in html and "@misc{" in html
+
+
+def test_export_details_come_from_the_file():
+    from unittest import mock
+
+    from frontend.routes import read_export_info
+
+    body = b"scholar_id,name,pip_score\nA,\"Last, First\",0.5\nB,Other,\n"
+    response = mock.MagicMock()
+    response.__enter__.return_value = response
+    response.iter_content.return_value = [body[:7], body[7:30], body[30:]]  # header split over chunks
+    response.headers = {"Last-Modified": "Thu, 17 Dec 2026 07:14:54 GMT"}
+    with mock.patch("requests.get", return_value=response) as get:
+        info = read_export_info("https://example.org/file.csv")
+    get.assert_called_once_with("https://example.org/file.csv", stream=True, timeout=30)
+    assert info == {"rows": 2, "columns": 3, "size_mb": 0.0, "updated": "2026-12-17"}
 
 
 def test_standing_explanation_is_collapsed_by_default(site):

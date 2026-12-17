@@ -996,9 +996,15 @@ Replace three schedules (weekly ingestion + quarterly distributions + daily snap
 - [x] **Search page** (`/search?q=`): Enter on the homepage opens the full list of matches as a page; the paid Google
   Scholar lookup runs only on a POST from that page.
 - [x] **/data**: file size, row count and snapshot date read from the public file, column dictionary, BibTeX.
-- [ ] **Regenerate the public CSV on a schedule.** `gs://scholar_data_share/all_authors_stats.csv` is a one-off
-  export of 2026-11-05 (16,215 rows, 24 columns, no `pip_score`); no job rewrites it. Add an export step to the
-  weekly materialize run, with `pip_score` and its percentile.
+- [x] **Public CSV regenerated, and rewritten weekly** (2026-12-17). `gs://scholar_data_share/all_authors_stats.csv`
+  was a one-off of 2026-11-05 (16,215 rows, 24 columns, no `pip_score`). `gs_crawler/export.py` now writes it from
+  `ranked_author_current` and `ranked_author_pip_scores_current`: 17,648 authors, 23 columns. Added `pip_score` and
+  `pip_score_percentile`; dropped the three `*5y_percentile` columns, which the GS views fill with a constant 0.0.
+  441 authors of the November file are gone, all of them retired profiles. The weekly materialize run rewrites the
+  file (after the percentile rebuild; the daily run does not), `CRAWL_MODE=export` does it alone, and a result under
+  `EXPORT_MIN_ROWS` (10,000) is not published. Each replaced file is kept under `archive/`, named by the day it was
+  written: `archive/all_authors_stats.2026-11-05.csv` is the copy that matches the paper's November crawl.
+  The first scheduled rewrite needs the gs-crawler deploy.
 - [ ] **Compare with another scholar** on the results page (second author's standing curve over the first).
 - [ ] **Contact address**: the site footer and help page say `panos@nyu.edu`; decide whether that or the Stern
   address is the one to publish, and use it everywhere.

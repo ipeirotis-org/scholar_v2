@@ -1,5 +1,7 @@
 """Shared fixtures for gs_crawler tests: SerpApi-shaped author pages."""
 
+from types import SimpleNamespace
+
 import pytest
 
 
@@ -49,3 +51,17 @@ def serpapi_key(monkeypatch):
     import gs_crawler.serpapi_client as client
     monkeypatch.setattr(client, "_api_key", "test-key")
     monkeypatch.setattr(client.time, "sleep", lambda s: None)
+
+
+@pytest.fixture(autouse=True)
+def no_real_export(monkeypatch):
+    """The export rewrites a public file: no test may reach BigQuery or Cloud Storage through it.
+    Tests of export.run pass their own clients."""
+    from gs_crawler import export
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("export.run needs explicit clients in tests")
+
+    # Stand-ins for the two modules as export.py sees them; other modules keep the real ones.
+    monkeypatch.setattr(export, "bigquery", SimpleNamespace(Client=refuse))
+    monkeypatch.setattr(export, "storage", SimpleNamespace(Client=refuse))

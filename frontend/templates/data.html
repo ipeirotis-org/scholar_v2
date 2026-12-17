@@ -7,7 +7,7 @@
     <h2>Data Export</h2>
     <p>
         One row per author with a Google Scholar profile on PiP Score: the profile's citation metrics, each
-        metric's percentile among active authors with the same career start, and the PiP-AUC score.
+        metric's percentile among active authors with the same career start, and the PiP and PiP-AUC scores.
     </p>
 
     <div class="card export-card">
@@ -17,10 +17,10 @@
                 <p class="export-name">all_authors_stats.csv</p>
                 <p class="export-facts">
                     {% if export %}
-                    {{ "{:,}".format(export.rows) }} authors &middot; 24 columns &middot;
-                    {{ export.size_mb }} MB{% if export.updated %} &middot; snapshot of {{ export.updated }}{% endif %}
+                    {{ "{:,}".format(export.rows) }} authors &middot; {{ export.columns }} columns &middot;
+                    {{ export.size_mb }} MB{% if export.updated %} &middot; written {{ export.updated }}{% endif %}
                     {% else %}
-                    24 columns, UTF-8, comma-separated, with a header row
+                    UTF-8, comma-separated, with a header row
                     {% endif %}
                 </p>
             </div>
@@ -29,10 +29,10 @@
     </div>
 
     <p class="text-muted small">
-        The file is a snapshot, not a live view: a profile page shows newer numbers than the row for the
-        same author here. It does not have the PiP score yet (the headline score on profile pages), only
-        the earlier PiP-AUC. To get one author's current numbers and publication list, use
-        <em>Download CSV</em> at the bottom of that author's page.
+        The file is rewritten every Monday, after the weekly rebuild of the percentiles. During the week a
+        profile page can show slightly newer percentiles than the row for the same author here. An empty
+        cell means the value is not available (for example, no verified email, or no score yet). To get one
+        author's publication list, use <em>Download CSV</em> at the bottom of that author's page.
     </p>
 
     <h3>Columns</h3>
@@ -44,14 +44,16 @@
             <tr><td><code>scholar_id</code></td><td>Google Scholar user ID (the <code>user=</code> value in the profile URL).</td></tr>
             <tr><td><code>name</code>, <code>affiliation</code>, <code>email_domain</code></td><td>As shown on the profile; the domain of the verified email, when there is one.</td></tr>
             <tr><td><code>hindex</code>, <code>citedby</code>, <code>i10index</code></td><td>h-index, total citations and i10-index, as Google Scholar reports them.</td></tr>
-            <tr><td><code>hindex5y</code>, <code>citedby5y</code>, <code>i10index5y</code></td><td>The same three metrics over the last five years.</td></tr>
+            <tr><td><code>hindex5y</code>, <code>citedby5y</code>, <code>i10index5y</code></td><td>The same three metrics over the last five years. These have no percentile columns.</td></tr>
             <tr><td><code>total_publications</code></td><td>Records on the profile.</td></tr>
             <tr><td><code>total_publications_with_citations</code></td><td>Records with at least one citation; only these are scored.</td></tr>
             <tr><td><code>year_of_first_pub</code></td><td>Career start: the year of the first publication. Percentiles compare authors with the same value.</td></tr>
             <tr><td><code>last_updated</code></td><td>When the profile was last fetched from Google Scholar (UTC).</td></tr>
-            <tr><td><code>*_percentile</code></td><td>For each metric above, the share (0 to 1) of active authors with the same career start who have a lower value. Active authors have an h-index of at least 3 and at least 3 publications.</td></tr>
-            <tr><td><code>pip_auc_score</code></td><td>PiP-AUC, 0 to 1 (see <a href="{{ url_for('help_page') }}">Help</a>).</td></tr>
+            <tr><td><code>hindex_percentile</code>, <code>citedby_percentile</code>, <code>i10index_percentile</code>, <code>total_publications_percentile</code>, <code>total_publications_with_citations_percentile</code></td><td>For each of these metrics, the share (0 to 1) of active authors with the same career start who have a lower value. Active authors have an h-index of at least 3 and at least 3 publications.</td></tr>
+            <tr><td><code>pip_auc_score</code></td><td>PiP-AUC, 0 to 1: the earlier score, kept as a chart tab on profile pages.</td></tr>
             <tr><td><code>pip_auc_score_percentile</code></td><td>Its percentile (0 to 1) among active authors with the same career start.</td></tr>
+            <tr><td><code>pip_score</code></td><td>PiP, 0 to 1: the headline score on profile pages (see <a href="{{ url_for('help_page') }}">Help</a>). The average of a group of authors with the same career start is 0.5.</td></tr>
+            <tr><td><code>pip_score_percentile</code></td><td>Its percentile (0 to 1) among active authors with the same career start.</td></tr>
         </tbody>
     </table>
 
