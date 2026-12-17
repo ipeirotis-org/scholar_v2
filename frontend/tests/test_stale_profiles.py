@@ -127,6 +127,29 @@ def test_status_endpoint_reports_retired_and_missing(site):
     assert client.get("/api/author/2942126/status").status_code == 404  # S2 ID in GS mode
 
 
+@pytest.mark.parametrize("fresh,enqueued", [(False, 1), (True, 0)])
+def test_field_page_refreshes_a_stale_profile(site, fresh, enqueued):
+    """A bookmarked field page must not stay on old numbers: it asks for a new copy too."""
+    client, enqueue, docs = site
+    _store(docs, fresh=fresh)
+    docs[("v3_author_stats", AUTHOR)] = {
+        **STATS, "field_group": "Computer Science",
+        "field_percentiles": [{"field_group": "Computer Science", "percentile": 0.7, "peer_count": 900,
+                               "cohort_start": 1998, "cohort_end": 2002}]}
+    response = client.get(f"/field?author_id={AUTHOR}")
+    assert response.status_code == 200 and "Computer Science" in response.get_data(as_text=True)
+    assert enqueue.call_count == enqueued
+
+
+@pytest.mark.parametrize("fresh,enqueued", [(False, 1), (True, 0)])
+def test_download_refreshes_a_stale_profile(site, fresh, enqueued):
+    client, enqueue, docs = site
+    _store(docs, fresh=fresh)
+    response = client.get(f"/download/{AUTHOR}")
+    assert response.status_code == 200 and response.mimetype == "text/csv"
+    assert enqueue.call_count == enqueued
+
+
 def test_data_api_serves_the_stored_copy_while_refreshing(site):
     client, enqueue, docs = site
     _store(docs, fresh=False)

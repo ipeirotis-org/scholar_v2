@@ -362,12 +362,19 @@ def register_routes(app):
 
         The freshness entry is deleted when the profile's numbers change (a new crawl, or the
         daily percentile rebuild); the stored statistics stay, so the page is shown at once and
-        replaced on a later view. At most one task per author a minute from each instance.
+        replaced on a later view. At most one task per author per cooldown from each instance.
         """
         try:
             _enqueue_rebuild_with_cooldown([author_id])
         except Exception:
             logger.debug("Failed to enqueue refresh for %s", author_id)
+
+    def _refresh_if_stale(author_id):
+        """For pages that show a stored copy without the freshness entry in hand (/field, /download):
+        ask for a new copy when the entry is missing, so a bookmarked page does not stay on old numbers."""
+        exists, _ = _get_author_freshness(author_id)
+        if exists is None:
+            _refresh_in_background(author_id)
 
     @app.route("/results")
     def results():
@@ -516,6 +523,7 @@ def register_routes(app):
         fields = field_comparison(stats, request.args.get("field")) if standing and standing["has_pip"] else None
         if not fields:
             return redirect(url_for("results", author_id=author_id))
+        _refresh_if_stale(author_id)
         return render_template("field.html", author_id=author_id, stats=stats,
                                standing=standing, fc=fields)
 
@@ -601,6 +609,7 @@ def register_routes(app):
         if not pub_stats:
             flash("No publications found to download. Please visit the author profile first.")
             return redirect(url_for("index"))
+        _refresh_if_stale(author_id)
 
         df = pd.DataFrame(pub_stats)
         buf = io.BytesIO()
