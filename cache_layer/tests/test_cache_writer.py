@@ -34,6 +34,25 @@ class TestWrite:
         assert result is False
 
 
+class TestDelete:
+    def test_deletes_one_entry(self):
+        writer, db = _make_writer()
+        assert writer.delete("v3_author_pub_stats", "abc123") is True
+        db.collection.assert_called_once_with("v3_author_pub_stats")
+        db.collection().document.assert_called_once_with("abc123")
+        db.collection().document().delete.assert_called_once_with()
+
+    def test_empty_doc_id_returns_false(self):
+        writer, db = _make_writer()
+        assert writer.delete("col", " ") is False
+        db.collection.assert_not_called()
+
+    def test_firestore_error_returns_false(self):
+        writer, db = _make_writer()
+        db.collection().document().delete.side_effect = Exception("Firestore down")
+        assert writer.delete("col", "doc") is False
+
+
 class TestWriteBatch:
     def test_empty_writes(self):
         writer, _ = _make_writer()

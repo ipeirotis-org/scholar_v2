@@ -44,6 +44,10 @@ class BigQueryClient:
         Sources paper details (title, year, citations) from S2 papers table
         (or the GS profile's publication list in GS mode) and PiP inputs
         (percentiles, rank) from the statistics views.
+
+        Returns [] when the author has none and None when the query failed: the
+        cache keeps a stored list after a failure and drops it when the list is
+        really empty (cache_service._populate_author_profile).
         """
         if Config.IS_GS:
             return self._get_author_pub_stats_gs(scholar_id)
@@ -70,7 +74,7 @@ class BigQueryClient:
         params = [ScalarQueryParameter("scholar_id", "STRING", scholar_id)]
         df = self._query(sql, params)
         if df is None:
-            return []
+            return None
         # Deduplicate by author_pub_id — defensive guard against potential
         # duplicates in author_paper_bridge (e.g., same paper listed twice
         # for an author due to S2 data quality issues).
@@ -98,7 +102,7 @@ class BigQueryClient:
         params = [ScalarQueryParameter("scholar_id", "STRING", scholar_id)]
         df = self._query(sql, params)
         if df is None:
-            return []
+            return None
         return df.drop_duplicates(subset=["author_pub_id"], keep="first").to_dict("records")
 
     def get_author_stats(self, scholar_id):

@@ -40,12 +40,15 @@ class TestGetAuthorPubStats:
         pub_ids = [r["author_pub_id"] for r in result]
         assert pub_ids == ["abc:1", "abc:2"]
 
-    def test_returns_empty_list_on_failure(self):
+    def test_failure_is_not_an_empty_list(self):
+        """None tells the cache to keep a stored list; [] tells it the author has no publications."""
+        import pandas as pd
         mock_bq = mock.MagicMock()
         mock_bq.query.side_effect = Exception("BQ error")
         client = BigQueryClient(client=mock_bq)
-        result = client.get_author_pub_stats("abc123")
-        assert result == []
+        assert client.get_author_pub_stats("abc123") is None
+        client, _ = _make_client(pd.DataFrame(columns=["author_pub_id", "title"]))
+        assert client.get_author_pub_stats("abc123") == []
 
 
 class TestGetAuthorStats:

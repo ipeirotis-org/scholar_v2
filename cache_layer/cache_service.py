@@ -119,9 +119,19 @@ class CacheService:
 
         written = self.writer.write_batch(writes)
 
+        # Stale profiles keep their stored documents until they are rewritten
+        # (gs_crawler/cache_invalidate.py). A refreshed author with no publication
+        # rows left writes nothing above, so the stored list is dropped here, or
+        # the removed papers would be served for good. Only for a query that
+        # returned no rows: after a failed one (None) the stored list stays.
+        cleared = True
+        if pub_stats is not None and not pub_stats:
+            cleared = self.writer.delete(Config.CACHE_AUTHOR_PUB_STATS, scholar_id)
+
         # Determine status based on write success
-        if writes and written == 0:
-            # Had data to write but all writes failed — don't write freshness
+        if (writes and written == 0) or not cleared:
+            # Data that could not be written, or an old list that could not be
+            # dropped — don't write freshness, so the profile is refreshed again
             status = "error"
         else:
             # Write freshness: either data was written successfully, or BQ
