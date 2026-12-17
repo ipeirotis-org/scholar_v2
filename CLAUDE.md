@@ -65,7 +65,7 @@ scholar_v2/
 ├── frontend/                     # Flask web application (Cloud Run) — reads Firestore only
 │   ├── main.py                   # App entry point
 │   ├── app.py                    # Flask app factory with security headers
-│   ├── routes.py                 # Routes: /, /results, /field, /featured, /publication, /download, /data, /help, /api/*
+│   ├── routes.py                 # Routes: /, /search, /results, /field, /featured, /publication, /download, /data, /help, /api/*
 │   ├── cache.py                  # Read-only Firestore cache client
 │   ├── queue_client.py           # Enqueue cache-miss tasks to priority queue
 │   ├── visitor.py                # Query-log visitor fields: user agent, hashed IP, referrer, bot flag
@@ -84,12 +84,13 @@ scholar_v2/
 │   ├── Dockerfile                # Python 3.12-slim
 │   └── tests/
 ├── gs_crawler/                   # Cloud Run Job: Google Scholar profiles via SerpApi → gs_data (DATA_SOURCE=gs)
-│   ├── main.py                   # Modes: refresh (6-hourly, budgeted) / authors / percentiles / materialize / deploy / wikidata / featured
+│   ├── main.py                   # Modes: refresh (6-hourly, budgeted) / authors / percentiles / materialize / deploy / wikidata / featured / export
 │   ├── serpapi_client.py         # SerpApi Scholar Author API + response validation
 │   ├── crawler.py, parser.py     # Profile pagination; pages → snapshot rows
 │   ├── writer.py, scheduler.py   # GCS raw + BigQuery load; refresh selection within budget (on-demand, new from Wikidata and co-author lists, stalest)
 │   ├── materialize.py            # gs_statistics views / dist tables (deploy_order.txt)
 │   ├── featured.py               # Homepage featured authors (most-read Wikipedia articles) → Firestore
+│   ├── export.py                 # Public CSV of author-level statistics (/data download), rewritten weekly
 │   └── tests/
 ├── dataset_ingestion/            # Cloud Run Job: monthly S2 dataset ingestion + materialization
 │   ├── main.py                   # Job entry point (full/diff/auto modes)
@@ -150,7 +151,11 @@ scholar_v2/
              → Cache is fully disposable — can be rebuilt from BigQuery
 
 4. SERVE:  Flask app reads from Firestore cache only (no direct BigQuery)
-             → On cache miss: enqueues priority task → returns loading page
+             → Author never cached: enqueues priority task → waiting page that polls
+               `/api/author/<id>/status` and opens the profile as soon as it is stored
+             → Author cached but marked stale (freshness document deleted after a crawl or a
+               percentile rebuild): the stored profile is served at once with a "being updated" note,
+               and a refresh is enqueued in the background (at most one per author per 5 minutes per instance)
              → Plotly.js renders interactive charts client-side from structured JSON data
              → HTML templates render with Plotly chart containers
 
@@ -167,6 +172,9 @@ scholar_v2/
              → No exact match: approximate matches (misspellings, dropped initials), marked "fuzzy"
              → Still nothing, on a full search: live Google Scholar lookup via SerpApi
                (GS_LIVE_SEARCH; cached 7 days, capped by GS_LIVE_SEARCH_DAILY_LIMIT, not for crawlers)
+             → Pressing Enter opens `/search?q=...`: the full list of matches as a page. Its
+               "Search Google Scholar" button posts to the same page; the live lookup runs only on
+               that POST (started automatically when the index has no match at all)
              → Searches and profile views are logged to `v3_query_log` with user agent, hashed IP,
                referrer and a bot flag
              → The homepage's recent-authors list takes a profile only after its page has been
@@ -234,7 +242,9 @@ Ranked views default to `active_authors` for user-facing percentiles.
 
 - **GCP Project**: `scholar-version2`
 - **BigQuery Datasets**: `s2_data` (S2 raw tables + derived), `statistics` (analytics views), `scholar_raw_data` (legacy)
-- **GCS Bucket**: `scholar_data_share` (prefixes: `s2_datasets/`, `bq_load_temp/`)
+- **GCS Bucket**: `scholar_data_share` (prefixes: `s2_datasets/`, `bq_load_temp/`; publicly readable). Holds the
+  /data download `all_authors_stats.csv` (one row per profiled GS author, 23 columns, rewritten by
+  `gs_crawler/export.py` in the weekly materialize run) and its earlier copies under `archive/`
 - **Cloud Tasks Queues**: `cache-priority`, `cache-batch` (location: `northamerica-northeast1`)
 - **Cloud Scheduler**: `s2-monthly-ingestion` (monthly 1st of month, 02:00 UTC; **paused** 2026-11-02), `gs-daily-refresh` (every 6 hours from 04:17 UTC), `gs-weekly-materialize` (Mon 05:47 UTC), `gs-daily-percentiles` (other days, 05:47 UTC), `gs-monthly-wikidata` (3rd, 03:41 UTC)
 
@@ -252,6 +262,12 @@ Ranked views default to `active_authors` for user-facing percentiles.
 
 - **Config** in each component's `config.py` — supports env var overrides for all settings
 - **Firestore caching** in the Flask app uses timestamp comparison: cache is invalidated when the author's latest data is newer than the cache entry
+- **Stale author profiles (GS mode)**: `gs_crawler/cache_invalidate.py` deletes only an author's `v3_author_freshness`
+  document after a crawl or a percentile rebuild. The stored `v3_author_stats` / `v3_author_pub_stats` /
+  `v3_author_temporal` documents stay and are served until the cache layer rewrites them. All four are deleted only
+  for profiles that are gone (`purge=True`) and by the one-off `invalidate_missing_pip` migration. Until 2026-12-17
+  the daily rebuild deleted all four for every author, so the first visitor to each profile each day got the
+  "Author Data Processing" page.
 - **Task idempotency**: Cloud Tasks deduplicates naturally (AlreadyExists is caught gracefully)
 - **BigQuery schema**: S2 data stored in native tables; legacy `scholar_raw_data` stored as `{document_id, timestamp, data}` where `data` is a JSON string
 - **Author IDs**: Google Scholar user IDs (12 chars, e.g., `PA9La6oAAAAJ`) in GS mode; S2 numeric IDs (e.g., `2942126`) only when `DATA_SOURCE=s2`

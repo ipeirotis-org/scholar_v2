@@ -52,6 +52,13 @@ class Config:
     # A failed crawl (deleted profile, stale Wikidata ID) is not retried for this long.
     FAILURE_COOLDOWN_DAYS = int(os.environ.get("FAILURE_COOLDOWN_DAYS", "30"))
 
+    # Public CSV of author-level statistics (the app's /data download; see export.py).
+    # The name must match frontend/config.py ALL_AUTHORS_CSV_BLOB.
+    EXPORT_BLOB = os.environ.get("EXPORT_BLOB", "all_authors_stats.csv")
+    EXPORT_ARCHIVE_PREFIX = "archive/"
+    # A result smaller than this is not published (17,648 profiles on 2026-12-17).
+    EXPORT_MIN_ROWS = int(os.environ.get("EXPORT_MIN_ROWS", "10000"))
+
     # GCS paths for raw vendor responses (kept for reprocessing)
     RAW_PREFIX = os.environ.get("GS_RAW_PREFIX", "gs_raw/serpapi/author/")
 

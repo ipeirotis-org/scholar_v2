@@ -9,9 +9,19 @@ from gs_crawler.crawler import CrawlResult
 from gs_crawler.tests.conftest import make_page
 
 
-def test_deletes_every_author_collection():
+def test_marks_stale_by_deleting_only_the_freshness_entry():
     db = MagicMock()
     n = cache_invalidate.invalidate_authors(["A", "B"], db=db)
+    assert n == 2
+    collections = [c.args[0] for c in db.collection.call_args_list]
+    assert set(collections) == {"v3_author_freshness"}  # the stored statistics stay viewable
+    docs = [c.args[0] for c in db.collection.return_value.document.call_args_list]
+    assert docs == ["A", "B"]
+
+
+def test_purge_deletes_every_author_collection():
+    db = MagicMock()
+    n = cache_invalidate.invalidate_authors(["A", "B"], db=db, purge=True)
     assert n == 8
     collections = [c.args[0] for c in db.collection.call_args_list]
     assert set(collections) == set(cache_invalidate.AUTHOR_CACHE_COLLECTIONS)
@@ -87,20 +97,21 @@ def test_crawl_and_store_starts_no_profile_after_the_time_limit(monkeypatch):
     load.assert_called_once()  # what was fetched in time is still stored
 
 
-def test_invalidate_all_gs_drops_every_cached_gs_profile():
+def test_invalidate_all_gs_marks_every_cached_gs_profile_stale():
     def _doc(doc_id):
         d = MagicMock()
         d.id = doc_id
         return d
 
     db = MagicMock()
-    db.collection.return_value.select.return_value.stream.side_effect = [
-        [_doc("AAAAAAAAAAAJ"), _doc("2942126")],          # v3_author_freshness (one S2 leftover)
-        [_doc("AAAAAAAAAAAJ"), _doc("BBBBBBBBBBBJ")],     # v3_author_stats
+    db.collection.return_value.select.return_value.stream.return_value = [
+        _doc("AAAAAAAAAAAJ"), _doc("BBBBBBBBBBBJ"), _doc("2942126"),   # one S2 leftover
     ]
     assert cache_invalidate.invalidate_all_gs(db=db) == 2
+    # Only freshness entries go: the stored statistics are served until they are rebuilt.
+    assert {c.args[0] for c in db.collection.call_args_list} == {"v3_author_freshness"}
     batch = db.batch.return_value
-    assert batch.delete.call_count == 2 * len(cache_invalidate.AUTHOR_CACHE_COLLECTIONS)
+    assert batch.delete.call_count == 2
     deleted_docs = {c.args[0] for c in db.collection.return_value.document.call_args_list}
     assert deleted_docs == {"AAAAAAAAAAAJ", "BBBBBBBBBBBJ"}
 
@@ -112,7 +123,7 @@ def test_invalidate_all_gs_with_empty_cache():
     db.batch.assert_not_called()
 
 
-def test_percentiles_mode_rebuilds_tables_then_drops_cached_profiles(monkeypatch):
+def test_percentiles_mode_rebuilds_tables_then_marks_cached_profiles_stale(monkeypatch):
     monkeypatch.setenv("CRAWL_MODE", "percentiles")
     calls = []
     with patch.object(main.materialize, "run", side_effect=lambda **kw: calls.append("tables") or []), \
@@ -123,7 +134,7 @@ def test_percentiles_mode_rebuilds_tables_then_drops_cached_profiles(monkeypatch
         main.main()
     assert calls == ["tables", "cache"]  # cached pages must not be rebuilt from the old tables
     index.assert_not_called()
-    feat.assert_not_called()
+    feat.assert_called_once()  # homepage lists take the day's scores, like the profiles
 
 
 def test_materialize_mode_also_drops_cached_profiles(monkeypatch):

@@ -1,39 +1,39 @@
 {% extends "base.html" %}
+{% from "_wait_for_author.html" import wait_for_author %}
 
 {% block title %}Computing Statistics -- PiP Score{% endblock %}
 
+{% block head %}
+<meta name="robots" content="noindex">
+<noscript><meta http-equiv="refresh" content="10"></noscript>
+{% endblock %}
+
 {% block content %}
-<div class="container mt-5 text-center">
+<div class="container mt-5 text-center wait-page">
     <h2>Computing Research Statistics</h2>
-    <div class="mt-4 mb-4">
-        <div class="spinner-border text-primary" role="status" style="width: 3rem; height: 3rem;">
-            <span class="sr-only">Loading...</span>
+    <div id="waitBusy">
+        <div class="mt-4 mb-4">
+            <div class="spinner-border text-primary" role="status" style="width: 3rem; height: 3rem;">
+                <span class="sr-only">Loading...</span>
+            </div>
         </div>
+        {% if cache_enqueued %}
+            <p>Statistics for author <strong>{{ author_id }}</strong> are being calculated.</p>
+            <p class="text-muted">This should complete within a few seconds. The page opens by itself when it is ready.</p>
+        {% else %}
+            <p>Statistics for author <strong>{{ author_id }}</strong> need to be calculated.</p>
+            <p class="text-warning">Could not enqueue the computation task. The service may be temporarily unavailable.</p>
+            <p class="text-muted"><a href="{{ url_for('results', author_id=author_id) }}">Try again</a> in a few minutes.</p>
+        {% endif %}
     </div>
-    {% if cache_enqueued %}
-        <p>Statistics for author <strong>{{ author_id }}</strong> are being calculated from BigQuery.</p>
-        <p class="text-muted">This should complete within a few seconds.</p>
-    {% else %}
-        <p>Statistics for author <strong>{{ author_id }}</strong> need to be calculated.</p>
-        <p class="text-warning">Could not enqueue the computation task. The service may be temporarily unavailable.</p>
-        <p class="text-muted">Please try again in a few minutes.</p>
-    {% endif %}
-    <p>The page will automatically refresh.</p>
+    <div id="waitSlow" hidden>
+        <p class="mt-4">This is taking longer than usual.</p>
+        <p class="text-muted"><a href="{{ url_for('results', author_id=author_id) }}">Try again</a>, or come back in a few minutes.</p>
+    </div>
     <p><a href="{{ url_for('index') }}">Return to search</a></p>
 </div>
 {% endblock %}
 
 {% block scripts %}
-<script>
-    (function() {
-        var params = new URLSearchParams(window.location.search);
-        var retries = parseInt(params.get("_r") || "0", 10) || 0;
-        // Exponential backoff: 10s, 15s, 22s, 33s, capped at 60s
-        var delay = Math.min(10000 * Math.pow(1.5, retries), 60000);
-        setTimeout(function() {
-            var url = "/results?author_id=" + encodeURIComponent("{{ author_id }}") + "&_r=" + (retries + 1);
-            window.location.href = url;
-        }, delay);
-    })();
-</script>
+{% if cache_enqueued %}{{ wait_for_author(author_id) }}{% endif %}
 {% endblock %}

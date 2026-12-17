@@ -35,6 +35,20 @@ class CacheWriter:
             logger.exception("Cache write failed: %s/%s", collection, doc_id)
             return False
 
+    def delete(self, collection, doc_id):
+        """Delete one cache entry (no error if it does not exist).
+
+        Returns True on success, False on failure.
+        """
+        if not doc_id or not doc_id.strip():
+            return False
+        try:
+            self.db.collection(collection).document(doc_id).delete()
+            return True
+        except Exception:
+            logger.exception("Cache delete failed: %s/%s", collection, doc_id)
+            return False
+
     def write_batch(self, writes):
         """Write multiple cache entries in a Firestore batch.
 

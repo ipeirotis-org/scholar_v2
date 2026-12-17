@@ -202,6 +202,9 @@ const papers = [
     const initialFinding = byId.exploreFinding.textContent;
     assert(initialFinding.includes('Official PiP (at τ = 0.50) is 0.3100.'));
     assert(initialFinding.includes('The dashed line marks the curve’s mean height above the selected cutoff τ'));
+    // The score in words: its value as a share of same-start peers, and the works that count.
+    assert(initialFinding.includes('Ada Lovelace has more works above each threshold than 31% of active peers who started publishing in 2015'));
+    assert(initialFinding.includes('2 of 3 cited works reach the 50th percentile for their year'));
     const initialCall = plotlyCalls[plotlyCalls.length - 1];
     assert.strictEqual(initialCall.data.length, 8);
     assert.strictEqual(initialCall.layout.shapes.length, 3);
@@ -246,6 +249,27 @@ const papers = [
     // Back to standing -> tauControls visible again
     exp.setView('standing');
     assert.strictEqual(byId.tauControls.hidden, false);
+}
+
+// 1b. With a place for it (the closed <details> on the results page), the formal
+//     description goes there and the finding keeps to the plain sentence.
+{
+    const { win, byId } = buildDom(true);
+    byId.exploreFormal = makeNode('p', 'exploreFormal');
+    win.initPaperExplorer(papers, {
+        sectionId: 'explore', chartId: 'paperChart', panelId: 'paperPanel',
+        listId: 'paperList', listMoreId: 'paperListMore', listNoteId: 'paperListNote',
+        findingId: 'exploreFinding', findingDetailId: 'exploreFormal', tauControlsId: 'tauControls',
+        authorId: 'abc123def456', authorName: 'Ada Lovelace',
+        pipScore: 0.3100, pipAucScore: 0.5421, standingCurve: curve,
+        startYear: 2015, dataSource: 'gs'
+    });
+    const finding = byId.exploreFinding.textContent;
+    assert(finding.includes('Official PiP (at τ = 0.50) is 0.3100.'));
+    assert(!finding.includes('threshold θ'));
+    assert(!finding.includes('dashed line'));
+    assert(byId.exploreFormal.textContent.includes('At each threshold θ, the curve shows the share of career-stage peers'));
+    assert(byId.exploreFormal.textContent.includes('at τ = 0.50 that mean is the official PiP'));
 }
 
 // 2. Legacy / S2 fallback without standingCurve

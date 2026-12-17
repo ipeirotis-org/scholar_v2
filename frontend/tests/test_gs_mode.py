@@ -31,47 +31,23 @@ def test_s2_wording_by_default(client):
     assert "semanticscholar.org" in html
 
 
-def test_no_live_search_in_s2_mode_without_fallback(client):
-    html = client.get("/").get_data(as_text=True)
-    assert "const liveSearch = false;" in html
-
-
-def test_live_google_scholar_search_in_gs_mode(gs_client):
+def test_homepage_suggestions_mark_approximate_and_unanalyzed_matches(gs_client):
     html = gs_client.get("/").get_data(as_text=True)
-    assert "const liveSearch = true;" in html
-    assert 'const liveSearchName = "Google Scholar";' in html
-    assert '"Search Google Scholar for"' in html
     assert "Did you mean:" in html
-
-
-def test_edited_input_cannot_trigger_a_paid_lookup(gs_client):
-    """A reply to a submitted search must not start a live lookup for text typed since."""
-    html = gs_client.get("/").get_data(as_text=True)
-    handler = html[html.index('authorInput.addEventListener("input"'):]
-    # Every input event invalidates earlier requests, before the debounce.
-    assert handler.index("requestSeq++;") < handler.index("setTimeout(")
-    # The automatic lookup uses the submitted name, not the box's current text.
-    assert "if (continueLive) searchScholar(name);" in html
-    assert "var name = submitted || authorInput.value.trim();" in html
-
-
-def test_live_search_can_be_switched_off(gs_client, monkeypatch):
-    from author_search.config import Config as SearchConfig
-    monkeypatch.setattr(SearchConfig, "GS_LIVE_SEARCH", False)
-    html = gs_client.get("/").get_data(as_text=True)
-    assert "const liveSearch = false;" in html
-
-
-def test_empty_search_offers_paste_hint_in_gs_mode(gs_client):
-    html = gs_client.get("/").get_data(as_text=True)
-    assert "appendPasteHint();" in html
     assert "not analyzed yet" in html
     assert 'author.source === "coauthor"' in html
 
 
-def test_no_paste_hint_in_s2_mode(client):
-    html = client.get("/").get_data(as_text=True)
-    assert "appendPasteHint();" not in html
+def test_homepage_submits_names_to_the_search_page(gs_client):
+    """Enter opens /search?q=...; the homepage itself never starts a paid lookup."""
+    html = gs_client.get("/").get_data(as_text=True)
+    assert '<form id="searchForm"' in html and 'action="/search" method="get"' in html
+    assert 'name="q"' in html
+    assert "scholar=true" not in html
+    assert "searchForm.submit();" in html
+    # Every input event still invalidates earlier suggestion requests, before the debounce.
+    handler = html[html.index('authorInput.addEventListener("input"'):]
+    assert handler.index("requestSeq++;") < handler.index("setTimeout(")
 
 
 # Per-paper citation histories don't exist for GS profiles yet, so the
@@ -202,7 +178,7 @@ def test_s2_author_pages_are_gone_in_gs_mode(s2_cache_gs, path):
     html = response.get_data(as_text=True)
     assert response.status_code == 410
     assert "old version of PiP Score" in html
-    assert "index?author_name=Yann+LeCun" in html
+    assert "/search?q=Yann+LeCun" in html
     assert "Metric Evolution Over Time" not in html
     enqueue.assert_not_called()
     cache.record_recent_author.assert_not_called()
@@ -276,7 +252,7 @@ def test_s2_author_enters_the_recent_list_in_s2_mode(monkeypatch):
     cache.record_recent_author.assert_called_once()
 
 
-def _index_with_recent(monkeypatch, data_source, query=""):
+def _index_with_recent(monkeypatch, data_source, query="", raw=False):
     from frontend.app import create_app
 
     monkeypatch.setattr(Config, "DATA_SOURCE", data_source)
@@ -289,7 +265,8 @@ def _index_with_recent(monkeypatch, data_source, query=""):
             lambda collection, doc_id: recent if collection == "v3_recent_authors" else None
         )
         app = create_app(config={"TESTING": True, "SECRET_KEY": "test"})
-        return app.test_client().get("/" + query).get_data(as_text=True)
+        response = app.test_client().get("/" + query)
+        return response if raw else response.get_data(as_text=True)
 
 
 def test_index_hides_s2_recent_authors_in_gs_mode(monkeypatch):
@@ -304,22 +281,16 @@ def test_index_keeps_s2_recent_authors_in_s2_mode(monkeypatch):
     assert "Yann LeCun (S2)" in html
 
 
-def test_index_prefills_and_runs_search(monkeypatch):
-    html = _index_with_recent(monkeypatch, "gs", "?author_name=Yann+LeCun")
-    assert 'value="Yann LeCun"' in html
-    assert "\n    findAuthor();" in html
+def test_old_name_links_go_to_the_search_page(monkeypatch):
+    """/?author_name=... (old Semantic Scholar pages link here) redirects to /search."""
+    response = _index_with_recent(monkeypatch, "gs", "?author_name=Yann+LeCun", raw=True)
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/search?q=Yann+LeCun")
 
 
-def test_index_prefill_is_escaped(monkeypatch):
-    html = _index_with_recent(monkeypatch, "gs", '?author_name="><script>x</script>')
-    assert "<script>x</script>" not in html
-    assert 'value="&#34;&gt;&lt;script&gt;x&lt;/script&gt;"' in html
-
-
-def test_index_without_prefill_does_not_search(monkeypatch):
+def test_index_without_name_shows_an_empty_search_box(monkeypatch):
     html = _index_with_recent(monkeypatch, "gs")
     assert 'value=""' in html
-    assert "\n    findAuthor();" not in html
 
 
 def test_retired_profile_page(monkeypatch):

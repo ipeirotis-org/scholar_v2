@@ -39,7 +39,7 @@ from frontend.cache import (
     is_legacy_s2_id,
 )
 from frontend.config import Config
-from frontend.formatting import build_standing, field_comparison, percentile_text, score_text
+from frontend.formatting import build_standing, citation_text, field_comparison, percentile_text, score_text
 from frontend.queue_client import enqueue_cache_populate
 from frontend.visitor import VIEW_MIN_SECONDS, describe_visitor, is_read_by_person, view_token
 
@@ -65,6 +65,12 @@ _QUERY_LOG_PUBLIC_FIELDS = frozenset(
 HOMEPAGE_FEATURED = 10
 # Recent authors shown before "See more" expands the list (up to MAX_RECENT_AUTHORS).
 HOMEPAGE_RECENT = 5
+# The all-authors export linked from /data (a public object in the project's bucket).
+EXPORT_CSV_URL = f"https://storage.googleapis.com/{Config.BUCKET_NAME}/{Config.ALL_AUTHORS_CSV_BLOB}"
+# Author IDs accepted by one /api/rebuild_statistics request.
+MAX_REBUILD_IDS = 10
+# The name index returns at most this many matches for a full search.
+SEARCH_PAGE_FULL = 50
 
 
 def _validate_scholar_id(scholar_id):
@@ -202,6 +208,29 @@ def _parallel_cache_reads(read_cache_fn, reads):
     return [f.result() if f in done else None for f in futures]
 
 
+def read_export_info(url):
+    """Size, date, row and column counts of the public CSV, read from the file itself."""
+    import requests
+    from email.utils import parsedate_to_datetime
+
+    with requests.get(url, stream=True, timeout=30) as response:
+        response.raise_for_status()
+        size = rows = 0
+        header = b""
+        for chunk in response.iter_content(chunk_size=1 << 16):
+            if not rows:  # still inside the header row (column names hold no commas)
+                header += chunk.split(b"\n", 1)[0]
+            size += len(chunk)
+            rows += chunk.count(b"\n")
+        modified = response.headers.get("Last-Modified")
+    return {
+        "rows": max(rows - 1, 0),
+        "columns": header.count(b",") + 1,
+        "size_mb": round(size / 1e6, 1),
+        "updated": parsedate_to_datetime(modified).strftime("%Y-%m-%d") if modified else None,
+    }
+
+
 def register_routes(app):
     cache = FirestoreCache()
     app.jinja_env.globals["gs_record_url"] = _gs_record_url
@@ -212,7 +241,7 @@ def register_routes(app):
     # Tracks recent rebuild requests to prevent duplicate enqueues.
     _rebuild_timestamps = {}  # author_id -> monotonic timestamp
     _rebuild_lock = threading.Lock()
-    _REBUILD_COOLDOWN = 60  # seconds between rebuilds for the same author
+    _REBUILD_COOLDOWN = 300  # seconds between rebuilds for the same author
 
     def _enqueue_rebuild_with_cooldown(scholar_ids):
         """Enqueue populate_author_profile for IDs not currently on cooldown."""
@@ -261,6 +290,24 @@ def register_routes(app):
             and not is_legacy_s2_id(a.get("scholar_id"))
         ]
 
+    def _recent_without_featured(recent, shown_featured, all_featured):
+        """The homepage's recent list next to its featured list: no author twice, no two scores.
+
+        An author already shown under Featured is left out of Recent. One further down the
+        featured list (on /featured) takes that list's entry, so the two pages never show
+        different numbers for the same person: the lists are written at different times
+        (featured after each percentile rebuild, a recent entry when the profile is viewed).
+        """
+        shown = {a["scholar_id"] for a in shown_featured}
+        featured_by_id = {a["scholar_id"]: a for a in all_featured}
+        rows = []
+        for author in recent:
+            sid = author["scholar_id"]
+            if sid in shown:
+                continue
+            rows.append({**author, **featured_by_id[sid]} if sid in featured_by_id else author)
+        return rows
+
     def _featured_reads():
         # Featured authors are built from GS data only.
         if Config.DATA_SOURCE != "gs":
@@ -275,13 +322,17 @@ def register_routes(app):
             [(RECENT_AUTHORS_COLLECTION, RECENT_AUTHORS_DOC_ID)] + _featured_reads(),
         )
         recent_authors = _author_list(recent_doc)
-        featured_authors = _author_list(featured_doc[0] if featured_doc else None)
-        # ?author_name= pre-fills the search box and runs the search (old S2 links point here).
-        prefill_name = request.args.get("author_name", "").strip()[:100]
+        all_featured = _author_list(featured_doc[0] if featured_doc else None)
+        featured_authors = all_featured[:HOMEPAGE_FEATURED]
+        # ?author_name= links (old Semantic Scholar pages point here) go to the search page.
+        prefill_name = request.args.get("author_name", "").strip()[:200]
+        if len(prefill_name) >= 2:
+            return redirect(url_for("search_page", q=prefill_name))
         return render_template(
-            "index.html", recent_authors=recent_authors, prefill_name=prefill_name,
-            featured_authors=featured_authors[:HOMEPAGE_FEATURED],
-            more_featured=len(featured_authors) > HOMEPAGE_FEATURED,
+            "index.html",
+            recent_authors=_recent_without_featured(recent_authors, featured_authors, all_featured),
+            featured_authors=featured_authors,
+            more_featured=len(all_featured) > HOMEPAGE_FEATURED,
             homepage_recent=HOMEPAGE_RECENT,
         )
 
@@ -306,6 +357,25 @@ def register_routes(app):
         cached = _read_cache(Config.CACHE_AUTHOR_FRESHNESS, author_id)
         return bool(cached and cached.get("retired"))
 
+    def _refresh_in_background(author_id):
+        """Ask the cache layer for a new copy of a profile that is being served from an older one.
+
+        The freshness entry is deleted when the profile's numbers change (a new crawl, or the
+        daily percentile rebuild); the stored statistics stay, so the page is shown at once and
+        replaced on a later view. At most one task per author per cooldown from each instance.
+        """
+        try:
+            _enqueue_rebuild_with_cooldown([author_id])
+        except Exception:
+            logger.debug("Failed to enqueue refresh for %s", author_id)
+
+    def _refresh_if_stale(author_id):
+        """For pages that show a stored copy without the freshness entry in hand (/field, /download):
+        ask for a new copy when the entry is missing, so a bookmarked page does not stay on old numbers."""
+        exists, _ = _get_author_freshness(author_id)
+        if exists is None:
+            _refresh_in_background(author_id)
+
     @app.route("/results")
     def results():
         author_id = _validate_scholar_id(request.args.get("author_id", "").strip())
@@ -321,23 +391,7 @@ def register_routes(app):
         # Check cached freshness
         exists, last_updated = _get_author_freshness(author_id)
 
-        # If freshness not cached, enqueue cache population and show loading
-        if exists is None:
-            cache_enqueued = enqueue_cache_populate(
-                "populate_author_profile", {"scholar_id": author_id},
-            )
-            has_cached_data = _read_cache(
-                Config.CACHE_AUTHOR_STATS, author_id,
-            ) is not None
-            return render_template(
-                "redirect.html",
-                author_id=author_id,
-                status="unknown",
-                cache_enqueued=cache_enqueued,
-                has_cached_data=has_cached_data,
-            )
-
-        if not exists:
+        if exists is False:
             return render_template(
                 "redirect.html",
                 author_id=author_id,
@@ -353,22 +407,31 @@ def register_routes(app):
             ],
         )
 
-        if not author_stats:
-            # Cache miss — enqueue population and show loading page
+        # No freshness entry: the profile is new to the cache, or its entry was dropped because
+        # the numbers changed. A stored copy is shown right away while the cache layer rebuilds
+        # it; the page waits only when there is nothing to show.
+        refreshing = exists is None and bool(author_stats)
+        if refreshing:
+            _refresh_in_background(author_id)
+        elif not author_stats:
             cache_enqueued = enqueue_cache_populate(
                 "populate_author_profile", {"scholar_id": author_id},
             )
+            if exists is None:
+                return render_template(
+                    "redirect.html",
+                    author_id=author_id,
+                    status="unknown",
+                    cache_enqueued=cache_enqueued,
+                )
             return render_template(
                 "loading.html", author_id=author_id,
                 cache_enqueued=cache_enqueued,
             )
 
         # Upgrade pre-PiP GS cache entries in the background so the next view has pip_score + standing curve.
-        if Config.DATA_SOURCE == "gs" and "pip_score" not in author_stats:
-            try:
-                _enqueue_rebuild_with_cooldown([author_id])
-            except Exception:
-                logger.debug("Failed to enqueue PiP upgrade for %s", author_id)
+        if not refreshing and Config.DATA_SOURCE == "gs" and "pip_score" not in author_stats:
+            _refresh_in_background(author_id)
 
         # Prepare chart data for client-side Plotly rendering
         pub_chart_data = _prepare_pub_chart_data(pub_stats, author_stats)
@@ -396,15 +459,18 @@ def register_routes(app):
         except Exception:
             logger.debug("Failed to log profile view for %s", author_id)
 
+        standing = build_standing(author_stats, Config.DATA_SOURCE)
         return render_template(
             "results.html",
             author_id=author_id,
             stats=author_stats,
-            standing=build_standing(author_stats, Config.DATA_SOURCE),
+            standing=standing,
+            citation=citation_text(standing, stats_cached_at),
             pub_chart_data=pub_chart_data,
             temporal_chart_data=temporal_chart_data,
             last_updated=last_updated,
             stats_cached_at=stats_cached_at,
+            refreshing=refreshing,
             recent_token=recent_token,
             recent_dwell_ms=VIEW_MIN_SECONDS * 1000,
         )
@@ -457,6 +523,7 @@ def register_routes(app):
         fields = field_comparison(stats, request.args.get("field")) if standing and standing["has_pip"] else None
         if not fields:
             return redirect(url_for("results", author_id=author_id))
+        _refresh_if_stale(author_id)
         return render_template("field.html", author_id=author_id, stats=stats,
                                standing=standing, fc=fields)
 
@@ -470,7 +537,7 @@ def register_routes(app):
             return _legacy_author_page(author_id)
 
         exists, last_updated = _get_author_freshness(author_id)
-        if not exists:
+        if exists is False:
             flash("Author not found.")
             return redirect(url_for("index"))
 
@@ -484,6 +551,8 @@ def register_routes(app):
         if not author_stats:
             cache_enqueued = enqueue_cache_populate("populate_author_profile", {"scholar_id": author_id})
             return render_template("loading.html", author_id=author_id, cache_enqueued=cache_enqueued)
+        if exists is None:
+            _refresh_in_background(author_id)  # a stored copy is shown, as on /results
 
         return render_template(
             "publications.html",
@@ -540,6 +609,7 @@ def register_routes(app):
         if not pub_stats:
             flash("No publications found to download. Please visit the author profile first.")
             return redirect(url_for("index"))
+        _refresh_if_stale(author_id)
 
         df = pd.DataFrame(pub_stats)
         buf = io.BytesIO()
@@ -552,9 +622,40 @@ def register_routes(app):
             download_name=f"{author_id}_results.csv",
         )
 
+    # What /data says about the export file: its size, date and row count, read from the public
+    # file itself in a background thread (one download a day per instance), so the page never
+    # waits on it and never states a number that someone has to remember to update.
+    _export_info = {"value": None, "checked": 0.0, "loading": False}
+    _export_lock = threading.Lock()
+    _EXPORT_INFO_TTL = 24 * 3600
+
+    def _load_export_info():
+        try:
+            value = read_export_info(EXPORT_CSV_URL)
+        except Exception:
+            logger.warning("Could not read the export file's details", exc_info=True)
+            value = None
+        with _export_lock:
+            if value is not None:
+                _export_info["value"] = value
+            _export_info["loading"] = False
+
+    def _get_export_info():
+        """The export file's details, or None while they are unknown; never blocks."""
+        if app.config.get("TESTING"):
+            return None
+        now = time.monotonic()
+        with _export_lock:
+            stale = not _export_info["checked"] or now - _export_info["checked"] > _EXPORT_INFO_TTL
+            if stale and not _export_info["loading"]:
+                _export_info["loading"] = True
+                _export_info["checked"] = now
+                threading.Thread(target=_load_export_info, name="export-info", daemon=True).start()
+            return _export_info["value"]
+
     @app.route("/data")
     def data():
-        return render_template("data.html")
+        return render_template("data.html", export_url=EXPORT_CSV_URL, export=_get_export_info())
 
     @app.route("/help")
     def help_page():
@@ -581,10 +682,7 @@ def register_routes(app):
 
         # Check freshness first (same as /results) to avoid queue churn
         exists, _ = _get_author_freshness(author_id)
-        if exists is None:
-            enqueue_cache_populate("populate_author_profile", {"scholar_id": author_id})
-            return jsonify({"error": "Data not ready", "status": "loading"}), 202
-        if not exists:
+        if exists is False:
             return jsonify({"error": "Author not found", "status": "not_found"}), 404
 
         author_stats, temporal_stats, pub_stats = _parallel_cache_reads(
@@ -599,11 +697,41 @@ def register_routes(app):
             enqueue_cache_populate("populate_author_profile", {"scholar_id": author_id})
             return jsonify({"error": "Data not ready", "status": "loading"}), 202
 
-        return jsonify({
+        body = {
             "author": author_stats,
             "publications": _prepare_pub_chart_data(pub_stats, author_stats),
             "temporal": _prepare_temporal_chart_data(temporal_stats, author_stats),
-        })
+        }
+        if exists is None:
+            # The stored copy, as on /results; a newer one is being built.
+            _refresh_in_background(author_id)
+            body["refreshing"] = True
+        return jsonify(body)
+
+    @app.route("/api/author/<author_id>/status")
+    def api_author_status(author_id):
+        """Whether an author's profile is ready to show; read-only, so pages can poll it.
+
+        "ready" (with `cached_at`, when the statistics were stored), "refreshing" (a stored
+        copy is served while a new one is built), "loading" (nothing stored yet),
+        "not_found" or "retired". Nothing is enqueued here: /results does that.
+        """
+        author_id = _validate_scholar_id(author_id)
+        if not author_id or is_legacy_s2_id(author_id):
+            return jsonify({"status": "not_found"}), 404
+        freshness = _read_cache(Config.CACHE_AUTHOR_FRESHNESS, author_id)
+        response = None
+        if freshness is not None and not freshness.get("exists", True):
+            response = jsonify({"status": "retired" if freshness.get("retired") else "not_found"})
+        else:
+            cached_at = cache.get_timestamp(Config.CACHE_AUTHOR_STATS, author_id)
+            body = {"status": "loading"}
+            if cached_at is not None:
+                body["status"] = "ready" if freshness is not None else "refreshing"
+                body["cached_at"] = cached_at.isoformat() if hasattr(cached_at, "isoformat") else str(cached_at)
+            response = jsonify(body)
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     @app.route("/api/publication/<path:pub_id>/data")
     def api_publication_data(pub_id):
@@ -638,6 +766,9 @@ def register_routes(app):
                        if _validate_scholar_id(s.strip()) and not is_legacy_s2_id(s.strip())]
         if not scholar_ids:
             return jsonify({"error": "No valid author IDs provided"}), 400
+        if len(scholar_ids) > MAX_REBUILD_IDS:
+            # The page asks for one author; a long list is a script filling the task queue.
+            return jsonify({"error": f"At most {MAX_REBUILD_IDS} author IDs per request"}), 400
 
         enqueued, skipped = _enqueue_rebuild_with_cooldown(scholar_ids)
         return jsonify({
@@ -676,17 +807,52 @@ def register_routes(app):
 
         # Log non-typeahead searches (typeahead fires on every keystroke)
         if not typeahead:
-            try:
-                cache.log_query(
-                    "search", author_name,
-                    result_count=len(results),
-                    typeahead=typeahead, scholar=scholar,
-                    visitor=visitor, match=_match_kind(results),
-                )
-            except Exception:
-                logger.debug("Failed to log search query")
+            _log_search(author_name, results, scholar, visitor)
 
         return jsonify(results)
+
+    def _log_search(name, results, scholar, visitor):
+        try:
+            cache.log_query(
+                "search", name,
+                result_count=len(results),
+                typeahead=False, scholar=scholar,
+                visitor=visitor, match=_match_kind(results),
+            )
+        except Exception:
+            logger.debug("Failed to log search query")
+
+    @app.route("/search", methods=["GET", "POST"])
+    def search_page():
+        """Full-page results for a submitted name.
+
+        GET searches the name index only. The live lookup is a paid request,
+        so it runs only on a POST (the page's own button), which crawlers that
+        follow links never send.
+        """
+        live = request.method == "POST"
+        q = (request.form if live else request.args).get("q", "").strip()[:200]
+        if len(q) < 2:
+            return redirect(url_for("index"))
+        visitor = describe_visitor(request)
+        allow_live = live and not visitor["bot"]
+        results = search_svc.search(q, typeahead=False, scholar=live, allow_live=allow_live)
+        # A pasted profile URL or ID names one author: open it.
+        if len(results) == 1 and results[0].get("source") == "gs_id":
+            return redirect(url_for("results", author_id=results[0]["scholar_id"]))
+        _log_search(q, results, live, visitor)
+        # Not crawled yet: the results page fetches the profile (about a minute).
+        results = [
+            dict(r, unanalyzed=r.get("source") in ("wikidata", "coauthor") or (
+                r.get("source") in ("gs_id", "gs_live") and r.get("hindex") is None))
+            for r in results
+        ]
+        return render_template(
+            "search.html", q=q, results=results, live=live,
+            looked_up=allow_live and Config.DATA_SOURCE == "gs",
+            fuzzy=bool(results) and all(r.get("fuzzy") for r in results),
+            full=len(results) >= SEARCH_PAGE_FULL,
+        )
 
     @app.route("/api/refresh_author_index", methods=["POST"])
     def api_refresh_author_index():

@@ -39,7 +39,7 @@ def featured_query():
     pip = Config.stats_table_ref("ranked_author_pip_scores_current")
     return f"""
         SELECT
-          a.scholar_id, a.name, a.affiliation, a.hindex, a.citedby,
+          a.scholar_id, a.name, a.affiliation, a.hindex, a.citedby, a.year_of_first_pub,
           p.pip_score, p.pip_score_percentile AS pip_percentile,
           p.pip_auc_score, p.pip_auc_score_percentile AS pip_auc_percentile,
           w.enwiki_title AS wikipedia_title, w.enwiki_views_60d AS wikipedia_views_60d
@@ -59,7 +59,7 @@ def recent_scores_query():
     pip = Config.stats_table_ref("ranked_author_pip_scores_current")
     return f"""
         SELECT
-          a.scholar_id, a.name, a.affiliation, a.hindex, a.citedby,
+          a.scholar_id, a.name, a.affiliation, a.hindex, a.citedby, a.year_of_first_pub,
           p.pip_score, p.pip_score_percentile AS pip_percentile,
           p.pip_auc_score, p.pip_auc_score_percentile AS pip_auc_percentile
         FROM {authors} a

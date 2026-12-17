@@ -106,6 +106,40 @@ class TestPopulateAuthorProfile:
 
         writes = writer.write_batch.call_args[0][0]
         assert len(writes) == 1  # Only author_stats
+        # A stored publication list from before the refresh is dropped, then the profile is marked fresh.
+        writer.delete.assert_called_once_with(Config.CACHE_AUTHOR_PUB_STATS, "abc123")
+        writer.write.assert_called_once()
+
+    def test_failed_publication_query_keeps_the_stored_list(self):
+        bq = mock.MagicMock()
+        writer = mock.MagicMock()
+        svc = CacheService(bq=bq, writer=writer)
+        bq.get_author_freshness.return_value = (True, datetime.now(timezone.utc))
+        bq.get_author_stats.return_value = {"name": "Test"}
+        bq.get_author_pub_stats.return_value = None  # the query failed
+        bq.get_author_temporal_stats.return_value = []
+        writer.write_batch.return_value = 1
+
+        result = svc.dispatch("populate_author_profile", {"scholar_id": "abc123"})
+
+        assert result["status"] == "ok" and result["cached"]["pub_stats"] is False
+        writer.delete.assert_not_called()
+
+    def test_list_that_cannot_be_dropped_leaves_the_profile_stale(self):
+        bq = mock.MagicMock()
+        writer = mock.MagicMock()
+        svc = CacheService(bq=bq, writer=writer)
+        bq.get_author_freshness.return_value = (True, datetime.now(timezone.utc))
+        bq.get_author_stats.return_value = {"name": "Test"}
+        bq.get_author_pub_stats.return_value = []
+        bq.get_author_temporal_stats.return_value = []
+        writer.write_batch.return_value = 1
+        writer.delete.return_value = False
+
+        result = svc.dispatch("populate_author_profile", {"scholar_id": "abc123"})
+
+        assert result["status"] == "error"
+        writer.write.assert_not_called()  # no freshness mark: the next view asks again
 
 
 class TestPopulatePublicationDetail:

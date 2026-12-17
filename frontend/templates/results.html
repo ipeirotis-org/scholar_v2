@@ -7,6 +7,14 @@
 <div class="container mt-4 results-page">
     {% include "_author_header.html" %}
 
+    {% if refreshing %}
+    {# A stored copy is shown while the cache layer builds a new one (routes.results). #}
+    <p class="refresh-note" id="refreshNote" role="status">
+        {% if stats_cached_at %}Showing statistics from {{ stats_cached_at.strftime('%Y-%m-%d') }}.{% endif %}
+        <span id="refreshNoteState">Updated statistics are being computed.</span>
+    </p>
+    {% endif %}
+
     <section class="standing card" aria-labelledby="standingHeadline">
         <p class="eyebrow">Where this author stands</p>
         {% if standing.has_pip %}
@@ -76,24 +84,30 @@
         </div>
         <p class="explore-finding" id="exploreFinding"></p>
         {% if standing.standing_curve %}
-        <div class="tau-controls" id="tauControls" role="region" aria-label="Citation percentile cutoff selector">
-            <div class="tau-controls-bar">
-                <label class="tau-label" for="tauSlider">
-                    Cutoff &tau; = <strong class="tau-slot tau-readout-slot" data-sizer="0.888"><span class="tau-slot-val" id="tauReadout">0.500</span></strong>
-                </label>
-                <input type="range" class="tau-slider" id="tauSlider"
-                       min="0" max="0.95" step="0.025" value="0.5"
-                       aria-describedby="tauScoreReadout">
-                <div class="tau-presets" role="group" aria-label="Preset cutoff values">
-                    <button type="button" class="tau-chip" data-tau-preset="0" aria-pressed="false">0</button>
-                    <button type="button" class="tau-chip" data-tau-preset="0.25" aria-pressed="false">0.25</button>
-                    <button type="button" class="tau-chip is-active" data-tau-preset="0.5" aria-pressed="true">0.50</button>
-                    <button type="button" class="tau-chip" data-tau-preset="0.75" aria-pressed="false">0.75</button>
-                    <button type="button" class="tau-chip" data-tau-preset="0.9" aria-pressed="false">0.90</button>
+        {# Closed by default: the sentence above says what the score means; the curve's formal
+           definition and the cutoff sensitivity controls are for readers who want them. #}
+        <details class="explore-details" id="tauControls">
+            <summary>How the curve is built, and scores at other cutoffs (&tau;)</summary>
+            <p class="explore-formal" id="exploreFormal"></p>
+            <div class="tau-controls" role="region" aria-label="Citation percentile cutoff selector">
+                <div class="tau-controls-bar">
+                    <label class="tau-label" for="tauSlider">
+                        Cutoff &tau; = <strong class="tau-slot tau-readout-slot" data-sizer="0.888"><span class="tau-slot-val" id="tauReadout">0.500</span></strong>
+                    </label>
+                    <input type="range" class="tau-slider" id="tauSlider"
+                           min="0" max="0.95" step="0.025" value="0.5"
+                           aria-describedby="tauScoreReadout">
+                    <div class="tau-presets" role="group" aria-label="Preset cutoff values">
+                        <button type="button" class="tau-chip" data-tau-preset="0" aria-pressed="false">0</button>
+                        <button type="button" class="tau-chip" data-tau-preset="0.25" aria-pressed="false">0.25</button>
+                        <button type="button" class="tau-chip is-active" data-tau-preset="0.5" aria-pressed="true">0.50</button>
+                        <button type="button" class="tau-chip" data-tau-preset="0.75" aria-pressed="false">0.75</button>
+                        <button type="button" class="tau-chip" data-tau-preset="0.9" aria-pressed="false">0.90</button>
+                    </div>
+                    <div class="tau-score-readout" id="tauScoreReadout" aria-live="polite" aria-atomic="true"></div>
                 </div>
-                <div class="tau-score-readout" id="tauScoreReadout" aria-live="polite" aria-atomic="true"></div>
             </div>
-        </div>
+        </details>
         {% endif %}
         <div class="row">
             <div class="col-lg-8">
@@ -147,21 +161,26 @@
     {% endif %}
 
     <section class="results-footer" aria-label="Data and downloads">
-        <p>
+        <p class="results-actions">
             <a href="{{ url_for('publications', author_id=author_id) }}" class="btn btn-primary btn-sm">
                 Publications table
             </a>
-            <a href="{{ url_for('download_results', author_id=author_id) }}" class="btn btn-outline-secondary btn-sm ml-2">
+            <a href="{{ url_for('download_results', author_id=author_id) }}" class="btn btn-outline-secondary btn-sm">
                 Download CSV
             </a>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="copyLinkButton"
+                    data-copy-done="Link copied">Copy link</button>
+            {% if standing.has_pip %}
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="copyCitationButton"
+                    data-copy-done="Citation copied">Copy citation</button>
+            {% endif %}
         </p>
         <p class="text-muted small">
             Author ID {{ author_id }}.
             {% if stats_cached_at %}
-            Statistics calculated {{ stats_cached_at.strftime('%Y-%m-%d %H:%M') }} UTC
-            (<a href="javascript:void(0);" id="rebuildStatsButton"
-                data-author-id="{{ author_id }}"
-                role="button" aria-label="Rebuild author statistics">Rebuild</a>).
+            Statistics calculated {{ stats_cached_at.strftime('%Y-%m-%d %H:%M') }} UTC.
+            <button type="button" class="btn btn-link btn-inline" id="rebuildStatsButton"
+                    data-author-id="{{ author_id }}">Recalculate</button>.
             {% endif %}
             <a href="{{ url_for('help_page') }}">How PiP works</a>.
         </p>
@@ -211,28 +230,81 @@ $(document).ready(function(){
     $('[data-toggle="tooltip"]').tooltip();
 });
 
-// Rebuild button
+// Recalculate: asks the cache layer for a new copy of this profile. A POST from a button, so
+// crawlers following links never trigger it; the server also limits how often it runs.
 var rebuildStatsBtn = document.getElementById("rebuildStatsButton");
 if (rebuildStatsBtn) {
-    rebuildStatsBtn.addEventListener("click", function(e) {
-        e.preventDefault();
-        var authorId = this.getAttribute("data-author-id");
-        this.textContent = "Queuing...";
-        this.style.pointerEvents = "none";
-        var link = this;
+    rebuildStatsBtn.addEventListener("click", function() {
+        var button = this;
+        button.textContent = "Queuing...";
+        button.disabled = true;
         fetch("/api/rebuild_statistics", {
             method: "POST",
             headers: {"Content-Type": "application/x-www-form-urlencoded"},
-            body: "scholar_ids=" + encodeURIComponent(authorId),
+            body: "scholar_ids=" + encodeURIComponent(button.getAttribute("data-author-id")),
         })
-            .then(function(r) { return r.json(); })
-            .then(function() { link.textContent = "Queued for Rebuild"; })
+            .then(function(r) { if (!r.ok) { throw new Error(r.status); } return r.json(); })
+            .then(function() { button.textContent = "Queued; reload in a few seconds"; })
             .catch(function() {
-                link.textContent = "Error";
-                link.style.pointerEvents = "auto";
+                button.textContent = "Could not queue; try again";
+                button.disabled = false;
             });
     });
 }
+
+// Copy link / Copy citation. The link is the address without tracking or retry parameters.
+(function () {
+    var pageUrl = window.location.origin + {{ url_for('results', author_id=author_id) | tojson }};
+    var citation = {{ citation | tojson }};
+    function copy(button, text) {
+        if (!button) { return; }
+        button.addEventListener("click", function () {
+            var label = button.textContent;
+            function done(ok) {
+                button.textContent = ok ? button.getAttribute("data-copy-done") : "Press Ctrl+C to copy";
+                setTimeout(function () { button.textContent = label; }, 2500);
+            }
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
+            } else {
+                window.prompt("Copy:", text);
+            }
+        });
+    }
+    copy(document.getElementById("copyLinkButton"), pageUrl);
+    if (citation) { copy(document.getElementById("copyCitationButton"), citation + " " + pageUrl); }
+})();
+
+{% if refreshing %}
+// This page shows a stored copy; say when the new one is ready, and let the reader decide
+// when to switch (a reload in the middle of reading would be worse than a line of text).
+(function () {
+    var state = document.getElementById("refreshNoteState");
+    if (!state || !window.fetch) { return; }
+    var tries = 0;
+    function check() {
+        tries += 1;
+        fetch({{ url_for('api_author_status', author_id=author_id) | tojson }}, {cache: "no-store"})
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (data && data.status && data.status !== "refreshing" && data.status !== "loading") {
+                    state.textContent = "Updated statistics are ready. ";
+                    var link = document.createElement("a");
+                    link.href = {{ url_for('results', author_id=author_id) | tojson }};
+                    link.textContent = "Show them";
+                    state.appendChild(link);
+                    state.appendChild(document.createTextNode("."));
+                } else if (tries < 20) {
+                    setTimeout(check, tries < 5 ? 2000 : 6000);
+                } else {
+                    state.textContent = "Updated statistics will show on a later visit.";
+                }
+            })
+            .catch(function () { if (tries < 20) { setTimeout(check, 6000); } });
+    }
+    setTimeout(check, 2000);
+})();
+{% endif %}
 
 // Render charts from server-provided JSON data
 var pubChartData = {{ pub_chart_data | tojson }};
@@ -247,6 +319,7 @@ if (pubChartData && pubChartData.length > 0) {
         listMoreId: 'paperListMore',
         listNoteId: 'paperListNote',
         findingId: 'exploreFinding',
+        findingDetailId: 'exploreFormal',
         tauControlsId: 'tauControls',
         authorId: {{ author_id | tojson }},
         authorName: {{ standing.name | tojson }},

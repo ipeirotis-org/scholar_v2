@@ -1,0 +1,35 @@
+{# How to cite PiP: the paper and its replication package. Shared by /data and /help. #}
+<div class="cite-block">
+    <p>
+        Ipeirotis, P. and Tian, S. <em>Percentile in Percentile: Evaluating Scholars Across Career Stages</em>.
+        <a href="https://arxiv.org/abs/2103.16025" rel="noopener">arXiv:2103.16025</a>.
+        Replication package: <a href="https://doi.org/10.5281/zenodo.23987119" rel="noopener">doi:10.5281/zenodo.23987119</a>.
+        Code: <a href="https://github.com/ipeirotis-org/scholar_v2" rel="noopener">github.com/ipeirotis-org/scholar_v2</a>.
+    </p>
+    <div class="cite-bibtex">
+        <button type="button" class="btn btn-outline-secondary btn-sm cite-copy" data-copy-target="citeBibtex"
+                data-copy-done="BibTeX copied">Copy BibTeX</button>
+        <pre id="citeBibtex"><code>@misc{ipeirotis2026pip,
+  author        = {Ipeirotis, Panos and Tian, Sen},
+  title         = {Percentile in Percentile: Evaluating Scholars Across Career Stages},
+  year          = {2026},
+  eprint        = {2103.16025},
+  archivePrefix = {arXiv},
+  doi           = {10.48550/arXiv.2103.16025},
+  url           = {https://arxiv.org/abs/2103.16025}
+}</code></pre>
+    </div>
+</div>
+<script>
+document.querySelectorAll(".cite-copy").forEach(function (button) {
+    button.addEventListener("click", function () {
+        var target = document.getElementById(button.getAttribute("data-copy-target"));
+        if (!target || !navigator.clipboard) { return; }
+        var label = button.textContent;
+        navigator.clipboard.writeText(target.textContent).then(function () {
+            button.textContent = button.getAttribute("data-copy-done");
+            setTimeout(function () { button.textContent = label; }, 2500);
+        });
+    });
+});
+</script>

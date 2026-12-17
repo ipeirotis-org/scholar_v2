@@ -7,16 +7,22 @@
 <section id="content" class="container mt-4">
     <div class="text-center">
         <h1>PiP Score</h1>
-        <p style="font-style: italic; color: #702b9d;">by NYU Stern</p>
-        <p>Percentile-in-Percentile (PiP) research impact analysis.</p>
+        <p class="hero-byline">by NYU Stern</p>
+        <p class="hero-lede">
+            Citation counts and the <em>h</em>-index grow with the length of a career, so they favor seniority.
+            <strong>PiP</strong> (Percentile in Percentile) ranks each paper against the papers published in the same
+            year, then compares the author with active researchers who started publishing in the same year.
+            A score of 0.5 is the average of that group.
+        </p>
 
         <form id="searchForm" class="mt-4" role="search" aria-label="Author search"
-              onsubmit="event.preventDefault(); findAuthor();">
+              action="{{ url_for('search_page') }}" method="get">
             <div class="search-container">
                 <label for="author_name" class="sr-only">Author Name</label>
+                <div class="search-field">
                 <div class="search-input-wrapper">
-                    <input type="text" id="author_name" name="author_name"
-                           class="form-control" value="{{ prefill_name }}"
+                    <input type="text" id="author_name" name="q"
+                           class="form-control" value="" minlength="2" maxlength="200"
                            placeholder="{% if data_source == 'gs' %}Search by name, or paste a Google Scholar profile URL...{% else %}Search by author name...{% endif %}"
                            autocomplete="off" required
                            aria-describedby="searchHelp"
@@ -28,8 +34,9 @@
                 </div>
                 <div class="autocomplete-dropdown" id="autocomplete-dropdown"
                      role="listbox" aria-label="Author search results"></div>
+                </div>
                 <small id="searchHelp" class="form-text text-muted mt-1">
-                    Start typing to see suggestions, or press Enter for a full search.
+                    Start typing to see suggestions, or press Enter for the full list of matches.
                 </small>
             </div>
         </form>
@@ -38,7 +45,11 @@
     {% if featured_authors %}
     <div class="mt-5">
         <h3>Featured Authors</h3>
-        <p class="text-muted small">Researchers with the most-read English Wikipedia articles over the last 60 days.</p>
+        <p class="text-muted small">
+            Researchers with the most-read English Wikipedia articles over the last 60 days.
+            Click a column to sort: by h-index the longest careers lead; by percentile, each author is
+            placed among those who started in the same year.
+        </p>
         {{ author_table(featured_authors, "featuredAuthorsTable", "Featured authors") }}
         {% if more_featured %}
         <p class="text-right"><a href="{{ url_for('featured') }}">See more featured authors &rarr;</a></p>
@@ -49,6 +60,7 @@
     {% if recent_authors %}
     <div class="mt-5">
         <h3>Recently Analyzed Authors</h3>
+        <p class="text-muted small">Profiles that visitors looked up most recently.</p>
         {{ author_table(recent_authors, "recentAuthorsTable", "Recently analyzed authors",
                         initial=homepage_recent, more_label="See more recent authors") }}
     </div>
@@ -61,11 +73,8 @@
 <script>
     const authorInput = document.getElementById("author_name");
     const dropdown = document.getElementById("autocomplete-dropdown");
-    const searchBtn = document.getElementById("searchButton");
-    const liveSearch = {{ (gs_live_search or s2_search_fallback) | tojson }};
-    const liveSearchName = {{ ("Google Scholar" if data_source == "gs" else "beyond our database") | tojson }};
+    const searchForm = document.getElementById("searchForm");
     let debounceTimer = null;
-    let isSearching = false;
     let lastTypeaheadResults = [];
     // Every new request takes the next number; a response is shown only if no
     // request was started after it, so a slow reply never replaces a newer one.
@@ -96,7 +105,7 @@
                 .then(function(data) {
                     if (seq !== requestSeq) return;
                     lastTypeaheadResults = Array.isArray(data) ? data : [data];
-                    renderResults(lastTypeaheadResults, "typeahead");
+                    renderResults(lastTypeaheadResults);
                 })
                 .catch(function(err) { if (err.name !== "AbortError") console.error("Typeahead error:", err); });
         }, 150);
@@ -150,28 +159,10 @@
         authorInput.setAttribute("aria-expanded", "true");
     }
 
-    // mode: "typeahead" = show "Search for more" link (full local search)
-    //        "local"    = show "Search beyond our database" link if few results
-    //        "scholar"  = final results, no extra link
-    function renderResults(data, mode) {
+    // Typeahead suggestions; the last row opens the full list on the search page.
+    function renderResults(data) {
         dropdown.innerHTML = "";
         var authors = Array.isArray(data) ? data : [data];
-
-        if (authors.length === 0 && mode === "scholar") {
-            dropdown.innerHTML = '<div class="author-option search-status text-muted">No authors found for "' + escapeHtml(authorInput.value.trim()) + '".</div>';
-            {% if data_source == 'gs' %}appendPasteHint();{% endif %}
-            showDropdown();
-            return;
-        }
-
-        if (authors.length === 0 && mode === "local") {
-            dropdown.innerHTML = '<div class="author-option search-status text-muted">No authors found in our database.</div>';
-            {% if data_source == 'gs' %}appendPasteHint();{% endif %}
-            // Still show the Scholar option
-            appendScholarOption();
-            showDropdown();
-            return;
-        }
 
         // Only approximate matches (a misspelled name): say so above the list.
         if (authors.length > 0 && authors.every(function(a) { return a.fuzzy; })) {
@@ -218,13 +209,11 @@
             dropdown.appendChild(div);
         });
 
-        if (mode === "typeahead") {
-            // During typeahead: offer full local search
-            appendMoreOption('Search for more authors matching "' + escapeHtml(authorInput.value.trim()) + '"', function() { findAuthor(); });
-        } else if (mode === "local") {
-            // After local search: offer Scholar search
-            appendScholarOption();
-        }
+        appendMoreOption('See all authors matching "' + escapeHtml(authorInput.value.trim()) + '"', function() {
+            hideDropdown();
+            showLoadingOverlay();
+            searchForm.submit();
+        });
 
         showDropdown();
     }
@@ -242,100 +231,10 @@
         dropdown.appendChild(div);
     }
 
-    // Shown when neither our index nor the live lookup found the name:
-    // point to a web search for the profile and accept its URL.
-    function appendPasteHint() {
-        var name = authorInput.value.trim();
-        var div = document.createElement("div");
-        div.className = "author-option search-status text-muted";
-        var link = document.createElement("a");
-        link.href = "https://www.google.com/search?q=" + encodeURIComponent('site:scholar.google.com/citations "' + name + '"');
-        link.target = "_blank";
-        link.rel = "noopener";
-        link.textContent = "Find their profile";
-        // One span, since .search-status is a flex row.
-        var text = document.createElement("span");
-        text.appendChild(document.createTextNode("Paste their Google Scholar profile URL above to analyze it. "));
-        text.appendChild(link);
-        text.appendChild(document.createTextNode("."));
-        div.appendChild(text);
-        dropdown.appendChild(div);
-    }
-
-    function appendScholarOption() {
-        if (!liveSearch) return;  // no live name lookup configured
-        var where = {{ ("Search Google Scholar for" if data_source == "gs" else "Search beyond our database for") | tojson }};
-        appendMoreOption(where + ' "' + escapeHtml(authorInput.value.trim()) + '"', function() { searchScholar(); });
-    }
-
     function escapeHtml(text) {
         var div = document.createElement("div");
         div.appendChild(document.createTextNode(text));
         return div.innerHTML;
-    }
-
-    function findAuthor() {
-        var name = authorInput.value.trim();
-        if (!name || isSearching) return;
-
-        cancelTypeahead();
-        var seq = ++requestSeq;
-        var continueLive = false;
-        isSearching = true;
-        searchBtn.disabled = true;
-
-        // Show loading state in dropdown
-        dropdown.innerHTML = '<div class="author-option search-status"><div class="spinner-border spinner-border-sm text-primary mr-2" role="status"></div> Searching our database...</div>';
-        showDropdown();
-
-        fetch("/get_similar_authors?author_name=" + encodeURIComponent(name))
-            .then(function(r) { return r.json(); })
-            .then(function(data) {
-                if (seq !== requestSeq) return;
-                var results = Array.isArray(data) ? data : [data];
-                // Nothing in our index, not even a similar name: look the name up live.
-                if (results.length === 0 && liveSearch) { continueLive = true; return; }
-                renderResults(results, "local");
-            })
-            .catch(function(err) {
-                console.error("Search error:", err);
-                dropdown.innerHTML = '<div class="author-option search-status text-muted">Search failed. Please try again.</div>';
-            })
-            .finally(function() {
-                isSearching = false;
-                searchBtn.disabled = false;
-                // The name that was submitted, not whatever the box holds by now.
-                if (continueLive) searchScholar(name);
-            });
-    }
-
-    function searchScholar(submitted) {
-        var name = submitted || authorInput.value.trim();
-        if (!name || isSearching) return;
-
-        cancelTypeahead();
-        var seq = ++requestSeq;
-        isSearching = true;
-        searchBtn.disabled = true;
-
-        dropdown.innerHTML = '<div class="author-option search-status"><div class="spinner-border spinner-border-sm text-primary mr-2" role="status"></div> Searching ' + liveSearchName + '...</div>';
-        showDropdown();
-
-        fetch("/get_similar_authors?author_name=" + encodeURIComponent(name) + "&scholar=true")
-            .then(function(r) { return r.json(); })
-            .then(function(data) {
-                if (seq !== requestSeq) return;
-                var results = Array.isArray(data) ? data : [data];
-                renderResults(results, "scholar");
-            })
-            .catch(function(err) {
-                console.error("Scholar search error:", err);
-                dropdown.innerHTML = '<div class="author-option search-status text-muted">Search failed. Please try again.</div>';
-            })
-            .finally(function() {
-                isSearching = false;
-                searchBtn.disabled = false;
-            });
     }
 
     function goToAuthor(author) {
@@ -346,9 +245,11 @@
         window.location.href = url;
     }
 
-    {% if prefill_name %}
-    // Arrived with ?author_name= (e.g. from an old Semantic Scholar link): run the search.
-    findAuthor();
-    {% endif %}
+    // A submitted name opens the search page; stop any suggestion still on its way.
+    searchForm.addEventListener("submit", function() {
+        cancelTypeahead();
+        requestSeq++;
+        hideDropdown();
+    });
 </script>
 {% endblock %}

@@ -1,78 +1,67 @@
 {% extends "base.html" %}
+{% from "_wait_for_author.html" import wait_for_author %}
 
-{% block title %}Processing -- PiP Score{% endblock %}
+{% block title %}{% if status == "retired" %}Profile removed{% elif status == "not_found" %}Author not found{% else %}Processing{% endif %} -- PiP Score{% endblock %}
+
+{% block head %}
+<meta name="robots" content="noindex">
+{% if status == "unknown" %}<noscript><meta http-equiv="refresh" content="10"></noscript>{% endif %}
+{% endblock %}
 
 {% block content %}
-<div class="container mt-4 text-center">
+<div class="container mt-5 text-center wait-page">
     {% if status == "retired" %}
     <h2>Profile no longer on Google Scholar</h2>
-    {% else %}
-    <h2>Author Data Processing</h2>
-    {% endif %}
-    {% if status not in ("not_found", "retired") %}
-    <div class="mt-4 mb-4">
-        <div class="spinner-border text-primary" role="status" style="width: 3rem; height: 3rem;">
-            <span class="sr-only">Loading...</span>
-        </div>
-    </div>
-    {% endif %}
-
-    {% if status == "retired" %}
-        <p class="mt-4">Google Scholar no longer shows profile <strong>{{ author_id }}</strong>: its owner
-            removed it or made it private, so PiP Score no longer includes it.</p>
-        <p class="text-muted">If the author has a new Google Scholar profile, paste its URL in the
-            <a href="{{ url_for('index') }}">search box</a>.</p>
+    <p class="mt-4">Google Scholar no longer shows profile <strong>{{ author_id }}</strong>: its owner
+        removed it or made it private, so PiP Score no longer includes it.</p>
+    <p class="text-muted">If the author has a new Google Scholar profile, paste its URL in the
+        <a href="{{ url_for('index') }}">search box</a>.</p>
     {% elif status == "not_found" %}
-        <p>Author <strong>{{ author_id }}</strong> was not found in our database.</p>
-        {% if data_source == "gs" %}
-        <p class="text-muted">This Google Scholar profile could not be fetched. Please check the profile ID (the <code>user=</code> value in the profile URL) and try again.</p>
-        {% else %}
-        <p class="text-muted">This author may not exist in the Semantic Scholar dataset. Please check the author ID and try again.</p>
-        {% endif %}
+    <h2>Author not found</h2>
+    <p class="mt-4">Author <strong>{{ author_id }}</strong> was not found in our database.</p>
+    {% if data_source == "gs" %}
+    <p class="text-muted">This Google Scholar profile could not be fetched. Please check the profile ID (the <code>user=</code> value in the profile URL) and try again.</p>
     {% else %}
-        {# status == "unknown": freshness not cached, author may or may not exist in BQ #}
-        {% if has_cached_data %}
-            <p>Author <strong>{{ author_id }}</strong> exists in our database. Statistics are being computed.</p>
-            {% if not cache_enqueued %}
-                <p class="text-warning">Could not enqueue the cache population task. Please try again in a few minutes.</p>
-            {% else %}
-                <p class="text-muted">This should take a few seconds.</p>
-            {% endif %}
-        {% elif has_cached_data == false %}
-            <p>Author <strong>{{ author_id }}</strong> data is being prepared.</p>
-            <p class="text-muted">This typically takes a few seconds.</p>
-        {% else %}
-            {# has_cached_data is None — Firestore check also failed #}
-            {% if cache_enqueued %}
-                <p>Author <strong>{{ author_id }}</strong> data is being prepared.</p>
-                <p class="text-muted">This typically takes a few seconds.</p>
-            {% else %}
-                <p>Author <strong>{{ author_id }}</strong> data could not be processed at this time.</p>
-                <p class="text-warning">Background services may be temporarily unavailable. Please try again later.</p>
-            {% endif %}
-        {% endif %}
+    <p class="text-muted">This author may not exist in the Semantic Scholar dataset. Please check the author ID and try again.</p>
     {% endif %}
-
-    {% if status != "retired" %}
-    <p>This page will automatically refresh.</p>
+    {% else %}
+    {# status == "unknown": nothing stored for this author yet #}
+    <h2>Preparing this profile</h2>
+    <div id="waitBusy">
+        <div class="mt-4 mb-4">
+            <div class="spinner-border text-primary" role="status" style="width: 3rem; height: 3rem;">
+                <span class="sr-only">Loading...</span>
+            </div>
+        </div>
+        {% if cache_enqueued %}
+        <p>Computing the statistics for author <strong>{{ author_id }}</strong>.</p>
+        <p class="text-muted">
+            {% if data_source == "gs" %}
+            A profile we already track takes a few seconds. One we have not seen before is
+            fetched from Google Scholar first, which takes about a minute.
+            {% else %}
+            This typically takes a few seconds.
+            {% endif %}
+            The page opens by itself when it is ready.
+        </p>
+        {% else %}
+        <p>The request for author <strong>{{ author_id }}</strong> could not be started.</p>
+        <p class="text-warning">Background services may be temporarily unavailable.
+            <a href="{{ url_for('results', author_id=author_id) }}">Try again</a> in a few minutes.</p>
+        {% endif %}
+    </div>
+    <div id="waitSlow" hidden>
+        <p class="mt-4">This is taking longer than usual.</p>
+        <p class="text-muted">
+            The profile may be very large, or Google Scholar may not be answering right now.
+            <a href="{{ url_for('results', author_id=author_id) }}">Try again</a>, or come back in a few minutes.
+        </p>
+    </div>
     {% endif %}
     <p><a href="{{ url_for('index') }}">Return to search</a></p>
 </div>
 {% endblock %}
 
 {% block scripts %}
-{% if status != "retired" %}{# a removed profile will not come back by reloading #}
-<script>
-    (function() {
-        var params = new URLSearchParams(window.location.search);
-        var retries = parseInt(params.get("_r") || "0", 10) || 0;
-        // Exponential backoff: 10s, 15s, 22s, 33s, capped at 60s
-        var delay = Math.min(10000 * Math.pow(1.5, retries), 60000);
-        setTimeout(function() {
-            var url = "/results?author_id=" + encodeURIComponent("{{ author_id }}") + "&_r=" + (retries + 1);
-            window.location.href = url;
-        }, delay);
-    })();
-</script>
-{% endif %}
+{% if status == "unknown" and cache_enqueued %}{{ wait_for_author(author_id) }}{% endif %}
 {% endblock %}

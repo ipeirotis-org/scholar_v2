@@ -3,30 +3,52 @@
    expand in place when clicked (static/js/author_rows.js); anywhere else on
    the row opens the results page. Numbers are right-aligned. Narrow screens
    drop columns so names stay readable: affiliation below 992px, h-index below
-   768px, citations below 576px.
+   768px, citations below 576px. The career-start column (the cohort behind the
+   percentile) shows when the entries carry it.
+   Column headers sort the rows (author_rows.js): each cell's data-sort holds the
+   value to sort by, and the first click on a number column puts the largest first.
    `ranked` adds a leading # column. With `initial`, only the first `initial`
    rows show; a `more_label` button expands the rest in place. #}
+{% macro sort_header(label, key, kind, classes, title=none, short=none) %}
+<th scope="col" class="{{ classes }}" data-sort-key="{{ key }}" data-sort-kind="{{ kind }}" aria-sort="none"
+    {%- if title %} title="{{ title }}"{% endif %}>
+    <button type="button" class="th-sort">
+        {%- if short %}<span class="d-none d-md-inline">{{ label }}</span><span class="d-md-none">{{ short }}</span>
+        {%- else %}{{ label }}{% endif -%}
+    </button>
+</th>
+{% endmacro %}
+
 {% macro author_table(authors, table_id, label, ranked=false, initial=none, more_label="See more") %}
-{% set ns = namespace(has_pip=false, has_auc=false) %}
+{% set ns = namespace(has_pip=false, has_auc=false, has_start=false) %}
 {% for a in authors %}
     {% if 'pip_score' in a %}{% set ns.has_pip = true %}{% endif %}
     {% if 'pip_auc_score' in a %}{% set ns.has_auc = true %}{% endif %}
+    {% if a.get('year_of_first_pub') %}{% set ns.has_start = true %}{% endif %}
 {% endfor %}
 {% set show_pip = (data_source | default('gs') == 'gs') and (ns.has_pip or not ns.has_auc) %}
-<table class="table table-hover table-sm author-table" id="{{ table_id }}" aria-label="{{ label }}">
+<table class="table table-hover table-sm author-table{% if ns.has_start %} has-start{% endif %}" id="{{ table_id }}" aria-label="{{ label }}"
+       {%- if initial %} data-initial="{{ initial }}"{% endif %}>
     <thead>
         <tr>
-            {% if ranked %}<th scope="col" class="col-rank">#</th>{% endif %}
-            <th scope="col" class="col-name">Name</th>
+            {% if ranked %}{{ sort_header("#", "rank", "num-asc", "col-rank") }}{% endif %}
+            {{ sort_header("Name", "name", "text", "col-name") }}
             <th scope="col" class="col-affiliation d-none d-lg-table-cell">Affiliation</th>
-            <th scope="col" class="col-num col-hindex d-none d-md-table-cell">H-Index</th>
-            <th scope="col" class="col-num col-cites d-none d-sm-table-cell">Citations</th>
+            {% if ns.has_start %}
+            {{ sort_header("Career start", "start", "num-asc", "col-num col-start",
+                           title="Year of the first publication: the percentile compares authors who started in the same year",
+                           short="Start") }}
+            {% endif %}
+            {{ sort_header("H-Index", "hindex", "num", "col-num col-hindex d-none d-md-table-cell") }}
+            {{ sort_header("Citations", "cites", "num", "col-num col-cites d-none d-sm-table-cell") }}
             {% if show_pip %}
-            <th scope="col" class="col-num col-pip" title="Percentile-in-Percentile score (τ = 0.5)">PiP</th>
-            <th scope="col" class="col-num col-pct" title="PiP percentile within the author's career-start cohort">Percentile</th>
+            {{ sort_header("PiP", "score", "num", "col-num col-pip", title="Percentile-in-Percentile score, 0 to 1 (τ = 0.5)") }}
+            {{ sort_header("Percentile", "pct", "num", "col-num col-pct",
+                           title="PiP percentile among active authors with the same career start", short="Pctl.") }}
             {% else %}
-            <th scope="col" class="col-num col-pip" title="Percentile-in-Percentile Area Under Curve">PiP-AUC</th>
-            <th scope="col" class="col-num col-pct" title="PiP-AUC percentile within the author's career-start cohort">Percentile</th>
+            {{ sort_header("PiP-AUC", "score", "num", "col-num col-pip", title="Percentile-in-Percentile Area Under Curve") }}
+            {{ sort_header("Percentile", "pct", "num", "col-num col-pct",
+                           title="PiP-AUC percentile within the author's career-start cohort", short="Pctl.") }}
             {% endif %}
         </tr>
     </thead>
@@ -36,18 +58,22 @@
         {% set raw_score = author.get('pip_score') if show_pip else author.get('pip_auc_score') %}
         {% set raw_pct = author.get('pip_percentile') if show_pip else author.get('pip_auc_percentile') %}
         {% set score_str = raw_score|score %}
+        {% set start = author.get('year_of_first_pub') %}
         <tr data-href="{{ href }}"{% if initial and loop.index > initial %} data-extra hidden{% endif %}>
-            {% if ranked %}<td class="col-rank text-muted">{{ loop.index }}</td>{% endif %}
-            <td class="col-name cell-text"><a href="{{ href }}">{{ author.name }}</a></td>
+            {% if ranked %}<td class="col-rank text-muted" data-sort="{{ loop.index }}">{{ loop.index }}</td>{% endif %}
+            <td class="col-name cell-text" data-sort="{{ (author.name or '')|lower }}"><a href="{{ href }}">{{ author.name }}</a></td>
             <td class="col-affiliation cell-text d-none d-lg-table-cell">{{ author.affiliation or '' }}</td>
-            <td class="col-num d-none d-md-table-cell">{{ author.hindex if author.hindex is not none else '' }}</td>
-            <td class="col-num d-none d-sm-table-cell">{{ '{:,}'.format(author.citedby|int) if author.citedby is not none else '' }}</td>
+            {% if ns.has_start %}
+            <td class="col-num col-start" data-sort="{{ start if start else '' }}">{{ start if start else '' }}</td>
+            {% endif %}
+            <td class="col-num d-none d-md-table-cell" data-sort="{{ author.hindex if author.hindex is not none else '' }}">{{ author.hindex if author.hindex is not none else '' }}</td>
+            <td class="col-num d-none d-sm-table-cell" data-sort="{{ author.citedby|int if author.citedby is not none else '' }}">{{ '{:,}'.format(author.citedby|int) if author.citedby is not none else '' }}</td>
             {% if score_str %}
-            <td class="col-num">{{ score_str }}</td>
-            <td class="col-num text-muted">{{ raw_pct|percentile }}</td>
+            <td class="col-num" data-sort="{{ score_str }}">{{ score_str }}</td>
+            <td class="col-num text-muted" data-sort="{{ raw_pct|percentile }}">{{ raw_pct|percentile }}</td>
             {% else %}
-            <td class="col-num text-muted">—</td>
-            <td class="col-num"></td>
+            <td class="col-num text-muted" data-sort="">—</td>
+            <td class="col-num" data-sort=""></td>
             {% endif %}
         </tr>
         {% endfor %}

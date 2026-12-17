@@ -3,12 +3,61 @@
 {% block title %}Data Export -- PiP Score{% endblock %}
 
 {% block content %}
-<div class="container mt-4 text-center">
+<div class="container mt-4 data-page">
     <h2>Data Export</h2>
-    <p>Download aggregated statistics for all authors in our database.</p>
-    <a href="https://storage.googleapis.com/scholar_data_share/all_authors_stats.csv"
-       class="btn btn-primary" rel="noopener">
-        Download All Authors Stats (CSV)
-    </a>
+    <p>
+        One row per author with a Google Scholar profile on PiP Score: the profile's citation metrics, each
+        metric's percentile among active authors with the same career start, and the PiP and PiP-AUC scores.
+    </p>
+
+    <div class="card export-card">
+        <div class="export-card-body">
+            <div>
+                <p class="eyebrow">CSV file</p>
+                <p class="export-name">all_authors_stats.csv</p>
+                <p class="export-facts">
+                    {% if export %}
+                    {{ "{:,}".format(export.rows) }} authors &middot; {{ export.columns }} columns &middot;
+                    {{ export.size_mb }} MB{% if export.updated %} &middot; written {{ export.updated }}{% endif %}
+                    {% else %}
+                    UTF-8, comma-separated, with a header row
+                    {% endif %}
+                </p>
+            </div>
+            <a href="{{ export_url }}" class="btn btn-primary" rel="noopener" download>Download CSV</a>
+        </div>
+    </div>
+
+    <p class="text-muted small">
+        The file is rewritten every Monday, after the weekly rebuild of the percentiles. During the week a
+        profile page can show slightly newer percentiles than the row for the same author here. An empty
+        cell means the value is not available (for example, no verified email, or no score yet). To get one
+        author's publication list, use <em>Download CSV</em> at the bottom of that author's page.
+    </p>
+
+    <h3>Columns</h3>
+    <table class="table table-sm data-dictionary" aria-label="Columns of the export file">
+        <thead>
+            <tr><th scope="col">Column</th><th scope="col">Meaning</th></tr>
+        </thead>
+        <tbody>
+            <tr><td><code>scholar_id</code></td><td>Google Scholar user ID (the <code>user=</code> value in the profile URL).</td></tr>
+            <tr><td><code>name</code>, <code>affiliation</code>, <code>email_domain</code></td><td>As shown on the profile; the domain of the verified email, when there is one.</td></tr>
+            <tr><td><code>hindex</code>, <code>citedby</code>, <code>i10index</code></td><td>h-index, total citations and i10-index, as Google Scholar reports them.</td></tr>
+            <tr><td><code>hindex5y</code>, <code>citedby5y</code>, <code>i10index5y</code></td><td>The same three metrics over the last five years. These have no percentile columns.</td></tr>
+            <tr><td><code>total_publications</code></td><td>Records on the profile.</td></tr>
+            <tr><td><code>total_publications_with_citations</code></td><td>Records with at least one citation; only these are scored.</td></tr>
+            <tr><td><code>year_of_first_pub</code></td><td>Career start: the year of the first publication. Percentiles compare authors with the same value.</td></tr>
+            <tr><td><code>last_updated</code></td><td>When the profile was last fetched from Google Scholar (UTC).</td></tr>
+            <tr><td><code>hindex_percentile</code>, <code>citedby_percentile</code>, <code>i10index_percentile</code>, <code>total_publications_percentile</code>, <code>total_publications_with_citations_percentile</code></td><td>For each of these metrics, the share (0 to 1) of active authors with the same career start who have a lower value. Active authors have an h-index of at least 3 and at least 3 publications.</td></tr>
+            <tr><td><code>pip_auc_score</code></td><td>PiP-AUC, 0 to 1: the earlier score, kept as a chart tab on profile pages.</td></tr>
+            <tr><td><code>pip_auc_score_percentile</code></td><td>Its percentile (0 to 1) among active authors with the same career start.</td></tr>
+            <tr><td><code>pip_score</code></td><td>PiP, 0 to 1: the headline score on profile pages (see <a href="{{ url_for('help_page') }}">Help</a>). The average of a group of authors with the same career start is 0.5.</td></tr>
+            <tr><td><code>pip_score_percentile</code></td><td>Its percentile (0 to 1) among active authors with the same career start.</td></tr>
+        </tbody>
+    </table>
+
+    <h3>How to cite</h3>
+    {% include "_cite.html" %}
 </div>
 {% endblock %}

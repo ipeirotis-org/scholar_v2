@@ -6,11 +6,13 @@ Modes (CRAWL_MODE):
   - authors: crawl the comma-separated GS_AUTHOR_IDS now (may use the reserve).
   - percentiles: rebuild gs_statistics distribution tables (percentile breakpoints)
     and drop the cached author profiles, which carry the old percentiles.
-  - materialize: the same, then the app's author search index and featured authors.
+  - materialize: the same, then the app's author search index, featured authors and
+    the public CSV export.
   - deploy: create/replace all gs_statistics views and tables.
   - wikidata: reload gs_data.wikidata_authors (GS IDs from Wikidata, for name search
     and ingestion priority), then the app's author search index and featured authors.
   - featured: rebuild only the homepage's featured and recent authors.
+  - export: rewrite only the public CSV of author-level statistics (/data download).
   - invalidate_legacy_pip: evict cached GS author profiles that predate pip_score.
 
 Profiles only: publication lists and per-paper totals, no per-paper citation
@@ -23,7 +25,7 @@ import sys
 import time
 from datetime import datetime, timezone
 
-from gs_crawler import cache_invalidate, featured, materialize, scheduler, serpapi_client, wikidata, writer
+from gs_crawler import cache_invalidate, export, featured, materialize, scheduler, serpapi_client, wikidata, writer
 from gs_crawler.config import Config
 from gs_crawler.crawler import crawl_author
 from gs_crawler.parser import parse_author
@@ -80,7 +82,7 @@ def crawl_and_store(author_ids, budget, new_ids=(), new_budget=None):
                 "failed_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
 
     def store(also_invalidate=()):
-        """Load the profiles crawled since the last call, then drop their cached pages.
+        """Load the profiles crawled since the last call, then mark their cached pages stale.
 
         The buffers are emptied before the load, so a load that fails is never sent again:
         load_snapshots is two appends (publications, then authors), and repeating it after the
@@ -93,7 +95,10 @@ def crawl_and_store(author_ids, budget, new_ids=(), new_budget=None):
         author_rows, pub_rows, crawled_ids = [], [], []
         writer.load_snapshots(authors, pubs)
         # Only after the snapshots are in BigQuery, so a repopulation sees the new data.
-        cache_invalidate.invalidate_authors(ids + list(also_invalidate))
+        cache_invalidate.invalidate_authors(ids)
+        # A profile gone from Google Scholar must not be shown from its stored copy.
+        if also_invalidate:
+            cache_invalidate.invalidate_authors(list(also_invalidate), purge=True)
 
     try:
         for scholar_id in author_ids:
@@ -174,8 +179,17 @@ def refresh_featured():
     return count
 
 
+def refresh_export():
+    """Rewrite the public CSV of author-level statistics; failures are logged."""
+    try:
+        return export.run()
+    except Exception:
+        logger.exception("Public CSV export failed")
+        return 0
+
+
 def rebuild_percentiles():
-    """Rebuild the distribution tables, then drop the cached profiles that hold the old percentiles."""
+    """Rebuild the distribution tables, then mark stale the cached profiles that hold the old percentiles."""
     logger.info("Rebuilt: %s", materialize.run(kinds=("table",)))
     cache_invalidate.invalidate_all_gs()
 
@@ -208,11 +222,16 @@ def main():
         summary = run_authors(ids)
     elif mode == "percentiles":
         rebuild_percentiles()
+        # The homepage lists carry scores too: rebuilt with the percentiles, so they match
+        # what a profile shows (2026-12-17: a weekly list next to a daily rebuild showed one
+        # author with two scores on the homepage).
+        refresh_featured()
         return
     elif mode == "materialize":
         rebuild_percentiles()
         refresh_search_index()
         refresh_featured()
+        refresh_export()
         return
     elif mode == "deploy":
         logger.info("Deployed: %s", materialize.run(kinds=("view", "table")))
@@ -230,6 +249,9 @@ def main():
             logger.exception("Recent authors score refresh failed")
         if not count:
             sys.exit(1)
+        return
+    elif mode == "export":
+        logger.info("Public CSV export: %d authors", export.run())
         return
     elif mode == "invalidate_legacy_pip":
         logger.info("Invalidated pre-PiP GS profiles: %d", cache_invalidate.invalidate_missing_pip())
