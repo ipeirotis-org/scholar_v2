@@ -159,3 +159,20 @@ class TestGetAccount:
     def test_success(self, serpapi_key):
         with patch("requests.get", return_value=_response(200, {"total_searches_left": 42})):
             assert serpapi_client.get_account()["total_searches_left"] == 42
+
+
+class TestCrawlerBudget:
+    def test_zero_max_searches_makes_no_requests(self, serpapi_key):
+        from gs_crawler import crawler
+        with patch("requests.get") as get:
+            result = crawler.crawl_author("TESTAAAAAAAJ", max_searches=0)
+        assert not result.ok
+        assert result.searches == 0
+        assert get.call_count == 0
+
+    def test_retried_failure_counts_all_attempts(self, serpapi_key):
+        from gs_crawler import crawler
+        with patch("requests.get", return_value=_response(503, {})):
+            result = crawler.crawl_author("TESTAAAAAAAJ", max_searches=5)
+        assert not result.ok
+        assert result.searches == 1 + serpapi_client.Config.SERPAPI_MAX_RETRIES

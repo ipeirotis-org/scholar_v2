@@ -8,6 +8,7 @@ server passes structured JSON data to templates.
 
 import csv
 import datetime
+import hmac
 import io
 import logging
 import math
@@ -567,7 +568,7 @@ def register_routes(app):
         author_id = _validate_scholar_id(author_id)
         pub_id = _validate_author_pub_id(pub_id)
         if not author_id or not pub_id:
-            return render_template("error.html", error_message="Invalid parameters.")
+            return render_template("error.html", error_message="Invalid parameters."), 400
         if is_legacy_s2_id(author_id):
             return _legacy_author_page(author_id)
 
@@ -811,15 +812,14 @@ def register_routes(app):
         if not author_name or len(author_name) < 2:
             return jsonify([])
         typeahead = request.args.get("typeahead", "").lower() == "true"
-        scholar = request.args.get("scholar", "").lower() == "true"
         visitor = describe_visitor(request)
-        # A live lookup is a paid request: not for declared crawlers.
-        results = search_svc.search(author_name, typeahead=typeahead, scholar=scholar,
-                                    allow_live=not visitor["bot"])
+        # Paid live Google Scholar lookups run only on POST /search, never on GET.
+        results = search_svc.search(author_name, typeahead=typeahead, scholar=False,
+                                    allow_live=False)
 
         # Log non-typeahead searches (typeahead fires on every keystroke)
         if not typeahead:
-            _log_search(author_name, results, scholar, visitor)
+            _log_search(author_name, results, False, visitor)
 
         return jsonify(results)
 
@@ -866,11 +866,29 @@ def register_routes(app):
             full=len(results) >= SEARCH_PAGE_FULL,
         )
 
+    _refresh_index_lock = threading.Lock()
+    _refresh_index_state = {"last_at": 0.0}
+    _REFRESH_INDEX_COOLDOWN = 300
+
     @app.route("/api/refresh_author_index", methods=["POST"])
     def api_refresh_author_index():
         """Rebuild the in-memory author search index from BigQuery."""
-        count = refresh_author_index(bq=search_svc.bq, cache=search_svc.cache)
-        return jsonify({"status": "ok", "authors_indexed": count})
+        token = Config.ADMIN_AUTH_TOKEN
+        if token:
+            auth_header = request.headers.get("Authorization", "")
+            if not auth_header.startswith("Bearer ") or not hmac.compare_digest(auth_header[7:], token):
+                return jsonify({"status": "error", "message": "Unauthorized"}), 401
+        if not _refresh_index_lock.acquire(blocking=False):
+            return jsonify({"status": "error", "message": "Index refresh already in progress"}), 409
+        try:
+            now = time.monotonic()
+            if _refresh_index_state["last_at"] and (now - _refresh_index_state["last_at"]) < _REFRESH_INDEX_COOLDOWN:
+                return jsonify({"status": "error", "message": "Index refresh cooldown active"}), 429
+            count = refresh_author_index(bq=search_svc.bq, cache=search_svc.cache)
+            _refresh_index_state["last_at"] = time.monotonic()
+            return jsonify({"status": "ok", "authors_indexed": count})
+        finally:
+            _refresh_index_lock.release()
 
     # ------------------------------------------------------------------
     # Task Failures Dashboard
@@ -899,14 +917,18 @@ def register_routes(app):
         """
         try:
             db = cache.db
-            docs = db.collection("task_failures").stream()
+            docs = db.collection("task_failures").limit(500).stream()
             results = []
             for doc in docs:
                 data = doc.to_dict()
                 if not show_resolved and data.get("status") == "resolved":
                     continue
+                for ts_field in ("first_failure", "last_failure"):
+                    val = data.get(ts_field)
+                    if hasattr(val, "isoformat"):
+                        data[ts_field] = val.isoformat()
                 results.append(data)
-            results.sort(key=lambda d: d.get("last_failure", ""), reverse=True)
+            results.sort(key=lambda d: str(d.get("last_failure") or ""), reverse=True)
             return results[:100]
         except Exception:
             logger.exception("Failed to query task failures")
@@ -916,7 +938,7 @@ def register_routes(app):
     # Query Log
     # ------------------------------------------------------------------
 
-    def _parse_limit(raw, default=200, maximum=1000):
+    def _parse_limit(raw, default=200, maximum=500):
         try:
             return max(1, min(int(raw), maximum))
         except (ValueError, TypeError):
@@ -948,8 +970,8 @@ def register_routes(app):
             db = cache.db
             ref = db.collection(Config.CACHE_QUERY_LOG)
             ref = ref.order_by("timestamp", direction=firestore.Query.DESCENDING)
-            # Fetch extra when filtering so we're likely to fill the limit
-            fetch_limit = limit * 3 if query_type else limit
+            # Fetch extra when filtering so we're likely to fill the limit, bounded to cap read cost.
+            fetch_limit = min(limit * 3, 1000) if query_type else limit
             ref = ref.limit(fetch_limit)
             results = []
             for doc in ref.stream():
@@ -1052,8 +1074,12 @@ def register_routes(app):
 
     @app.errorhandler(404)
     def not_found(e):
+        if request.path.startswith("/api/"):
+            return jsonify({"status": "error", "message": "Not found"}), 404
         return render_template("error.html", error_message="Page not found."), 404
 
     @app.errorhandler(500)
     def server_error(e):
+        if request.path.startswith("/api/"):
+            return jsonify({"status": "error", "message": "Internal server error"}), 500
         return render_template("error.html", error_message="Internal server error."), 500

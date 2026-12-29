@@ -189,6 +189,8 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
 <script>
 // Tell the server once this page has been visible for a few seconds, so the author enters the
 // homepage's recent list. Crawlers fetch the page and leave; time in a background tab does not count.

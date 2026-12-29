@@ -30,7 +30,11 @@ def crawl_author(scholar_id, max_searches=None):
     as ok if every page succeeded: a partial publication list would bias the
     author's percentiles, so it is reported as an error instead.
     """
-    limit = min(Config.MAX_PAGES_PER_AUTHOR, max_searches or Config.MAX_PAGES_PER_AUTHOR)
+    limit = (
+        Config.MAX_PAGES_PER_AUTHOR
+        if max_searches is None
+        else min(Config.MAX_PAGES_PER_AUTHOR, max(0, max_searches))
+    )
     result = CrawlResult(scholar_id)
     start = 0
     while True:
@@ -40,9 +44,9 @@ def crawl_author(scholar_id, max_searches=None):
         try:
             page = serpapi_client.fetch_author_page(scholar_id, start)
         except serpapi_client.SerpApiError as exc:
-            # A failed request is not billed by SerpApi; still count the attempt
-            # against this run's limit so a stuck author cannot loop.
-            result.searches += 1
+            # Count every attempt against this run's budget so retried failures
+            # cannot exceed the configured search cap.
+            result.searches += getattr(exc, "attempts", 1)
             result.error = str(exc)
             result.permanent = not exc.transient
             break

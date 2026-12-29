@@ -17,6 +17,7 @@ class Config:
     # Flask
     SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
     GA_TRACKING_ID = os.environ.get("GA_TRACKING_ID", "G-P3R50RQS24")
+    ADMIN_AUTH_TOKEN = os.environ.get("FRONTEND_ADMIN_TOKEN", "")
 
     # Firestore cache collections
     CACHE_AUTHOR_PUB_STATS = "v3_author_pub_stats"
