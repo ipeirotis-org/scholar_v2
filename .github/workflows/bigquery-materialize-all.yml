@@ -1,16 +1,13 @@
 name: Materialize All BigQuery Tables
 
 on:
-  # Fallback schedule — runs on the 1st of each month at 08:00 UTC
-  # (6 hours after ingestion starts at 02:00 UTC).
-  # Primary materialization happens inside the ingestion Cloud Run Job.
-  # This workflow is a safety net in case the ingestion job's
-  # materialization step fails and needs to be re-run independently.
-  schedule:
-    - cron: '0 8 1 * *'
-
-  # Allow manual trigger for ad-hoc refreshes
+  # Monthly S2 schedule disabled (S2 ingestion paused 2026-11-02; live app uses GS).
+  # Trigger manually via workflow_dispatch if S2 tables need re-materializing.
   workflow_dispatch:
+
+concurrency:
+  group: bigquery-materialize-all
+  cancel-in-progress: false
 
 env:
   PROJECT_ID: scholar-version2
@@ -23,7 +20,6 @@ jobs:
 
     permissions:
       contents: 'read'
-      id-token: 'write'
 
     outputs:
       should_run: ${{ steps.check.outputs.should_run }}

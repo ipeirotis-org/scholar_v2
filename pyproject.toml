@@ -1,0 +1,24 @@
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+ignore = [
+    "E501",   # line length handled loosely across SQL/strings/templates
+    "SIM108", # allow readable if/else blocks over ternaries
+]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S101", "SIM117"]
+
+[tool.pytest.ini_options]
+addopts = "-q"
+testpaths = [
+    "frontend/tests",
+    "cache_layer/tests",
+    "gs_crawler/tests",
+    "author_search/tests",
+    "dataset_ingestion/tests",
+    "ingestion/tests",
+]

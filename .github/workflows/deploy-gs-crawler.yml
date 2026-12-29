@@ -60,6 +60,10 @@ env:
   # Same switch as deploy-frontend.yml; selects the search index the job rebuilds.
   DATA_SOURCE: ${{ vars.DATA_SOURCE || 'gs' }}
 
+concurrency:
+  group: deploy-gs-crawler-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   test:
     name: Run Tests
@@ -78,7 +82,9 @@ jobs:
       run: pip install -r gs_crawler/requirements.txt pytest
 
     - name: Run tests
-      run: python -m pytest gs_crawler/tests/ -v
+      run: |
+        python -m pytest gs_crawler/tests/ -v
+        python -m pytest author_search/tests/ -v
 
   deploy:
     name: Build and Deploy
@@ -87,7 +93,6 @@ jobs:
 
     permissions:
       contents: 'read'
-      id-token: 'write'
 
     steps:
     - name: Checkout code

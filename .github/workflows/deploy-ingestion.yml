@@ -9,6 +9,13 @@ on:
 
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-ingestion-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   PROJECT_ID: scholar-version2
 
@@ -38,6 +45,7 @@ jobs:
         cp ingestion/config.py /tmp/deploy-ingestion/ingestion/
         cp ingestion/batch_load.py /tmp/deploy-ingestion/ingestion/
         cp ingestion/cache_enqueuer.py /tmp/deploy-ingestion/ingestion/
+        cp ingestion/normalize.py /tmp/deploy-ingestion/ingestion/
         # Create main.py entry point
         cp ingestion/batch_load.py /tmp/deploy-ingestion/main.py
         # Copy requirements

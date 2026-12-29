@@ -6,6 +6,7 @@ a loading page. Visualization uses Plotly.js on the client side — the
 server passes structured JSON data to templates.
 """
 
+import csv
 import datetime
 import io
 import logging
@@ -17,7 +18,6 @@ import time
 from concurrent.futures import ThreadPoolExecutor, wait as futures_wait
 from urllib.parse import quote
 
-import pandas as pd
 from flask import (
     flash,
     jsonify,
@@ -611,9 +611,21 @@ def register_routes(app):
             return redirect(url_for("index"))
         _refresh_if_stale(author_id)
 
-        df = pd.DataFrame(pub_stats)
-        buf = io.BytesIO()
-        df.to_csv(buf, index=False)
+        fieldnames = list(dict.fromkeys(k for row in pub_stats for k in row))
+        text_buf = io.StringIO()
+        writer = csv.DictWriter(text_buf, fieldnames=fieldnames, extrasaction="ignore")
+        writer.writeheader()
+        for row in pub_stats:
+            sanitized = {}
+            for k in fieldnames:
+                v = row.get(k, "")
+                if isinstance(v, float) and (math.isnan(v) or math.isinf(v)):
+                    v = ""
+                elif isinstance(v, str) and v and v[0] in ("=", "+", "-", "@", "\t", "\r"):
+                    v = "'" + v
+                sanitized[k] = v
+            writer.writerow(sanitized)
+        buf = io.BytesIO(text_buf.getvalue().encode("utf-8"))
         buf.seek(0)
         return send_file(
             buf,
