@@ -1,9 +1,7 @@
 """Tests for cache_layer HTTP entry points."""
 
-import json
 from unittest import mock
 
-from cache_layer.main import app
 
 
 class TestHealthEndpoint:

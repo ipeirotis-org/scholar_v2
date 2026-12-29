@@ -110,3 +110,21 @@ class TestWriteBatch:
         writes = [("col", f"doc{i}", {"i": i}) for i in range(501)]
         result = writer.write_batch(writes)
         assert result == 1
+
+
+class TestDeleteCollection:
+    def test_uses_empty_select_projection_and_deletes_batches(self):
+        writer, db = _make_writer()
+        doc = mock.MagicMock()
+        stream = db.collection.return_value.select.return_value.limit.return_value.stream
+        stream.side_effect = [[doc, doc], []]
+        deleted = writer.delete_collection("v3_author_stats")
+        assert deleted == 2
+        db.collection.return_value.select.assert_called_with([])
+
+    def test_propagates_errors_to_caller(self):
+        import pytest
+        writer, db = _make_writer()
+        db.collection.return_value.select.return_value.limit.return_value.stream.side_effect = RuntimeError("boom")
+        with pytest.raises(RuntimeError, match="boom"):
+            writer.delete_collection("v3_author_stats")

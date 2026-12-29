@@ -14,24 +14,18 @@ Collection names must match cache_layer/config.py.
 """
 
 import logging
-import re
 
 from google.cloud import firestore
 
 from gs_crawler.config import Config
+from shared.constants import (
+    AUTHOR_CACHE_COLLECTIONS,
+    CACHE_AUTHOR_FRESHNESS as FRESHNESS_COLLECTION,
+    GS_ID_RE as _GS_ID_RE,
+    S2_ID_RE as _S2_ID_RE,
+)
 
 logger = logging.getLogger(__name__)
-
-_GS_ID_RE = re.compile(r"^[A-Za-z0-9_-]{12}$")
-_S2_ID_RE = re.compile(r"^\d+$")
-
-FRESHNESS_COLLECTION = "v3_author_freshness"
-AUTHOR_CACHE_COLLECTIONS = (
-    FRESHNESS_COLLECTION,  # first: the frontend checks freshness before the data
-    "v3_author_stats",
-    "v3_author_pub_stats",
-    "v3_author_temporal",
-)
 
 _db = None
 

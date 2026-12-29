@@ -1,6 +1,6 @@
 """Tests for diff_updater.py."""
 
-from unittest.mock import patch, MagicMock, call
+from unittest.mock import patch, MagicMock
 
 import pytest
 

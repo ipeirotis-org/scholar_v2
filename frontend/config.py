@@ -4,6 +4,14 @@ import os
 import secrets
 
 from shared.bq_helpers import bq_raw as _bq_raw, bq_view as _bq_view
+from shared.constants import (
+    CACHE_AUTHOR_FRESHNESS,
+    CACHE_AUTHOR_PUB_STATS,
+    CACHE_AUTHOR_STATS,
+    CACHE_AUTHOR_TEMPORAL,
+    CACHE_PUB_STATS,
+    CACHE_QUERY_LOG,
+)
 
 
 class Config:
@@ -20,12 +28,12 @@ class Config:
     ADMIN_AUTH_TOKEN = os.environ.get("FRONTEND_ADMIN_TOKEN", "")
 
     # Firestore cache collections
-    CACHE_AUTHOR_PUB_STATS = "v3_author_pub_stats"
-    CACHE_AUTHOR_STATS = "v3_author_stats"
-    CACHE_PUB_STATS = "v3_pub_stats"
-    CACHE_AUTHOR_TEMPORAL = "v3_author_temporal"
-    CACHE_AUTHOR_FRESHNESS = "v3_author_freshness"
-    CACHE_QUERY_LOG = "v3_query_log"
+    CACHE_AUTHOR_PUB_STATS = CACHE_AUTHOR_PUB_STATS
+    CACHE_AUTHOR_STATS = CACHE_AUTHOR_STATS
+    CACHE_PUB_STATS = CACHE_PUB_STATS
+    CACHE_AUTHOR_TEMPORAL = CACHE_AUTHOR_TEMPORAL
+    CACHE_AUTHOR_FRESHNESS = CACHE_AUTHOR_FRESHNESS
+    CACHE_QUERY_LOG = CACHE_QUERY_LOG
     # Key for the query log's IP hashes (see frontend/visitor.py). QUERY_LOG_SALT
     # overrides it; without either, no IP hash is stored.
     QUERY_LOG_SALT_SECRET = os.environ.get(

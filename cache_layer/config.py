@@ -3,6 +3,15 @@
 import os
 
 from shared.bq_helpers import bq_raw as _bq_raw, bq_view as _bq_view
+from shared.constants import (
+    CACHE_AUTHOR_FRESHNESS,
+    CACHE_AUTHOR_PUB_STATS,
+    CACHE_AUTHOR_STATS,
+    CACHE_AUTHOR_TEMPORAL,
+    CACHE_PUB_STATS,
+    CACHE_RECENT_AUTHORS,
+    GS_CRAWL_LOCKS,
+)
 
 
 class Config:
@@ -24,7 +33,7 @@ class Config:
     GS_ON_DEMAND_MIN_SEARCHES = int(os.environ.get("GS_ON_DEMAND_MIN_SEARCHES", "25"))
     # One on-demand crawl per author at a time: the loading page re-enqueues a
     # populate task on every reload, so concurrent tasks would crawl (and pay) twice.
-    GS_CRAWL_LOCKS = "v3_gs_crawl_locks"
+    GS_CRAWL_LOCKS = GS_CRAWL_LOCKS
     GS_CRAWL_LOCK_MINUTES = int(os.environ.get("GS_CRAWL_LOCK_MINUTES", "10"))
 
     # Cloud Tasks
@@ -48,13 +57,13 @@ class Config:
         "USE_MATERIALIZED_TABLES", "true"
     ).lower() in ("true", "1", "yes")
 
-    # Firestore cache collection names (must match what the frontend reads)
-    CACHE_AUTHOR_PUB_STATS = "v3_author_pub_stats"
-    CACHE_AUTHOR_STATS = "v3_author_stats"
-    CACHE_PUB_STATS = "v3_pub_stats"
-    CACHE_AUTHOR_TEMPORAL = "v3_author_temporal"
-    CACHE_AUTHOR_FRESHNESS = "v3_author_freshness"
-    CACHE_RECENT_AUTHORS = "v3_recent_authors"
+    # Firestore cache collection names (shared via shared/constants.py)
+    CACHE_AUTHOR_PUB_STATS = CACHE_AUTHOR_PUB_STATS
+    CACHE_AUTHOR_STATS = CACHE_AUTHOR_STATS
+    CACHE_PUB_STATS = CACHE_PUB_STATS
+    CACHE_AUTHOR_TEMPORAL = CACHE_AUTHOR_TEMPORAL
+    CACHE_AUTHOR_FRESHNESS = CACHE_AUTHOR_FRESHNESS
+    CACHE_RECENT_AUTHORS = CACHE_RECENT_AUTHORS
 
     # Views that have materialized _table counterparts.
     # When USE_MATERIALIZED_TABLES is True, queries use the _table version.

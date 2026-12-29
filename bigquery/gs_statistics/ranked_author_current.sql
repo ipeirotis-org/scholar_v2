@@ -70,7 +70,7 @@ SELECT
   0.0 AS hindex5y_percentile,
   COALESCE(dp.cb_pcts[SAFE_ORDINAL(RANGE_BUCKET(b.citedby, dp.cb_vals))], 0.0) AS citedby_percentile,
   0.0 AS citedby5y_percentile,
-  COALESCE(dp.i10_pcts[SAFE_ORDINAL(RANGE_BUCKET(b.i10index, dp.i10_vals))], 0.0) AS i10index_percentile,
+  COALESCE(dp.i10_pcts[SAFE_ORDINAL(RANGE_BUCKET(COALESCE(b.i10index, 0), dp.i10_vals))], 0.0) AS i10index_percentile,
   0.0 AS i10index5y_percentile,
   COALESCE(dp.tp_pcts[SAFE_ORDINAL(RANGE_BUCKET(b.total_publications, dp.tp_vals))], 0.0) AS total_publications_percentile,
   COALESCE(dp.tpwc_pcts[SAFE_ORDINAL(RANGE_BUCKET(b.total_publications_with_citations, dp.tpwc_vals))], 0.0) AS total_publications_with_citations_percentile,

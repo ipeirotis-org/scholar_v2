@@ -276,3 +276,24 @@ class TestLogQuery:
     def test_entry_without_visitor(self):
         entry = self._logged("search", "someone", result_count=0)
         assert set(entry) == {"timestamp", "type", "query", "result_count", "typeahead", "scholar"}
+
+
+class TestGetManyWithTimestamps:
+    def test_batches_reads_in_single_get_all_rpc(self):
+        from datetime import datetime, timezone
+        cache, client = _make_cache()
+        ts = datetime(2026, 12, 1, tzinfo=timezone.utc)
+        snap1 = mock.MagicMock(exists=True, id="A")
+        snap1.reference.parent.id = "v3_author_stats"
+        snap1.to_dict.return_value = {"data": {"name": "Alice"}, "timestamp": ts}
+        snap2 = mock.MagicMock(exists=False, id="A")
+        snap2.reference.parent.id = "v3_author_temporal"
+        client.get_all.return_value = [snap2, snap1]  # intentionally out of order
+
+        result = cache.get_many_with_timestamps([
+            ("v3_author_stats", "A"),
+            ("v3_author_temporal", "A"),
+        ])
+
+        client.get_all.assert_called_once()
+        assert result == [({"name": "Alice"}, ts), (None, None)]

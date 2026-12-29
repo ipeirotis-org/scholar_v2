@@ -4,7 +4,6 @@ import json
 from datetime import datetime, timezone
 from unittest import mock
 
-import pytest
 
 from ingestion.batch_load import (
     archive_files,

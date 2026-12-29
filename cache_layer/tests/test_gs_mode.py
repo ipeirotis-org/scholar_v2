@@ -197,3 +197,12 @@ class TestGsCrawlLockUse:
         assert svc.dispatch("populate_author_profile", {"scholar_id": GS_ID})["status"] == "ok"
         crawl.assert_called_once()
         assert lock.released == []
+
+    def test_bq_freshness_error_skips_paid_crawl(self, gs_mode):
+        lock = _FakeLock("t3")
+        svc, crawl = self._service(lock)
+        svc.bq.get_author_freshness.side_effect = [(False, None)]
+        svc.bq.last_query_failed = True
+        result = svc.dispatch("populate_author_profile", {"scholar_id": GS_ID})
+        assert result["status"] == "error"
+        crawl.assert_not_called()

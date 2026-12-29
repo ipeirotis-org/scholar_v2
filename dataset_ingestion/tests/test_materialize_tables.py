@@ -1,6 +1,6 @@
 """Tests for materialize_tables.py."""
 
-from unittest.mock import patch, MagicMock, call
+from unittest.mock import patch, MagicMock
 
 import pytest
 
@@ -569,7 +569,7 @@ class TestLevelsDataIntegrity:
     """Verify the _LEVELS data structure is internally consistent."""
 
     def test_levels_are_numbered_1_through_7(self):
-        assert [l["level"] for l in materialize_tables._LEVELS] == [1, 2, 3, 4, 5, 6, 7]
+        assert [lvl["level"] for lvl in materialize_tables._LEVELS] == [1, 2, 3, 4, 5, 6, 7]
 
     def test_all_tables_have_required_keys(self):
         for level in materialize_tables._LEVELS:
@@ -581,7 +581,7 @@ class TestLevelsDataIntegrity:
                     assert "cluster_by" in table, f"{table['table_name']} missing cluster_by"
 
     def test_total_table_count(self):
-        total = sum(len(l["tables"]) for l in materialize_tables._LEVELS)
+        total = sum(len(lvl["tables"]) for lvl in materialize_tables._LEVELS)
         assert total == 21  # 5 + 4 + 4 + 3 + 3 + 1 + 1
 
     def test_all_sql_files_exist(self):

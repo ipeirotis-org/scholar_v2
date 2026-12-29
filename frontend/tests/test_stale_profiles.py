@@ -84,7 +84,7 @@ def test_unknown_profile_waits_and_is_not_indexed(site):
     html = client.get(f"/results?author_id={AUTHOR}").get_data(as_text=True)
     assert "Preparing this profile" in html
     assert '<meta name="robots" content="noindex">' in html
-    assert f"/api/author/" in html and "/status" in html  # polls the read-only status, no reload loop
+    assert "/api/author/" in html and "/status" in html  # polls the read-only status, no reload loop
     enqueue.assert_called_once_with("populate_author_profile", {"scholar_id": AUTHOR})
 
 
