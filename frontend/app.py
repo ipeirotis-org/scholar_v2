@@ -4,12 +4,16 @@ import datetime
 import hashlib
 import logging
 import os
+from urllib.parse import urlsplit
 
-from flask import Flask, redirect, request
+from flask import Flask, jsonify, redirect, request
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from frontend.config import Config
 
 logger = logging.getLogger(__name__)
+
+_OLD_DOMAINS = frozenset({"scholar-analytics.org", "www.scholar-analytics.org"})
 
 
 def _s2_search_fallback():
@@ -34,21 +38,46 @@ def create_app(config=None):
     if config:
         app.config.update(config)
 
+    # Trust Cloud Run's reverse proxy for scheme (HTTPS) and host headers.
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
+
     @app.before_request
     def redirect_old_domain():
         """Redirect scholar-analytics.org traffic to pip-score.org."""
-        host = request.host.lower()
-        if "scholar-analytics.org" in host:
-            new_url = request.url.replace(request.host, "www.pip-score.org", 1)
-            return redirect(new_url, code=301)
+        hostname = request.host.split(":", 1)[0].lower()
+        if hostname in _OLD_DOMAINS:
+            path = request.full_path.rstrip("?")
+            return redirect(f"https://www.pip-score.org{path}", code=301)
+
+    @app.before_request
+    def check_csrf_origin():
+        """Reject cross-site browser POST/PUT/PATCH/DELETE requests."""
+        if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
+            return None
+        fetch_site = request.headers.get("Sec-Fetch-Site", "").lower()
+        if fetch_site == "cross-site":
+            return jsonify({"status": "error", "message": "Cross-site request rejected"}), 403
+        origin = request.headers.get("Origin", "").strip()
+        if origin:
+            try:
+                origin_host = urlsplit(origin).netloc.lower()
+            except ValueError:
+                origin_host = ""
+            if origin_host and origin_host != request.host.lower():
+                return jsonify({"status": "error", "message": "Origin mismatch"}), 403
+        return None
 
     @app.after_request
     def set_security_headers(response):
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
-        response.headers["X-XSS-Protection"] = "1; mode=block"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["Permissions-Policy"] = "geolocation=(), camera=(), microphone=()"
+        response.headers["Content-Security-Policy"] = (
+            "frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+        )
+        if request.is_secure:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         return response
 
     @app.context_processor

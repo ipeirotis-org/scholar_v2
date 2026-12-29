@@ -6,6 +6,7 @@ when the frontend encounters a cache miss.
 
 import json
 import logging
+import threading
 
 from google.cloud import tasks_v2
 
@@ -14,12 +15,15 @@ from frontend.config import Config
 logger = logging.getLogger(__name__)
 
 _client = None
+_client_lock = threading.Lock()
 
 
 def _get_client():
     global _client
     if _client is None:
-        _client = tasks_v2.CloudTasksClient()
+        with _client_lock:
+            if _client is None:
+                _client = tasks_v2.CloudTasksClient()
     return _client
 
 

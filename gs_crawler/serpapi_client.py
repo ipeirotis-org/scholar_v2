@@ -8,6 +8,7 @@ API docs: https://serpapi.com/google-scholar-author-api
 
 import logging
 import os
+import threading
 import time
 
 import requests
@@ -17,14 +18,16 @@ from gs_crawler.config import Config
 logger = logging.getLogger(__name__)
 
 _api_key = None
+_api_key_lock = threading.Lock()
 
 
 class SerpApiError(Exception):
     """A request that did not yield a valid profile page."""
 
-    def __init__(self, message, transient):
+    def __init__(self, message, transient, attempts=1):
         super().__init__(message)
         self.transient = transient
+        self.attempts = attempts
 
 
 def _get_api_key():
@@ -33,17 +36,21 @@ def _get_api_key():
     if _api_key is not None:
         return _api_key
 
-    key = os.environ.get("SERPAPI_KEY")
-    if key:
-        _api_key = key.strip()
+    with _api_key_lock:
+        if _api_key is not None:
+            return _api_key
+
+        key = os.environ.get("SERPAPI_KEY")
+        if key:
+            _api_key = key.strip()
+            return _api_key
+
+        from google.cloud import secretmanager
+
+        client = secretmanager.SecretManagerServiceClient()
+        response = client.access_secret_version(name=Config.SERPAPI_KEY_SECRET)
+        _api_key = response.payload.data.decode("utf-8").strip()
         return _api_key
-
-    from google.cloud import secretmanager
-
-    client = secretmanager.SecretManagerServiceClient()
-    response = client.access_secret_version(name=Config.SERPAPI_KEY_SECRET)
-    _api_key = response.payload.data.decode("utf-8").strip()
-    return _api_key
 
 
 # Every failure meaning "Google Scholar has no profile behind this ID" starts with this,
@@ -121,11 +128,13 @@ def fetch_author_page(author_id, start=0):
             # Never log the request URL: it carries the API key.
             last_error = SerpApiError(f"request failed: {type(exc).__name__}", transient=True)
         except SerpApiError as exc:
+            exc.attempts = attempt + 1
             last_error = exc
             if not exc.transient:
                 raise
         if attempt < Config.SERPAPI_MAX_RETRIES:
             time.sleep(2 ** (attempt + 1))
+    last_error.attempts = 1 + Config.SERPAPI_MAX_RETRIES
     logger.warning("SerpApi page failed for %s start=%s: %s", author_id, start, last_error)
     raise last_error
 

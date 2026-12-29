@@ -1,11 +1,10 @@
 """Tests for loader.py."""
 
-from unittest.mock import patch, MagicMock, call
+from unittest.mock import patch, MagicMock
 
 import pytest
 
 from dataset_ingestion import loader
-from dataset_ingestion.config import Config
 
 
 class TestEnsureDatasetExists:

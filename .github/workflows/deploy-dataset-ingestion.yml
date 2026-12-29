@@ -9,6 +9,15 @@ on:
         description: 'Ingestion mode (auto/full/diff)'
         required: false
         default: 'auto'
+        type: choice
+        options:
+          - 'auto'
+          - 'full'
+          - 'diff'
+
+concurrency:
+  group: deploy-dataset-ingestion-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   GCP_PROJECT_ID: scholar-version2
@@ -45,7 +54,6 @@ jobs:
 
     permissions:
       contents: 'read'
-      id-token: 'write'
 
     steps:
     - name: Checkout code
@@ -79,6 +87,7 @@ jobs:
     - name: Deploy Cloud Run Job
       env:
         IMAGE_PATH: ${{ env.GAR_LOCATION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.REPOSITORY_NAME }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
+        INGESTION_MODE_INPUT: ${{ inputs.ingestion_mode || 'auto' }}
       run: |-
         # Create or update the Cloud Run Job
         if gcloud run jobs describe ${{ env.JOB_NAME }} --region=${{ env.GCP_REGION }} > /dev/null 2>&1; then
@@ -89,7 +98,7 @@ jobs:
             --cpu=2 \
             --task-timeout=28800 \
             --max-retries=1 \
-            --set-env-vars="GCP_PROJECT_ID=${{ env.GCP_PROJECT_ID }},INGESTION_MODE=${{ github.event.inputs.ingestion_mode || 'auto' }}"
+            --set-env-vars="GCP_PROJECT_ID=${{ env.GCP_PROJECT_ID }},INGESTION_MODE=${INGESTION_MODE_INPUT}"
         else
           gcloud run jobs create ${{ env.JOB_NAME }} \
             --image "$IMAGE_PATH" \
@@ -98,7 +107,7 @@ jobs:
             --cpu=2 \
             --task-timeout=28800 \
             --max-retries=1 \
-            --set-env-vars="GCP_PROJECT_ID=${{ env.GCP_PROJECT_ID }},INGESTION_MODE=${{ github.event.inputs.ingestion_mode || 'auto' }}"
+            --set-env-vars="GCP_PROJECT_ID=${{ env.GCP_PROJECT_ID }},INGESTION_MODE=${INGESTION_MODE_INPUT}"
         fi
 
     - name: Keep the monthly scheduler paused

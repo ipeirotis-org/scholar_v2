@@ -20,17 +20,16 @@ def gs_mode(monkeypatch):
     monkeypatch.setattr(Config, "USE_MATERIALIZED_TABLES", False)
 
 
-def _client(df=None):
+def _client(rows=None):
     bq = mock.MagicMock()
-    if df is not None:
-        bq.query.return_value.result.return_value.to_dataframe.return_value = df
+    if rows is not None:
+        bq.query.return_value.result.return_value = rows
     return BigQueryClient(client=bq), bq
 
 
 class TestGsQueries:
     def test_pub_stats_read_gs_views_not_s2(self, gs_mode):
-        import pandas as pd
-        client, bq = _client(pd.DataFrame([{"author_pub_id": f"{GS_ID}:x", "title": "T"}]))
+        client, bq = _client([{"author_pub_id": f"{GS_ID}:x", "title": "T"}])
         assert client.get_author_pub_stats(GS_ID)[0]["title"] == "T"
         sql = bq.query.call_args[0][0]
         assert "gs_statistics.stats_author_publication_pip_inputs_current" in sql
@@ -38,7 +37,7 @@ class TestGsQueries:
         assert "s2_data" not in sql
 
     def test_author_stats_use_views_not_tables(self, gs_mode):
-        client, bq = _client()
+        client, bq = _client([])
         client.get_author_stats(GS_ID)
         sql = bq.query.call_args[0][0]
         assert "gs_statistics.ranked_author_current`" in sql
@@ -49,11 +48,10 @@ class TestGsQueries:
         assert "P.* EXCEPT (scholar_id, year_of_first_pub)" in sql
 
     def test_is_retired_reads_retired_profiles(self, gs_mode):
-        import pandas as pd
-        client, bq = _client(pd.DataFrame([{"f0_": 1}]))
+        client, bq = _client([{"f0_": 1}])
         assert client.is_retired(GS_ID) is True
         assert "gs_data.retired_profiles" in bq.query.call_args[0][0]
-        client, _ = _client(pd.DataFrame())
+        client, _ = _client([])
         assert client.is_retired(GS_ID) is False
 
     def test_is_retired_falls_back_to_false_on_errors(self, gs_mode):
@@ -62,14 +60,13 @@ class TestGsQueries:
         assert BigQueryClient(client=bq).is_retired(GS_ID) is False
 
     def test_freshness_reads_snapshot_view(self, gs_mode):
-        import pandas as pd
         ts = datetime(2026, 11, 2, tzinfo=timezone.utc)
-        client, bq = _client(pd.DataFrame([{"last_updated": ts}]))
+        client, bq = _client([{"last_updated": ts}])
         assert client.get_author_freshness(GS_ID) == (True, ts)
         assert "gs_data.authors_latest" in bq.query.call_args[0][0]
 
     def test_temporal_queries_are_skipped(self, gs_mode):
-        client, bq = _client()
+        client, bq = _client([])
         assert client.get_author_temporal_stats(GS_ID) == []
         assert client.get_publication_stats(f"{GS_ID}:x") == []
         bq.query.assert_not_called()
@@ -200,3 +197,12 @@ class TestGsCrawlLockUse:
         assert svc.dispatch("populate_author_profile", {"scholar_id": GS_ID})["status"] == "ok"
         crawl.assert_called_once()
         assert lock.released == []
+
+    def test_bq_freshness_error_skips_paid_crawl(self, gs_mode):
+        lock = _FakeLock("t3")
+        svc, crawl = self._service(lock)
+        svc.bq.get_author_freshness.side_effect = [(False, None)]
+        svc.bq.last_query_failed = True
+        result = svc.dispatch("populate_author_profile", {"scholar_id": GS_ID})
+        assert result["status"] == "error"
+        crawl.assert_not_called()

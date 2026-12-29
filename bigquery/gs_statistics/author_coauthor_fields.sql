@@ -10,6 +10,7 @@
 -- PREREQUISITE: author_interest_fields view must exist.
 
 CREATE OR REPLACE TABLE `scholar-version2.gs_statistics.author_coauthor_fields`
+CLUSTER BY scholar_id
 AS
 WITH
   Links AS (

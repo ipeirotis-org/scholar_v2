@@ -418,9 +418,29 @@ class TestSecurityHeaders:
         response = client.get("/")
         assert response.headers.get("X-Content-Type-Options") == "nosniff"
         assert response.headers.get("X-Frame-Options") == "DENY"
-        assert response.headers.get("X-XSS-Protection") == "1; mode=block"
+        assert "frame-ancestors 'none'" in response.headers.get("Content-Security-Policy", "")
         assert response.headers.get("Referrer-Policy") == "strict-origin-when-cross-origin"
         assert "geolocation=()" in response.headers.get("Permissions-Policy", "")
+
+    def test_old_domain_redirect_exact_allowlist(self, client):
+        r = client.get("/results?author_id=123", headers={"Host": "scholar-analytics.org"})
+        assert r.status_code == 301
+        assert r.headers["Location"] == "https://www.pip-score.org/results?author_id=123"
+        # Spoofed lookalike domain must not redirect.
+        r2 = client.get("/", headers={"Host": "scholar-analytics.org.evil.example"})
+        assert r2.status_code == 200
+
+    def test_csrf_cross_site_post_rejected(self, client):
+        r = client.post("/api/rebuild_statistics", headers={"Sec-Fetch-Site": "cross-site"})
+        assert r.status_code == 403
+        r2 = client.post("/api/rebuild_statistics", headers={"Origin": "https://evil.example"})
+        assert r2.status_code == 403
+
+    def test_api_404_returns_json(self, client):
+        r = client.get("/api/does_not_exist")
+        assert r.status_code == 404
+        assert r.is_json
+        assert r.get_json()["status"] == "error"
 
 
 class TestApiRoutes:
@@ -726,7 +746,7 @@ class TestSearchLogging:
             headers={"User-Agent": BROWSER, "X-Forwarded-For": "203.0.113.7",
                      "Referer": "https://www.behind-the-enemy-lines.com/2024/01/post.html"})
         assert response.json[0]["name"] == "Viral Acharya"
-        search.search.assert_called_once_with("viral acharaya", typeahead=False, scholar=False, allow_live=True)
+        search.search.assert_called_once_with("viral acharaya", typeahead=False, scholar=False, allow_live=False)
         kwargs = cache.log_query.call_args.kwargs
         assert cache.log_query.call_args.args == ("search", "viral acharaya")
         assert kwargs["result_count"] == 1 and kwargs["match"] == "fuzzy"
@@ -747,7 +767,7 @@ class TestSearchLogging:
     def test_typeahead_is_not_logged(self):
         app, cache, search = _search_app()
         app.test_client().get("/get_similar_authors?author_name=vir&typeahead=true", headers={"User-Agent": BROWSER})
-        search.search.assert_called_once_with("vir", typeahead=True, scholar=False, allow_live=True)
+        search.search.assert_called_once_with("vir", typeahead=True, scholar=False, allow_live=False)
         cache.log_query.assert_not_called()
 
     @pytest.mark.parametrize("user_agent", ["curl/8.5.0", "Mozilla/5.0 (compatible; SemrushBot/7~bl)", ""])
@@ -755,8 +775,22 @@ class TestSearchLogging:
         app, cache, search = _search_app()
         app.test_client().get("/get_similar_authors?author_name=someone&scholar=true",
                               headers={"User-Agent": user_agent})
-        search.search.assert_called_once_with("someone", typeahead=False, scholar=True, allow_live=False)
+        search.search.assert_called_once_with("someone", typeahead=False, scholar=False, allow_live=False)
         assert cache.log_query.call_args.kwargs["visitor"]["bot"] is True
+
+    def test_refresh_author_index_auth_and_cooldown(self, monkeypatch):
+        from frontend.config import Config
+        monkeypatch.setattr(Config, "ADMIN_AUTH_TOKEN", "top-secret")
+        with mock.patch("author_search.search_service.refresh_author_index", return_value=42):
+            app, _, _ = _search_app()
+            client = app.test_client()
+            assert client.post("/api/refresh_author_index").status_code == 401
+            ok = client.post("/api/refresh_author_index", headers={"Authorization": "Bearer top-secret"})
+            assert ok.status_code == 200
+            assert ok.get_json()["authors_indexed"] == 42
+            # Immediate repeat hits cooldown
+            again = client.post("/api/refresh_author_index", headers={"Authorization": "Bearer top-secret"})
+            assert again.status_code == 429
 
     def test_public_query_log_leaves_out_visitor_fields(self):
         app, cache, _ = _search_app()
@@ -932,3 +966,50 @@ class TestRecentAuthorsCountPeople:
     def test_report_must_be_a_post(self):
         app, _ = self._app()
         assert app.test_client().get("/api/recent_author").status_code == 405
+
+
+class TestTaskFailures:
+    def test_orders_by_last_failure_before_limit_and_filters_resolved(self):
+        app, cache, _ = _search_app()
+        unresolved = mock.MagicMock()
+        unresolved.to_dict.return_value = {
+            "task_type": "populate_author_profile",
+            "status": "failed",
+            "last_failure": datetime.datetime(2026, 12, 20, 10, 0, tzinfo=datetime.timezone.utc),
+        }
+        resolved = mock.MagicMock()
+        resolved.to_dict.return_value = {
+            "task_type": "populate_author_profile",
+            "status": "resolved",
+            "last_failure": "2026-12-21T00:00:00+00:00",
+        }
+        col = cache.db.collection.return_value
+        col.order_by.return_value.limit.return_value.stream.return_value = [resolved, unresolved]
+
+        resp = app.test_client().get("/api/failures")
+        assert resp.status_code == 200
+        assert len(resp.json) == 1
+        assert resp.json[0]["last_failure"] == "2026-12-20T10:00:00+00:00"
+        col.order_by.assert_called_once()
+        assert col.order_by.call_args.args[0] == "last_failure"
+        col.order_by.return_value.limit.assert_called_once_with(200)
+
+    def test_paginates_past_resolved_pages_to_collect_unresolved(self):
+        app, cache, _ = _search_app()
+        page1 = []
+        for i in range(200):
+            d = mock.MagicMock()
+            d.to_dict.return_value = {"status": "resolved", "last_failure": f"2026-12-21T00:{i:03d}"}
+            page1.append(d)
+        unresolved = mock.MagicMock()
+        unresolved.to_dict.return_value = {"status": "failed", "last_failure": "2026-12-20T00:00:00+00:00"}
+
+        base = cache.db.collection.return_value.order_by.return_value
+        base.limit.return_value.stream.return_value = page1
+        base.start_after.return_value.limit.return_value.stream.return_value = [unresolved]
+
+        resp = app.test_client().get("/api/failures")
+        assert resp.status_code == 200
+        assert len(resp.json) == 1
+        assert resp.json[0]["last_failure"] == "2026-12-20T00:00:00+00:00"
+        base.start_after.assert_called_once_with(page1[-1])

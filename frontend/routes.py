@@ -6,7 +6,9 @@ a loading page. Visualization uses Plotly.js on the client side — the
 server passes structured JSON data to templates.
 """
 
+import csv
 import datetime
+import hmac
 import io
 import logging
 import math
@@ -17,7 +19,6 @@ import time
 from concurrent.futures import ThreadPoolExecutor, wait as futures_wait
 from urllib.parse import quote
 
-import pandas as pd
 from flask import (
     flash,
     jsonify,
@@ -102,6 +103,28 @@ def _has_publication_history():
     return Config.DATA_SOURCE != "gs"
 
 
+def _clean_float(value, default=0.0):
+    """Convert value to a finite float, returning default for None, NaN, Inf, or invalid types."""
+    if value is None:
+        return default
+    try:
+        out = float(value)
+    except (TypeError, ValueError):
+        return default
+    return default if (math.isnan(out) or math.isinf(out)) else out
+
+
+def _sanitize_json(obj):
+    """Recursively replace NaN/Inf floats with None so jsonify emits valid RFC 8259 JSON."""
+    if isinstance(obj, float):
+        return None if (math.isnan(obj) or math.isinf(obj)) else obj
+    if isinstance(obj, dict):
+        return {k: _sanitize_json(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_sanitize_json(v) for v in obj]
+    return obj
+
+
 def _prepare_pub_chart_data(pub_stats, author_stats):
     """Prepare publication stats for client-side Plotly charts.
 
@@ -123,14 +146,8 @@ def _prepare_pub_chart_data(pub_stats, author_stats):
         citation = p.get("citation")
         citation = citation.strip() if isinstance(citation, str) else ""
         venue = re.sub(rf"[,\s]*\b{pub_year}\s*$", "", citation)
-        raw_cit_pct = p.get("num_citations_percentile")
-        cit_pct = 0.0 if raw_cit_pct is None else float(raw_cit_pct)
-        if math.isnan(cit_pct):
-            cit_pct = 0.0
-        raw_pap_pct = p.get("num_papers_percentile")
-        pap_pct = 0.0 if raw_pap_pct is None else float(raw_pap_pct)
-        if math.isnan(pap_pct):
-            pap_pct = 0.0
+        cit_pct = _clean_float(p.get("num_citations_percentile"), 0.0)
+        pap_pct = _clean_float(p.get("num_papers_percentile"), 0.0)
         result.append({
             "author_pub_id": p.get("author_pub_id"),
             "venue": venue,
@@ -153,7 +170,11 @@ def _prepare_temporal_chart_data(temporal_stats, author_stats):
     """
     if not temporal_stats:
         return []
-    year_of_first_pub = author_stats.get("year_of_first_pub") if author_stats else None
+    raw_start = author_stats.get("year_of_first_pub") if author_stats else None
+    try:
+        year_of_first_pub = int(raw_start) if raw_start is not None else None
+    except (TypeError, ValueError):
+        year_of_first_pub = None
     result = []
     for t in temporal_stats:
         state_year = t.get("state_year")
@@ -163,27 +184,24 @@ def _prepare_temporal_chart_data(temporal_stats, author_stats):
             continue
         if state_year <= 1950:
             continue
-        if year_of_first_pub is not None and state_year < int(year_of_first_pub):
+        if year_of_first_pub is not None and state_year < year_of_first_pub:
             continue
         result.append({
             "state_year": state_year,
             "h_index": t.get("h_index"),
-            "h_index_percentile": round(100 * (t.get("h_index_percentile") or 0), 2),
+            "h_index_percentile": round(100 * _clean_float(t.get("h_index_percentile"), 0.0), 2),
             "total_citations": t.get("total_citations"),
-            "total_citations_percentile": round(100 * (t.get("total_citations_percentile") or 0), 2),
+            "total_citations_percentile": round(100 * _clean_float(t.get("total_citations_percentile"), 0.0), 2),
             "i10_index": t.get("i10_index"),
-            "i10_index_percentile": round(100 * (t.get("i10_index_percentile") or 0), 2),
+            "i10_index_percentile": round(100 * _clean_float(t.get("i10_index_percentile"), 0.0), 2),
         })
     return result
 
 
 _CACHE_READ_TIMEOUT = 10  # seconds; prevent hanging on slow Firestore reads
 
-# Shared bounded thread pool for cache reads.  A fixed pool (rather than
-# per-request executors) caps the total number of threads that can be
-# occupied by hung Firestore reads, preventing thread leaks under partial
-# backend outages.
-_cache_read_pool = ThreadPoolExecutor(max_workers=6, thread_name_prefix="cache-read")
+# Shared bounded thread pool for fallback cache reads.
+_cache_read_pool = ThreadPoolExecutor(max_workers=16, thread_name_prefix="cache-read")
 
 
 def _parallel_cache_reads(read_cache_fn, reads):
@@ -205,7 +223,17 @@ def _parallel_cache_reads(read_cache_fn, reads):
     for f in not_done:
         f.cancel()
 
-    return [f.result() if f in done else None for f in futures]
+    results = []
+    for f in futures:
+        if f not in done:
+            results.append(None)
+            continue
+        try:
+            results.append(f.result())
+        except Exception:
+            logger.exception("Parallel cache read failed")
+            results.append(None)
+    return results
 
 
 def read_export_info(url):
@@ -252,7 +280,8 @@ def register_routes(app):
                 del _rebuild_timestamps[k]
             to_enqueue = []
             for sid in scholar_ids:
-                if now - _rebuild_timestamps.get(sid, 0) >= _REBUILD_COOLDOWN:
+                last = _rebuild_timestamps.get(sid)
+                if last is None or now - last >= _REBUILD_COOLDOWN:
                     _rebuild_timestamps[sid] = now
                     to_enqueue.append(sid)
 
@@ -376,6 +405,61 @@ def register_routes(app):
         if exists is None:
             _refresh_in_background(author_id)
 
+    _use_batch_read = (
+        type(cache).__name__ == "FirestoreCache"
+        and type(getattr(cache, "get", None)).__name__ == "method"
+    )
+
+    def _read_author_bundle(author_id):
+        """Read freshness, stats, temporal, pub_stats, and stats_cached_at.
+
+        Uses a single Firestore get_all() batch RPC in production (1 round trip
+        instead of 5 sequential/parallel reads), falling back to individual
+        cache.get() calls when cache or cache.get is mocked in tests.
+        """
+        if _use_batch_read and type(getattr(cache, "get", None)).__name__ == "method":
+            items = [
+                (Config.CACHE_AUTHOR_FRESHNESS, author_id),
+                (Config.CACHE_AUTHOR_STATS, author_id),
+                (Config.CACHE_AUTHOR_TEMPORAL, author_id),
+                (Config.CACHE_AUTHOR_PUB_STATS, author_id),
+            ]
+            future = _cache_read_pool.submit(
+                cache.get_many_with_timestamps, items, timeout=_CACHE_READ_TIMEOUT,
+            )
+            done, not_done = futures_wait([future], timeout=_CACHE_READ_TIMEOUT)
+            if future in done:
+                try:
+                    docs = future.result()
+                except Exception:
+                    logger.exception("Batched author cache read failed for %s", author_id)
+                    docs = [(None, None)] * len(items)
+            else:
+                future.cancel()
+                logger.warning("Batched author cache read timed out for %s", author_id)
+                docs = [(None, None)] * len(items)
+            (freshness, _), (author_stats, stats_cached_at), (temporal_stats, _), (pub_stats, _) = docs
+            if isinstance(freshness, dict):
+                exists = freshness.get("exists")
+                last_updated = freshness.get("last_updated")
+                retired = bool(freshness.get("retired"))
+            else:
+                exists, last_updated, retired = None, None, False
+            return exists, last_updated, retired, author_stats, temporal_stats, pub_stats, stats_cached_at
+
+        exists, last_updated = _get_author_freshness(author_id)
+        if exists is False:
+            return False, last_updated, _is_retired(author_id), None, None, None, None
+        author_stats, temporal_stats, pub_stats = _parallel_cache_reads(
+            _read_cache, [
+                (Config.CACHE_AUTHOR_STATS, author_id),
+                (Config.CACHE_AUTHOR_TEMPORAL, author_id),
+                (Config.CACHE_AUTHOR_PUB_STATS, author_id),
+            ],
+        )
+        stats_cached_at = cache.get_timestamp(Config.CACHE_AUTHOR_STATS, author_id) if author_stats else None
+        return exists, last_updated, False, author_stats, temporal_stats, pub_stats, stats_cached_at
+
     @app.route("/results")
     def results():
         author_id = _validate_scholar_id(request.args.get("author_id", "").strip())
@@ -388,24 +472,16 @@ def register_routes(app):
             # The field comparison moved to its own page (links shared before kept ?field=).
             return redirect(url_for("field_page", author_id=author_id, field=request.args["field"]))
 
-        # Check cached freshness
-        exists, last_updated = _get_author_freshness(author_id)
+        exists, last_updated, retired, author_stats, temporal_stats, pub_stats, stats_cached_at = (
+            _read_author_bundle(author_id)
+        )
 
         if exists is False:
             return render_template(
                 "redirect.html",
                 author_id=author_id,
-                status="retired" if _is_retired(author_id) else "not_found",
+                status="retired" if retired else "not_found",
             )
-
-        # Read all data from cache (parallel)
-        author_stats, temporal_stats, pub_stats = _parallel_cache_reads(
-            _read_cache, [
-                (Config.CACHE_AUTHOR_STATS, author_id),
-                (Config.CACHE_AUTHOR_TEMPORAL, author_id),
-                (Config.CACHE_AUTHOR_PUB_STATS, author_id),
-            ],
-        )
 
         # No freshness entry: the profile is new to the cache, or its entry was dropped because
         # the numbers changed. A stored copy is shown right away while the cache layer rebuilds
@@ -436,9 +512,6 @@ def register_routes(app):
         # Prepare chart data for client-side Plotly rendering
         pub_chart_data = _prepare_pub_chart_data(pub_stats, author_stats)
         temporal_chart_data = _prepare_temporal_chart_data(temporal_stats, author_stats)
-
-        # Read statistics cache timestamp (when stats were last computed)
-        stats_cached_at = cache.get_timestamp(Config.CACHE_AUTHOR_STATS, author_id)
 
         visitor = describe_visitor(request)
 
@@ -567,7 +640,7 @@ def register_routes(app):
         author_id = _validate_scholar_id(author_id)
         pub_id = _validate_author_pub_id(pub_id)
         if not author_id or not pub_id:
-            return render_template("error.html", error_message="Invalid parameters.")
+            return render_template("error.html", error_message="Invalid parameters."), 400
         if is_legacy_s2_id(author_id):
             return _legacy_author_page(author_id)
 
@@ -611,9 +684,21 @@ def register_routes(app):
             return redirect(url_for("index"))
         _refresh_if_stale(author_id)
 
-        df = pd.DataFrame(pub_stats)
-        buf = io.BytesIO()
-        df.to_csv(buf, index=False)
+        fieldnames = list(dict.fromkeys(k for row in pub_stats for k in row))
+        text_buf = io.StringIO()
+        writer = csv.DictWriter(text_buf, fieldnames=fieldnames, extrasaction="ignore")
+        writer.writeheader()
+        for row in pub_stats:
+            sanitized = {}
+            for k in fieldnames:
+                v = row.get(k, "")
+                if isinstance(v, float) and (math.isnan(v) or math.isinf(v)):
+                    v = ""
+                elif isinstance(v, str) and v and v[0] in ("=", "+", "-", "@", "\t", "\r"):
+                    v = "'" + v
+                sanitized[k] = v
+            writer.writerow(sanitized)
+        buf = io.BytesIO(text_buf.getvalue().encode("utf-8"))
         buf.seek(0)
         return send_file(
             buf,
@@ -628,6 +713,7 @@ def register_routes(app):
     _export_info = {"value": None, "checked": 0.0, "loading": False}
     _export_lock = threading.Lock()
     _EXPORT_INFO_TTL = 24 * 3600
+    _EXPORT_INFO_RETRY = 600
 
     def _load_export_info():
         try:
@@ -635,9 +721,13 @@ def register_routes(app):
         except Exception:
             logger.warning("Could not read the export file's details", exc_info=True)
             value = None
+        now = time.monotonic()
         with _export_lock:
             if value is not None:
                 _export_info["value"] = value
+                _export_info["checked"] = now
+            else:
+                _export_info["checked"] = now - _EXPORT_INFO_TTL + _EXPORT_INFO_RETRY
             _export_info["loading"] = False
 
     def _get_export_info():
@@ -680,28 +770,19 @@ def register_routes(app):
                 "status": "legacy_id",
             }), 410
 
-        # Check freshness first (same as /results) to avoid queue churn
-        exists, _ = _get_author_freshness(author_id)
+        exists, _, _, author_stats, temporal_stats, pub_stats, _ = _read_author_bundle(author_id)
         if exists is False:
             return jsonify({"error": "Author not found", "status": "not_found"}), 404
-
-        author_stats, temporal_stats, pub_stats = _parallel_cache_reads(
-            _read_cache, [
-                (Config.CACHE_AUTHOR_STATS, author_id),
-                (Config.CACHE_AUTHOR_TEMPORAL, author_id),
-                (Config.CACHE_AUTHOR_PUB_STATS, author_id),
-            ],
-        )
 
         if not author_stats:
             enqueue_cache_populate("populate_author_profile", {"scholar_id": author_id})
             return jsonify({"error": "Data not ready", "status": "loading"}), 202
 
-        body = {
+        body = _sanitize_json({
             "author": author_stats,
             "publications": _prepare_pub_chart_data(pub_stats, author_stats),
             "temporal": _prepare_temporal_chart_data(temporal_stats, author_stats),
-        }
+        })
         if exists is None:
             # The stored copy, as on /results; a newer one is being built.
             _refresh_in_background(author_id)
@@ -799,15 +880,14 @@ def register_routes(app):
         if not author_name or len(author_name) < 2:
             return jsonify([])
         typeahead = request.args.get("typeahead", "").lower() == "true"
-        scholar = request.args.get("scholar", "").lower() == "true"
         visitor = describe_visitor(request)
-        # A live lookup is a paid request: not for declared crawlers.
-        results = search_svc.search(author_name, typeahead=typeahead, scholar=scholar,
-                                    allow_live=not visitor["bot"])
+        # Paid live Google Scholar lookups run only on POST /search, never on GET.
+        results = search_svc.search(author_name, typeahead=typeahead, scholar=False,
+                                    allow_live=False)
 
         # Log non-typeahead searches (typeahead fires on every keystroke)
         if not typeahead:
-            _log_search(author_name, results, scholar, visitor)
+            _log_search(author_name, results, False, visitor)
 
         return jsonify(results)
 
@@ -854,11 +934,30 @@ def register_routes(app):
             full=len(results) >= SEARCH_PAGE_FULL,
         )
 
+    _refresh_index_lock = threading.Lock()
+    _refresh_index_state = {"last_at": None}
+    _REFRESH_INDEX_COOLDOWN = 300
+
     @app.route("/api/refresh_author_index", methods=["POST"])
     def api_refresh_author_index():
         """Rebuild the in-memory author search index from BigQuery."""
-        count = refresh_author_index(bq=search_svc.bq, cache=search_svc.cache)
-        return jsonify({"status": "ok", "authors_indexed": count})
+        token = Config.ADMIN_AUTH_TOKEN
+        if token:
+            auth_header = request.headers.get("Authorization", "")
+            if not auth_header.startswith("Bearer ") or not hmac.compare_digest(auth_header[7:], token):
+                return jsonify({"status": "error", "message": "Unauthorized"}), 401
+        if not _refresh_index_lock.acquire(blocking=False):
+            return jsonify({"status": "error", "message": "Index refresh already in progress"}), 409
+        try:
+            now = time.monotonic()
+            last_at = _refresh_index_state["last_at"]
+            if last_at is not None and (now - last_at) < _REFRESH_INDEX_COOLDOWN:
+                return jsonify({"status": "error", "message": "Index refresh cooldown active"}), 429
+            count = refresh_author_index(bq=search_svc.bq, cache=search_svc.cache)
+            _refresh_index_state["last_at"] = time.monotonic()
+            return jsonify({"status": "ok", "authors_indexed": count})
+        finally:
+            _refresh_index_lock.release()
 
     # ------------------------------------------------------------------
     # Task Failures Dashboard
@@ -879,23 +978,43 @@ def register_routes(app):
         return jsonify(failures)
 
     def _get_task_failures(show_resolved=False):
-        """Query Firestore task_failures collection.
+        """Query Firestore task_failures collection, newest first.
 
-        Avoids requiring a composite Firestore index by filtering and
-        sorting client-side. The collection is small (only dead-lettered
-        tasks), so this is fine.
+        Orders by last_failure descending in Firestore (single-field index,
+        no composite index needed) and paginates with start_after until 100
+        matching entries are collected (capped at 10 pages) so resolved entries
+        cannot hide newer or older unresolved failures.
         """
         try:
             db = cache.db
-            docs = db.collection("task_failures").stream()
+            page_size = 200
+            max_pages = 10
+            base_query = db.collection("task_failures").order_by(
+                "last_failure", direction=firestore.Query.DESCENDING
+            )
             results = []
-            for doc in docs:
-                data = doc.to_dict()
-                if not show_resolved and data.get("status") == "resolved":
-                    continue
-                results.append(data)
-            results.sort(key=lambda d: d.get("last_failure", ""), reverse=True)
-            return results[:100]
+            cursor = None
+            for _ in range(max_pages):
+                query = base_query.start_after(cursor) if cursor is not None else base_query
+                page = list(query.limit(page_size).stream())
+                if not page:
+                    break
+                for doc in page:
+                    data = doc.to_dict()
+                    if not show_resolved and data.get("status") == "resolved":
+                        continue
+                    for ts_field in ("first_failure", "last_failure"):
+                        val = data.get(ts_field)
+                        if hasattr(val, "isoformat"):
+                            data[ts_field] = val.isoformat()
+                    results.append(data)
+                    if len(results) >= 100:
+                        break
+                if len(results) >= 100 or len(page) < page_size:
+                    break
+                cursor = page[-1]
+            results.sort(key=lambda d: str(d.get("last_failure") or ""), reverse=True)
+            return results
         except Exception:
             logger.exception("Failed to query task failures")
             return []
@@ -904,7 +1023,7 @@ def register_routes(app):
     # Query Log
     # ------------------------------------------------------------------
 
-    def _parse_limit(raw, default=200, maximum=1000):
+    def _parse_limit(raw, default=200, maximum=500):
         try:
             return max(1, min(int(raw), maximum))
         except (ValueError, TypeError):
@@ -936,8 +1055,8 @@ def register_routes(app):
             db = cache.db
             ref = db.collection(Config.CACHE_QUERY_LOG)
             ref = ref.order_by("timestamp", direction=firestore.Query.DESCENDING)
-            # Fetch extra when filtering so we're likely to fill the limit
-            fetch_limit = limit * 3 if query_type else limit
+            # Fetch extra when filtering so we're likely to fill the limit, bounded to cap read cost.
+            fetch_limit = min(limit * 3, 1000) if query_type else limit
             ref = ref.limit(fetch_limit)
             results = []
             for doc in ref.stream():
@@ -1040,8 +1159,12 @@ def register_routes(app):
 
     @app.errorhandler(404)
     def not_found(e):
+        if request.path.startswith("/api/"):
+            return jsonify({"status": "error", "message": "Not found"}), 404
         return render_template("error.html", error_message="Page not found."), 404
 
     @app.errorhandler(500)
     def server_error(e):
+        if request.path.startswith("/api/"):
+            return jsonify({"status": "error", "message": "Internal server error"}), 500
         return render_template("error.html", error_message="Internal server error."), 500

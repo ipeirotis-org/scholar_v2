@@ -309,16 +309,6 @@ def log_release(release_id, dataset_name, load_type, status, rows_loaded=0):
     table = bigquery.Table(table_id, schema=schema)
     client.create_table(table, exists_ok=True)
 
-    rows = [
-        {
-            "release_id": release_id,
-            "dataset_name": dataset_name,
-            "load_type": load_type,
-            "status": status,
-            "rows_loaded": rows_loaded,
-            "timestamp": "AUTO",
-        }
-    ]
     # Use parameterized SQL to avoid injection
     sql = f"""
     INSERT INTO `{table_id}` (release_id, dataset_name, load_type, status, rows_loaded, timestamp)

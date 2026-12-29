@@ -19,6 +19,15 @@ _S2_ID_RE = re.compile(r"^\d+$")
 _GS_ID_RE = re.compile(r"^[A-Za-z0-9_-]{12}$")
 
 
+def _is_safe_doc_id(doc_id):
+    """Reject non-strings, path traversal ('/'), and Firestore reserved names."""
+    if not isinstance(doc_id, str) or not doc_id or "/" in doc_id:
+        return False
+    if doc_id in (".", "..") or (doc_id.startswith("__") and doc_id.endswith("__")):
+        return False
+    return True
+
+
 def _default_gs_crawl(scholar_id):
     """Crawl one GS profile via SerpApi and append it to gs_data.
 
@@ -28,10 +37,11 @@ def _default_gs_crawl(scholar_id):
     from gs_crawler.main import crawl_and_store, searches_left
 
     left = searches_left()
-    if left < Config.GS_ON_DEMAND_MIN_SEARCHES:
+    available = left - Config.GS_ON_DEMAND_MIN_SEARCHES
+    if available <= 0:
         logger.warning("Skipping on-demand crawl of %s: only %d SerpApi searches left", scholar_id, left)
         return False
-    summary = crawl_and_store([scholar_id], budget=left - Config.GS_ON_DEMAND_MIN_SEARCHES + 1)
+    summary = crawl_and_store([scholar_id], budget=available)
     return summary["crawled"] == 1
 
 
@@ -68,10 +78,12 @@ class CacheService:
         Populates: author_stats, author_pub_stats, author_temporal, author_freshness.
         """
         scholar_id = payload.get("scholar_id")
-        if not scholar_id:
-            return {"status": "error", "message": "Missing scholar_id"}
+        if not _is_safe_doc_id(scholar_id):
+            return {"status": "error", "message": "Missing or invalid scholar_id"}
 
         exists, last_updated = self.bq.get_author_freshness(scholar_id)
+        if getattr(self.bq, "last_query_failed", False) is True:
+            return {"status": "error", "scholar_id": scholar_id, "message": "BigQuery freshness lookup failed"}
         if not exists and Config.IS_GS and _GS_ID_RE.match(scholar_id) and self.bq.is_retired(scholar_id):
             # Google Scholar no longer serves this profile (gs_data.retired_profiles):
             # a crawl would only fail again, so record it as gone instead of paying
@@ -99,11 +111,21 @@ class CacheService:
                     self._release_crawl_lock(scholar_id, token)
             if crawled:
                 exists, last_updated = self.bq.get_author_freshness(scholar_id)
+            elif self.bq.is_retired(scholar_id):
+                # The crawl just discovered this profile is gone from GS; write the
+                # retired marker now so the waiting page stops polling immediately.
+                self.writer.write(Config.CACHE_AUTHOR_FRESHNESS, scholar_id, {
+                    "exists": False,
+                    "retired": True,
+                    "last_updated": None,
+                })
+                return {"status": "not_found", "scholar_id": scholar_id, "retired": True}
         if not exists:
             return {"status": "not_found", "scholar_id": scholar_id}
 
         # Query all data from the BigQuery views (S2 or GS, per Config.DATA_SOURCE)
         author_stats = self.bq.get_author_stats(scholar_id)
+        stats_failed = author_stats is None and getattr(self.bq, "last_query_failed", False) is True
         pub_stats = self.bq.get_author_pub_stats(scholar_id)
         temporal_stats = self.bq.get_author_temporal_stats(scholar_id)
 
@@ -129,19 +151,21 @@ class CacheService:
             cleared = self.writer.delete(Config.CACHE_AUTHOR_PUB_STATS, scholar_id)
 
         # Determine status based on write success
-        if (writes and written == 0) or not cleared:
-            # Data that could not be written, or an old list that could not be
-            # dropped — don't write freshness, so the profile is refreshed again
+        if stats_failed or (writes and written == 0) or not cleared:
+            # Data that could not be fetched or written, or an old list that could
+            # not be dropped — don't write freshness, so the profile is refreshed again.
             status = "error"
         else:
             # Write freshness: either data was written successfully, or BQ
             # returned no data (author exists but has no stats yet).  In both
             # cases, record freshness so the frontend doesn't re-enqueue.
-            self.writer.write(Config.CACHE_AUTHOR_FRESHNESS, scholar_id, {
+            freshness_ok = self.writer.write(Config.CACHE_AUTHOR_FRESHNESS, scholar_id, {
                 "exists": True,
                 "last_updated": last_updated,
             })
-            if writes and written < len(writes):
+            if freshness_ok is False:
+                status = "error"
+            elif writes and written < len(writes):
                 status = "partial_failure"
             else:
                 status = "ok"
@@ -190,8 +214,8 @@ class CacheService:
     def _populate_publication_detail(self, payload):
         """Query BQ for publication temporal data and write to cache."""
         author_pub_id = payload.get("author_pub_id")
-        if not author_pub_id:
-            return {"status": "error", "message": "Missing author_pub_id"}
+        if not _is_safe_doc_id(author_pub_id):
+            return {"status": "error", "message": "Missing or invalid author_pub_id"}
 
         pub_stats = self.bq.get_publication_stats(author_pub_id)
         if not pub_stats:
@@ -208,8 +232,8 @@ class CacheService:
     def _invalidate_author(self, payload):
         """Re-populate all caches for an author whose data has changed."""
         scholar_id = payload.get("scholar_id")
-        if not scholar_id:
-            return {"status": "error", "message": "Missing scholar_id"}
+        if not _is_safe_doc_id(scholar_id):
+            return {"status": "error", "message": "Missing or invalid scholar_id"}
 
         # Just delegate to populate — it always overwrites
         return self._populate_author_profile(payload)
@@ -280,13 +304,23 @@ class CacheService:
             scanned = 0
             try:
                 collection_ref = db.collection(collection_name)
+                batch = db.batch()
+                pending = 0
                 # Stream all documents (only ID, no data needed)
                 for doc in collection_ref.select([]).stream():
                     scanned += 1
                     doc_id = doc.id
                     if not _S2_ID_RE.match(doc_id):
-                        doc.reference.delete()
-                        deleted += 1
+                        batch.delete(doc.reference)
+                        pending += 1
+                        if pending >= 400:
+                            batch.commit()
+                            deleted += pending
+                            batch = db.batch()
+                            pending = 0
+                if pending:
+                    batch.commit()
+                    deleted += pending
                 logger.info(
                     "Purged %d/%d legacy entries from %s",
                     deleted, scanned, collection_name,

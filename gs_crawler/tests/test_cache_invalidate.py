@@ -31,6 +31,7 @@ def test_purge_deletes_every_author_collection():
 
 def test_failures_are_tolerated():
     db = MagicMock()
+    db.batch.return_value.commit.side_effect = RuntimeError("batch boom")
     db.collection.return_value.document.return_value.delete.side_effect = RuntimeError("boom")
     assert cache_invalidate.invalidate_authors(["A"], db=db) == 0
 
@@ -60,7 +61,7 @@ def test_invalidate_missing_pip_targets_only_stale_gs_docs():
         return d
 
     db = MagicMock()
-    db.collection.return_value.stream.return_value = [
+    db.collection.return_value.select.return_value.stream.return_value = [
         _doc("STALEGSAAAAJ", {"pip_auc_score": 0.42}),                  # stale GS -> invalidate
         _doc("FRESHGSAAAAJ", {"pip_score": 0.51, "pip_auc_score": 0.4}),  # already has pip_score -> keep
         _doc("123456789012", {"pip_auc_score": 0.5}),                   # 12-digit S2 ID -> keep
@@ -68,6 +69,7 @@ def test_invalidate_missing_pip_targets_only_stale_gs_docs():
     ]
     count = cache_invalidate.invalidate_missing_pip(db=db)
     assert count == 1
+    db.collection.return_value.select.assert_called_once_with(["data.pip_score"])
     batch = db.batch.return_value
     assert batch.delete.call_count == len(cache_invalidate.AUTHOR_CACHE_COLLECTIONS)
     batch.commit.assert_called_once()

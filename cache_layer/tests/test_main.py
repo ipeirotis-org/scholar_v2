@@ -1,9 +1,7 @@
 """Tests for cache_layer HTTP entry points."""
 
-import json
 from unittest import mock
 
-from cache_layer.main import app
 
 
 class TestHealthEndpoint:
@@ -46,7 +44,19 @@ class TestPriorityTaskEndpoint:
     @mock.patch("cache_layer.main.service")
     def test_error_response(self, mock_service, client):
         mock_service.dispatch.return_value = {"status": "error", "message": "Something broke"}
-        response = client.post("/tasks/priority", json={"type": "bad_type"})
+        response = client.post("/tasks/priority", json={"type": "populate_author_profile"})
+        assert response.status_code == 400
+
+    @mock.patch("cache_layer.main.service")
+    def test_disallowed_admin_task_types_rejected(self, mock_service, client):
+        for admin_type in ("flush_cache", "purge_legacy_cache", "bad_type"):
+            response = client.post("/tasks/priority", json={"type": admin_type})
+            assert response.status_code == 400
+            assert "Disallowed task type" in response.get_json()["message"]
+        mock_service.dispatch.assert_not_called()
+
+    def test_non_dict_json_rejected(self, client):
+        response = client.post("/tasks/priority", json=["not", "a", "dict"])
         assert response.status_code == 400
 
     @mock.patch("cache_layer.main.service")

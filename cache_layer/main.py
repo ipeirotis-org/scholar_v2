@@ -4,13 +4,12 @@ Handles HTTP requests from Cloud Tasks (priority and batch queues)
 and admin endpoints for manual operations.
 """
 
-import json
+import hmac
 import logging
 import os
+from functools import wraps
 
 from flask import Flask, jsonify, request
-
-from functools import wraps
 
 from cache_layer.cache_service import CacheService
 from cache_layer.config import Config
@@ -23,6 +22,16 @@ logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
 service = CacheService()
+
+# Task queues may only trigger normal cache population/invalidation operations —
+# destructive admin actions (flush_cache, purge_legacy_cache) must go through
+# @require_admin_auth on /admin/* endpoints.
+_ALLOWED_TASK_TYPES = frozenset({
+    "populate_author_profile",
+    "populate_publication_detail",
+    "invalidate_author",
+    "warm_author",
+})
 
 
 def require_admin_auth(f):
@@ -40,7 +49,7 @@ def require_admin_auth(f):
             return f(*args, **kwargs)
 
         auth_header = request.headers.get("Authorization", "")
-        if not auth_header.startswith("Bearer ") or auth_header[7:] != token:
+        if not auth_header.startswith("Bearer ") or not hmac.compare_digest(auth_header[7:], token):
             return jsonify({"status": "error", "message": "Unauthorized"}), 401
 
         return f(*args, **kwargs)
@@ -66,9 +75,16 @@ def _handle_task():
     except Exception:
         return jsonify({"status": "error", "message": "Invalid JSON body"}), 400
 
+    if not isinstance(body, dict):
+        return jsonify({"status": "error", "message": "JSON body must be an object"}), 400
+
     request_type = body.get("type")
-    if not request_type:
+    if not request_type or not isinstance(request_type, str):
         return jsonify({"status": "error", "message": "Missing 'type' field"}), 400
+
+    if request_type not in _ALLOWED_TASK_TYPES:
+        logger.warning("Rejected disallowed task type on task queue: %s", request_type)
+        return jsonify({"status": "error", "message": f"Disallowed task type: {request_type}"}), 400
 
     logger.info("Processing task: type=%s", request_type)
     result = service.dispatch(request_type, body)
@@ -96,8 +112,11 @@ def admin_populate():
     except Exception:
         return jsonify({"status": "error", "message": "Invalid JSON body"}), 400
 
+    if not isinstance(body, dict):
+        return jsonify({"status": "error", "message": "JSON body must be an object"}), 400
+
     scholar_id = body.get("scholar_id")
-    if not scholar_id:
+    if not scholar_id or not isinstance(scholar_id, str):
         return jsonify({"status": "error", "message": "Missing scholar_id"}), 400
 
     result = service.dispatch("populate_author_profile", {"scholar_id": scholar_id})
@@ -152,5 +171,5 @@ def health():
 
 
 if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 8081))
+    port = int(os.environ.get("PORT", "8081"))
     app.run(host="0.0.0.0", port=port)

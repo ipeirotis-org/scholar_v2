@@ -1,8 +1,7 @@
 """Tests for downloader.py."""
 
-from unittest.mock import patch, MagicMock, call
+from unittest.mock import patch, MagicMock
 
-import pytest
 
 from dataset_ingestion import downloader
 

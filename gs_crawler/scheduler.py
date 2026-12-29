@@ -38,7 +38,7 @@ def wikidata_migration_sql():
     """
 
 
-def candidates_query():
+def candidates_query(include_coauthors=True):
     """Candidates in crawl order: on-demand requests (oldest first), then authors
     never crawled, from Wikidata (most Wikipedia pageviews first) and from the co-author
     lists of profiled authors (listed by the most profiled authors first), alternating
@@ -58,6 +58,34 @@ def candidates_query():
     publications = Config.bq_table_ref(Config.PUBLICATIONS_LATEST_VIEW)
     wikidata = Config.bq_table_ref(Config.WIKIDATA_AUTHORS_TABLE)
     failures = Config.bq_table_ref(Config.CRAWL_FAILURES_TABLE)
+    coauthor_cte = f"""
+        new_coauthors AS (
+          -- People on profiled authors' co-author lists who have no profile here. Those
+          -- Wikidata records as dead or as politicians are left out, as in new_authors.
+          -- The lists come from every snapshot of a profiled author: SerpApi returns only
+          -- the 20 co-authors in the sidebar, the legacy crawls hold the full lists.
+          SELECT c.scholar_id, COUNT(DISTINCT s.scholar_id) AS listed_by
+          FROM {snapshots} s, UNNEST(s.coauthors) AS c
+          WHERE s.scholar_id IN (SELECT scholar_id FROM {latest})
+            AND c.scholar_id IS NOT NULL
+            AND c.scholar_id NOT IN (SELECT scholar_id FROM {latest})
+            AND c.scholar_id NOT IN (SELECT scholar_id FROM pending)
+            AND c.scholar_id NOT IN (SELECT scholar_id FROM failed)
+            AND c.scholar_id NOT IN (SELECT scholar_id FROM new_authors)
+            AND c.scholar_id NOT IN (SELECT scholar_id FROM {wikidata}
+                                     WHERE died IS TRUE OR is_politician IS TRUE)
+          GROUP BY c.scholar_id
+          HAVING listed_by >= @coauthor_min_listed_by
+          ORDER BY listed_by DESC, c.scholar_id
+          LIMIT @coauthor_limit
+        ),""" if include_coauthors else ""
+    coauthor_union = """
+        UNION ALL
+        -- Same priority as the Wikidata authors, so the two sources alternate by rank.
+        SELECT scholar_id, NULL AS num_publications, 1 AS priority,
+               ROW_NUMBER() OVER (ORDER BY listed_by DESC, scholar_id) AS rank,
+               'coauthor' AS new_source
+        FROM new_coauthors""" if include_coauthors else ""
     return f"""
         WITH pending AS (
           SELECT q.scholar_id, MIN(q.requested_at) AS requested_at
@@ -81,27 +109,7 @@ def candidates_query():
             AND w.scholar_id NOT IN (SELECT scholar_id FROM failed)
           ORDER BY w.enwiki_views_60d DESC NULLS LAST, w.sitelinks DESC NULLS LAST, w.scholar_id
           LIMIT @new_limit
-        ),
-        new_coauthors AS (
-          -- People on profiled authors' co-author lists who have no profile here. Those
-          -- Wikidata records as dead or as politicians are left out, as in new_authors.
-          -- The lists come from every snapshot of a profiled author: SerpApi returns only
-          -- the 20 co-authors in the sidebar, the legacy crawls hold the full lists.
-          SELECT c.scholar_id, COUNT(DISTINCT s.scholar_id) AS listed_by
-          FROM {snapshots} s, UNNEST(s.coauthors) AS c
-          WHERE s.scholar_id IN (SELECT scholar_id FROM {latest})
-            AND c.scholar_id IS NOT NULL
-            AND c.scholar_id NOT IN (SELECT scholar_id FROM {latest})
-            AND c.scholar_id NOT IN (SELECT scholar_id FROM pending)
-            AND c.scholar_id NOT IN (SELECT scholar_id FROM failed)
-            AND c.scholar_id NOT IN (SELECT scholar_id FROM new_authors)
-            AND c.scholar_id NOT IN (SELECT scholar_id FROM {wikidata}
-                                     WHERE died IS TRUE OR is_politician IS TRUE)
-          GROUP BY c.scholar_id
-          HAVING listed_by >= @coauthor_min_listed_by
-          ORDER BY listed_by DESC, c.scholar_id
-          LIMIT @coauthor_limit
-        ),
+        ),{coauthor_cte}
         untitled AS (
           SELECT p.scholar_id,
                  COUNTIF(p.title IS NULL OR TRIM(p.title) = '') / COUNT(*) AS untitled_share
@@ -120,13 +128,7 @@ def candidates_query():
                ROW_NUMBER() OVER (ORDER BY enwiki_views_60d DESC NULLS LAST,
                                            sitelinks DESC NULLS LAST, scholar_id) AS rank,
                'wikidata' AS new_source
-        FROM new_authors
-        UNION ALL
-        -- Same priority as the Wikidata authors, so the two sources alternate by rank.
-        SELECT scholar_id, NULL AS num_publications, 1 AS priority,
-               ROW_NUMBER() OVER (ORDER BY listed_by DESC, scholar_id) AS rank,
-               'coauthor' AS new_source
-        FROM new_coauthors
+        FROM new_authors{coauthor_union}
         UNION ALL
         SELECT a.scholar_id, a.num_publications, 2 AS priority,
                ROW_NUMBER() OVER (ORDER BY u.untitled_share DESC, a.citedby DESC, a.scholar_id) AS rank,
@@ -196,7 +198,8 @@ def select_batch(budget, client=None, new_author_share=None, coauthor_share=None
             bigquery.ScalarQueryParameter("min_age_days", "INT64", Config.REFRESH_MIN_AGE_DAYS),
         ]
     )
-    rows = client.query(candidates_query(), job_config=job_config).result()
+    sql = candidates_query(include_coauthors=bool(source_budget["coauthor"]))
+    rows = client.query(sql, job_config=job_config).result()
     batch, used = [], 0
     used_new = {"wikidata": 0, "coauthor": 0}
     for row in rows:

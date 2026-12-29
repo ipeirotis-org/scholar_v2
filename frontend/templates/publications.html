@@ -56,7 +56,7 @@
                         </td>
                         <td>{{ pub.pub_year }}</td>
                         <td>{{ pub.num_citations }}</td>
-                        <td>{{ (100 * pub.num_citations_percentile)|round(1) }}%</td>
+                        <td>{{ (100 * pub.num_citations_percentile)|round(1) ~ '%' if (pub.num_citations_percentile is number and pub.num_citations_percentile == pub.num_citations_percentile) else '—' }}</td>
                     </tr>
                     {% endfor %}
                 </tbody>

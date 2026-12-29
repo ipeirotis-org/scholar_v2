@@ -11,7 +11,7 @@ import json
 import re
 
 _SINCE_KEY = re.compile(r"^since_(\d{4})$")
-_YEAR = re.compile(r"(1[89]\d\d|20\d\d)")
+_YEAR = re.compile(r"\b(1[89]\d\d|20\d\d)\b")
 
 
 def _metric(table, name):
@@ -64,7 +64,11 @@ def parse_author(pages, scholar_id, fetched_at):
     citedby, citedby_since, since_year = _metric(table, "citations")
     hindex, hindex_since, _ = _metric(table, "h_index")
     i10index, i10index_since, _ = _metric(table, "i10_index")
-    cites_per_year = {str(g["year"]): g["citations"] for g in cited_by.get("graph") or [] if "year" in g}
+    cites_per_year = {
+        str(g["year"]): g["citations"]
+        for g in cited_by.get("graph") or []
+        if "year" in g and "citations" in g
+    }
 
     publications, seen = [], set()
     for page in pages:

@@ -5,7 +5,7 @@
 -- dependency: ranked_author_pip_scores_current needs dist_pip_auc_scores to
 -- compute pip_auc_score_percentile, so dist cannot read from ranked.
 --
--- Stores 1000 quantile breakpoints per (benchmark, year_of_first_pub).
+-- Stores collapsed quantile breakpoints per (benchmark, year_of_first_pub).
 -- At query time, ranked_author_pip_scores_current does a floor lookup.
 --
 -- Benchmark:
@@ -24,13 +24,17 @@ WITH
     FROM `scholar-version2.gs_statistics.stats_author_current`
     WHERE hindex >= 3 AND total_publications >= 3
   )
-SELECT DISTINCT * FROM (
-  SELECT 'active_authors' AS benchmark, year_of_first_pub,
-         value AS pip_auc_score, offset / 1000.0 AS percentile
-  FROM (
-    SELECT year_of_first_pub, APPROX_QUANTILES(pip_auc_score, 1000) AS quantiles
-    FROM `scholar-version2.gs_statistics.stats_author_pip_scores_current`
-    WHERE scholar_id IN (SELECT scholar_id FROM ActiveAuthors)
-    GROUP BY year_of_first_pub
-  ), UNNEST(quantiles) AS value WITH OFFSET AS offset
-);
+SELECT
+  'active_authors' AS benchmark,
+  year_of_first_pub,
+  value AS pip_auc_score,
+  MAX(offset / 1000.0) AS percentile
+FROM (
+  SELECT year_of_first_pub, APPROX_QUANTILES(pip_auc_score, 1000) AS quantiles
+  FROM `scholar-version2.gs_statistics.stats_author_pip_scores_current`
+  WHERE scholar_id IN (SELECT scholar_id FROM ActiveAuthors)
+    AND year_of_first_pub IS NOT NULL
+    AND pip_auc_score IS NOT NULL
+  GROUP BY year_of_first_pub
+), UNNEST(quantiles) AS value WITH OFFSET AS offset
+GROUP BY year_of_first_pub, value;

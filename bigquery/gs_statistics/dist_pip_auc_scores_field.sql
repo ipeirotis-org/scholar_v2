@@ -38,12 +38,19 @@ WITH
           FROM `scholar-version2.gs_statistics.stats_author_pip_scores_current`) r,
          UNNEST(GENERATE_ARRAY(r.lo, r.hi)) AS y
   ),
+  PeerCounts AS (
+    SELECT field_group, year_of_first_pub, COUNT(*) AS n
+    FROM Peers
+    GROUP BY field_group, year_of_first_pub
+  ),
   Windows AS (
     SELECT c.field_group, c.year_of_first_pub, w AS half_width,
-           COUNTIF(p.year_of_first_pub BETWEEN c.year_of_first_pub - w AND c.year_of_first_pub + w) AS n
+           COALESCE(SUM(pc.n), 0) AS n
     FROM Cohorts c
     CROSS JOIN UNNEST([2, 3, 4, 5, 7, 10]) AS w
-    LEFT JOIN Peers p ON p.field_group = c.field_group
+    LEFT JOIN PeerCounts pc
+      ON pc.field_group = c.field_group
+     AND pc.year_of_first_pub BETWEEN c.year_of_first_pub - w AND c.year_of_first_pub + w
     GROUP BY c.field_group, c.year_of_first_pub, w
   ),
   Chosen AS (

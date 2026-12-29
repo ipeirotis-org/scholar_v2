@@ -33,8 +33,8 @@
                         <td>{{ stat.age }}</td>
                         <td>{{ stat.yearly_citations }}</td>
                         <td>{{ stat.cumulative_citations }}</td>
-                        <td>{{ (100 * stat.perc_yearly_citations)|round(1) }}%</td>
-                        <td>{{ (100 * stat.perc_cumulative_citations)|round(1) }}%</td>
+                        <td>{{ (100 * stat.perc_yearly_citations)|round(1) ~ '%' if stat.perc_yearly_citations is not none else '—' }}</td>
+                        <td>{{ (100 * stat.perc_cumulative_citations)|round(1) ~ '%' if stat.perc_cumulative_citations is not none else '—' }}</td>
                     </tr>
                     {% else %}
                     <tr><td colspan="6">No statistics available.</td></tr>
@@ -52,6 +52,8 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
 <script>
 var pubStats = {{ pub_stats | tojson }};
 if (pubStats && pubStats.length > 0) {

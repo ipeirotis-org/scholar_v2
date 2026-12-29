@@ -43,7 +43,7 @@ logger = logging.getLogger(__name__)
 # structures built from it live in _compiled (see _get_compiled).
 _author_index = []
 _compiled = None
-_index_lock = threading.Lock()
+_index_lock = threading.RLock()
 _index_loaded_at = 0
 _index_version = None  # "version" of the Firestore index we loaded (None: unknown)
 _INDEX_TTL_SECONDS = 6 * 3600  # Check Firestore for a newer index every 6 hours
@@ -238,7 +238,7 @@ def _save_index_to_firestore(cache, authors):
 
 
 def _set_index(authors, version=None, precompile=True, fuzzy=False):
-    """Make `authors` the live index (each global is swapped in one assignment).
+    """Make `authors` the live index atomically under `_index_lock`.
 
     fuzzy=True also builds the approximate-matching vocabulary before the swap;
     use it when an older index keeps serving searches in the meantime.
@@ -249,10 +249,11 @@ def _set_index(authors, version=None, precompile=True, fuzzy=False):
         compiled = _CompiledIndex(authors)
         if fuzzy:
             compiled.prepare_fuzzy()
-    _compiled = compiled
-    _author_index = authors
-    _index_version = version
-    _index_loaded_at = time.time()
+    with _index_lock:
+        _compiled = compiled
+        _author_index = authors
+        _index_version = version
+        _index_loaded_at = time.time()
 
 
 def refresh_author_index(bq=None, cache=None):
@@ -348,9 +349,15 @@ def _reload_index_async(cache):
             logger.exception("Author index reload failed; keeping the current index")
             _index_loaded_at = time.time() - _INDEX_TTL_SECONDS + _RELOAD_RETRY_SECONDS
         finally:
-            _reload_running = False
+            with _reload_lock:
+                _reload_running = False
 
-    threading.Thread(target=_reload, daemon=True, name="author-index-reload").start()
+    try:
+        threading.Thread(target=_reload, daemon=True, name="author-index-reload").start()
+    except Exception:
+        with _reload_lock:
+            _reload_running = False
+        raise
 
 
 def warm_index_async(cache, bq=None):
@@ -385,10 +392,12 @@ def _bootstrap_index_async(bq, cache):
                 logger.info("Background index bootstrap complete: %d authors", count)
             else:
                 logger.warning("Background index bootstrap returned 0 authors, resetting guard")
-                _bootstrap_triggered = False
+                with _index_lock:
+                    _bootstrap_triggered = False
         except Exception:
             logger.exception("Background index bootstrap failed, resetting guard")
-            _bootstrap_triggered = False
+            with _index_lock:
+                _bootstrap_triggered = False
 
     t = threading.Thread(target=_rebuild, daemon=True, name="author-index-bootstrap")
     t.start()
@@ -570,7 +579,9 @@ class _CompiledIndex:
     def entry_by_id(self, scholar_id):
         """The entry with this ID, or None. The lookup table is built on first use."""
         if self._by_id is None:
-            self._by_id = {a.get("scholar_id"): a for a in self.entries if a.get("scholar_id")}
+            with self._lock:
+                if self._by_id is None:
+                    self._by_id = {a.get("scholar_id"): a for a in self.entries if a.get("scholar_id")}
         return self._by_id.get(scholar_id)
 
     def containing(self, token):
@@ -740,6 +751,9 @@ def _get_compiled():
     compiled = _compiled
     if compiled is None or compiled.entries is not authors:
         with _index_lock:
+            authors = _author_index
+            if not authors:
+                return None
             compiled = _compiled
             if compiled is None or compiled.entries is not authors:
                 compiled = _CompiledIndex(authors)

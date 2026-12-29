@@ -3,9 +3,10 @@
     <h1 class="author-name">{{ stats.get('name') or 'N/A' }}</h1>
     <p class="author-meta">
         {% if stats.get('affiliation') %}<span>{{ stats.get('affiliation') }}</span>{% endif %}
-        {% if stats.year_of_first_pub %}
-        <span>Career start {{ stats.year_of_first_pub }}
-            ({{ current_year - stats.year_of_first_pub + 1 }} years)</span>
+        {% set start_year = stats.get('year_of_first_pub') %}
+        {% if start_year is number and start_year == start_year %}
+        <span>Career start {{ start_year|int }}
+            ({{ current_year - start_year|int + 1 }} years)</span>
         {% endif %}
         {% if data_source == "gs" %}
         <span><a href="https://scholar.google.com/citations?user={{ author_id }}" target="_blank"
