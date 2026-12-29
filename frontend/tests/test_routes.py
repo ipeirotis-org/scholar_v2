@@ -966,3 +966,30 @@ class TestRecentAuthorsCountPeople:
     def test_report_must_be_a_post(self):
         app, _ = self._app()
         assert app.test_client().get("/api/recent_author").status_code == 405
+
+
+class TestTaskFailures:
+    def test_orders_by_last_failure_before_limit_and_filters_resolved(self):
+        app, cache, _ = _search_app()
+        unresolved = mock.MagicMock()
+        unresolved.to_dict.return_value = {
+            "task_type": "populate_author_profile",
+            "status": "failed",
+            "last_failure": datetime.datetime(2026, 12, 20, 10, 0, tzinfo=datetime.timezone.utc),
+        }
+        resolved = mock.MagicMock()
+        resolved.to_dict.return_value = {
+            "task_type": "populate_author_profile",
+            "status": "resolved",
+            "last_failure": "2026-12-21T00:00:00+00:00",
+        }
+        col = cache.db.collection.return_value
+        col.order_by.return_value.limit.return_value.stream.return_value = [resolved, unresolved]
+
+        resp = app.test_client().get("/api/failures")
+        assert resp.status_code == 200
+        assert len(resp.json) == 1
+        assert resp.json[0]["last_failure"] == "2026-12-20T10:00:00+00:00"
+        col.order_by.assert_called_once()
+        assert col.order_by.call_args.args[0] == "last_failure"
+        col.order_by.return_value.limit.assert_called_once_with(500)

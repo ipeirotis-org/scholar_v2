@@ -82,7 +82,7 @@ class FirestoreCache:
             logger.exception("Firestore timestamp read failed: %s/%s", collection, doc_id)
             return None
 
-    def get_many_with_timestamps(self, items):
+    def get_many_with_timestamps(self, items, timeout=None):
         """Batch-read multiple (collection, doc_id) pairs in a single Firestore RPC.
 
         Returns a list of (data, timestamp) tuples in the same order as `items`
@@ -92,7 +92,8 @@ class FirestoreCache:
             return []
         refs = [self.db.collection(col).document(doc_id) for col, doc_id in items]
         try:
-            snapshots = list(self.db.get_all(refs))
+            kwargs = {"timeout": timeout} if timeout is not None else {}
+            snapshots = list(self.db.get_all(refs, **kwargs))
         except (GoogleAPICallError, RetryError, ValueError):
             logger.exception("Firestore batch read failed (%d docs)", len(items))
             return [(None, None)] * len(items)

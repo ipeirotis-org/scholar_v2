@@ -280,7 +280,8 @@ def register_routes(app):
                 del _rebuild_timestamps[k]
             to_enqueue = []
             for sid in scholar_ids:
-                if now - _rebuild_timestamps.get(sid, 0) >= _REBUILD_COOLDOWN:
+                last = _rebuild_timestamps.get(sid)
+                if last is None or now - last >= _REBUILD_COOLDOWN:
                     _rebuild_timestamps[sid] = now
                     to_enqueue.append(sid)
 
@@ -417,12 +418,26 @@ def register_routes(app):
         cache.get() calls when cache or cache.get is mocked in tests.
         """
         if _use_batch_read and type(getattr(cache, "get", None)).__name__ == "method":
-            docs = cache.get_many_with_timestamps([
+            items = [
                 (Config.CACHE_AUTHOR_FRESHNESS, author_id),
                 (Config.CACHE_AUTHOR_STATS, author_id),
                 (Config.CACHE_AUTHOR_TEMPORAL, author_id),
                 (Config.CACHE_AUTHOR_PUB_STATS, author_id),
-            ])
+            ]
+            future = _cache_read_pool.submit(
+                cache.get_many_with_timestamps, items, timeout=_CACHE_READ_TIMEOUT,
+            )
+            done, not_done = futures_wait([future], timeout=_CACHE_READ_TIMEOUT)
+            if future in done:
+                try:
+                    docs = future.result()
+                except Exception:
+                    logger.exception("Batched author cache read failed for %s", author_id)
+                    docs = [(None, None)] * len(items)
+            else:
+                future.cancel()
+                logger.warning("Batched author cache read timed out for %s", author_id)
+                docs = [(None, None)] * len(items)
             (freshness, _), (author_stats, stats_cached_at), (temporal_stats, _), (pub_stats, _) = docs
             if isinstance(freshness, dict):
                 exists = freshness.get("exists")
@@ -920,7 +935,7 @@ def register_routes(app):
         )
 
     _refresh_index_lock = threading.Lock()
-    _refresh_index_state = {"last_at": 0.0}
+    _refresh_index_state = {"last_at": None}
     _REFRESH_INDEX_COOLDOWN = 300
 
     @app.route("/api/refresh_author_index", methods=["POST"])
@@ -935,7 +950,8 @@ def register_routes(app):
             return jsonify({"status": "error", "message": "Index refresh already in progress"}), 409
         try:
             now = time.monotonic()
-            if _refresh_index_state["last_at"] and (now - _refresh_index_state["last_at"]) < _REFRESH_INDEX_COOLDOWN:
+            last_at = _refresh_index_state["last_at"]
+            if last_at is not None and (now - last_at) < _REFRESH_INDEX_COOLDOWN:
                 return jsonify({"status": "error", "message": "Index refresh cooldown active"}), 429
             count = refresh_author_index(bq=search_svc.bq, cache=search_svc.cache)
             _refresh_index_state["last_at"] = time.monotonic()
@@ -962,17 +978,22 @@ def register_routes(app):
         return jsonify(failures)
 
     def _get_task_failures(show_resolved=False):
-        """Query Firestore task_failures collection.
+        """Query Firestore task_failures collection, newest first.
 
-        Avoids requiring a composite Firestore index by filtering and
-        sorting client-side. The collection is small (only dead-lettered
-        tasks), so this is fine.
+        Orders by last_failure descending in Firestore (single-field index,
+        no composite index needed) before bounding the scan, then filters
+        resolved entries client-side so newest unresolved failures are not
+        truncated by arbitrary document-ID order.
         """
         try:
             db = cache.db
-            docs = db.collection("task_failures").limit(500).stream()
+            query = (
+                db.collection("task_failures")
+                .order_by("last_failure", direction=firestore.Query.DESCENDING)
+                .limit(500)
+            )
             results = []
-            for doc in docs:
+            for doc in query.stream():
                 data = doc.to_dict()
                 if not show_resolved and data.get("status") == "resolved":
                     continue
@@ -981,8 +1002,10 @@ def register_routes(app):
                     if hasattr(val, "isoformat"):
                         data[ts_field] = val.isoformat()
                 results.append(data)
+                if len(results) >= 100:
+                    break
             results.sort(key=lambda d: str(d.get("last_failure") or ""), reverse=True)
-            return results[:100]
+            return results
         except Exception:
             logger.exception("Failed to query task failures")
             return []

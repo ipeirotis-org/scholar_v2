@@ -290,10 +290,14 @@ class TestGetManyWithTimestamps:
         snap2.reference.parent.id = "v3_author_temporal"
         client.get_all.return_value = [snap2, snap1]  # intentionally out of order
 
-        result = cache.get_many_with_timestamps([
-            ("v3_author_stats", "A"),
-            ("v3_author_temporal", "A"),
-        ])
+        result = cache.get_many_with_timestamps(
+            [
+                ("v3_author_stats", "A"),
+                ("v3_author_temporal", "A"),
+            ],
+            timeout=10,
+        )
 
         client.get_all.assert_called_once()
+        assert client.get_all.call_args.kwargs == {"timeout": 10}
         assert result == [({"name": "Alice"}, ts), (None, None)]

@@ -240,3 +240,15 @@ def test_standing_explanation_is_collapsed_by_default(site):
     assert '<details class="explore-details" id="tauControls">' in html  # no `open` attribute
     assert 'id="exploreFormal"' in html and 'id="tauSlider"' in html
     assert "findingDetailId: 'exploreFormal'" in html
+
+
+def test_refresh_works_on_freshly_booted_vm(site, monkeypatch):
+    """time.monotonic() < 300 on a newly booted VM must not skip an author's first rebuild."""
+    import frontend.routes as routes_mod
+
+    client, enqueue, docs = site
+    _store(docs, fresh=False)
+    monkeypatch.setattr(routes_mod.time, "monotonic", lambda: 10.0)
+    response = client.get(f"/results?author_id={AUTHOR}")
+    assert response.status_code == 200
+    enqueue.assert_called_once_with("populate_author_profile", {"scholar_id": AUTHOR})
