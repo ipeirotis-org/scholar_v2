@@ -124,6 +124,7 @@ def _fetch_qlever(session, waits=QLEVER_WAITS):
     Retry-After, if longer): the 2026-11-03 scheduled run got a 429 and fell back
     to WDQS, which cannot finish within the job's hour.
     """
+    wait = 0
     for attempt in range(len(waits) + 1):
         if attempt:
             time.sleep(wait)
@@ -166,7 +167,11 @@ def _fetch(prefix, session):
             time.sleep(5 * (attempt + 1))
             continue
         if r.status_code == 429:
-            time.sleep(int(r.headers.get("Retry-After", "30")))
+            try:
+                retry_after = max(1, min(int(r.headers.get("Retry-After") or 30), 300))
+            except ValueError:
+                retry_after = 30
+            time.sleep(retry_after)
             continue
         # A timed-out query comes back as 500, or as a truncated 200 ending in a Java trace.
         if r.status_code >= 500 or "TimeoutException" in r.text[-4000:]:
@@ -380,11 +385,15 @@ def fetch_all(session=None, previous=None):
 def load(rows, client=None):
     """Replace gs_data.wikidata_authors. Refuses a load that shrinks the table by
     more than half, which would mean a broken fetch rather than real deletions."""
+    from google.api_core.exceptions import NotFound
+
+    if not rows:
+        raise WikidataError("fetched 0 rows; refusing to replace wikidata_authors")
     client = client or bigquery.Client(project=Config.PROJECT_ID)
     table = Config.bq_table(Config.WIKIDATA_AUTHORS_TABLE)
     try:
         previous = client.get_table(table).num_rows or 0
-    except Exception:
+    except NotFound:
         previous = 0
     if len(rows) < previous / 2:
         raise WikidataError(f"fetched {len(rows)} rows, table has {previous}; not replacing")

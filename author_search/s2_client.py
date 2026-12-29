@@ -9,6 +9,8 @@ API docs: https://api.semanticscholar.org/api-docs/graph#tag/Author-Data
 
 import logging
 import os
+import threading
+import time
 
 import requests
 
@@ -16,7 +18,10 @@ from author_search.config import Config
 
 logger = logging.getLogger(__name__)
 
+_KEY_RETRY_SECONDS = 300
 _api_key = None
+_api_key_checked_at = 0.0
+_api_key_lock = threading.Lock()
 
 S2_GRAPH_API_BASE = "https://api.semanticscholar.org/graph/v1"
 S2_AUTHOR_SEARCH_FIELDS = "authorId,name,affiliations,citationCount,hIndex,paperCount"
@@ -24,24 +29,29 @@ S2_AUTHOR_SEARCH_FIELDS = "authorId,name,affiliations,citationCount,hIndex,paper
 
 def _get_api_key():
     """Retrieve S2 API key from env var or Secret Manager (cached)."""
-    global _api_key
+    global _api_key, _api_key_checked_at
     if _api_key is not None:
         return _api_key
 
-    key = os.environ.get("S2_API_KEY")
-    if key:
-        _api_key = key.strip()
-        return _api_key
-
-    try:
-        from google.cloud import secretmanager
-        client = secretmanager.SecretManagerServiceClient()
-        response = client.access_secret_version(name=Config.S2_API_KEY_SECRET)
-        _api_key = response.payload.data.decode("utf-8").strip()
-        return _api_key
-    except Exception:
-        logger.warning("Could not load S2 API key; fallback search disabled")
-        return ""
+    with _api_key_lock:
+        if _api_key is not None:
+            return _api_key
+        key = os.environ.get("S2_API_KEY")
+        if key:
+            _api_key = key.strip()
+            return _api_key
+        if _api_key_checked_at > 0 and time.monotonic() - _api_key_checked_at < _KEY_RETRY_SECONDS:
+            return ""
+        _api_key_checked_at = time.monotonic()
+        try:
+            from google.cloud import secretmanager
+            client = secretmanager.SecretManagerServiceClient()
+            response = client.access_secret_version(name=Config.S2_API_KEY_SECRET)
+            _api_key = response.payload.data.decode("utf-8").strip()
+            return _api_key
+        except Exception:
+            logger.warning("Could not load S2 API key; fallback search disabled")
+            return ""
 
 
 def search_authors(author_name, max_results=10):

@@ -15,6 +15,8 @@ API docs: https://serpapi.com/google-scholar-api
 import logging
 import os
 import re
+import threading
+import time
 import unicodedata
 
 import requests
@@ -27,35 +29,44 @@ SERPAPI_SEARCH_URL = "https://serpapi.com/search.json"
 
 _GS_ID_RE = re.compile(r"^[A-Za-z0-9_-]{12}$")
 _EMAIL_DOMAIN_RE = re.compile(r"\bat\s+([a-z0-9.-]+\.[a-z]{2,})\s*$", re.IGNORECASE)
+_FOLD_EXTRA = str.maketrans({"ø": "o", "ł": "l", "đ": "d", "ß": "ss", "æ": "ae", "œ": "oe"})
+_KEY_RETRY_SECONDS = 300
 
 _api_key = None
+_api_key_checked_at = 0.0
+_api_key_lock = threading.Lock()
 
 
 def _get_api_key():
     """Retrieve the SerpApi key from env var or Secret Manager (cached)."""
-    global _api_key
+    global _api_key, _api_key_checked_at
     if _api_key:
         return _api_key
 
-    key = os.environ.get("SERPAPI_KEY")
-    if key:
-        _api_key = key.strip()
-        return _api_key
-
-    try:
-        from google.cloud import secretmanager
-        client = secretmanager.SecretManagerServiceClient()
-        response = client.access_secret_version(name=Config.SERPAPI_KEY_SECRET)
-        _api_key = response.payload.data.decode("utf-8").strip()
-        return _api_key
-    except Exception:
-        logger.warning("Could not load the SerpApi key; live Google Scholar search disabled")
-        return ""
+    with _api_key_lock:
+        if _api_key:
+            return _api_key
+        key = os.environ.get("SERPAPI_KEY")
+        if key:
+            _api_key = key.strip()
+            return _api_key
+        if time.monotonic() - _api_key_checked_at < _KEY_RETRY_SECONDS and _api_key_checked_at > 0:
+            return ""
+        _api_key_checked_at = time.monotonic()
+        try:
+            from google.cloud import secretmanager
+            client = secretmanager.SecretManagerServiceClient()
+            response = client.access_secret_version(name=Config.SERPAPI_KEY_SECRET)
+            _api_key = response.payload.data.decode("utf-8").strip()
+            return _api_key
+        except Exception:
+            logger.warning("Could not load the SerpApi key; live Google Scholar search disabled")
+            return ""
 
 
 def _plain(text):
     """Lowercase letters without accents, for comparing names."""
-    text = unicodedata.normalize("NFKD", (text or "").lower())
+    text = unicodedata.normalize("NFKD", (text or "").lower().translate(_FOLD_EXTRA))
     return "".join(c for c in text if not unicodedata.combining(c))
 
 

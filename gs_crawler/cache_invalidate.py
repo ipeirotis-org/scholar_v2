@@ -56,14 +56,18 @@ def invalidate_authors(scholar_ids, db=None, purge=False):
         logger.exception("Firestore unavailable; cached profiles not invalidated")
         return 0
     collections = AUTHOR_CACHE_COLLECTIONS if purge else (FRESHNESS_COLLECTION,)
-    deleted = 0
-    for scholar_id in scholar_ids:
-        for collection in collections:
-            try:
-                db.collection(collection).document(scholar_id).delete()
-                deleted += 1
-            except Exception:
-                logger.exception("Failed to invalidate %s/%s", collection, scholar_id)
+    try:
+        deleted = _batch_delete(scholar_ids, db, collections)
+    except Exception:
+        logger.warning("Batched invalidation failed; falling back to per-document deletes", exc_info=True)
+        deleted = 0
+        for scholar_id in scholar_ids:
+            for collection in collections:
+                try:
+                    db.collection(collection).document(scholar_id).delete()
+                    deleted += 1
+                except Exception:
+                    logger.exception("Failed to invalidate %s/%s", collection, scholar_id)
     logger.info("%s cache for %d authors", "Purged" if purge else "Marked stale", len(scholar_ids))
     return deleted
 
@@ -127,7 +131,7 @@ def invalidate_missing_pip(db=None):
         logger.exception("Firestore unavailable; pre-PiP cache scan skipped")
         return 0
     stale_ids = []
-    for doc in db.collection("v3_author_stats").stream():
+    for doc in db.collection("v3_author_stats").select(["data.pip_score"]).stream():
         sid = doc.id
         if not _GS_ID_RE.match(sid) or _S2_ID_RE.match(sid):
             continue

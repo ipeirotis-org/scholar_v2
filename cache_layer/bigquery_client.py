@@ -5,6 +5,8 @@ All queries use parameterized SQL to prevent injection.
 
 import json
 import logging
+import math
+import threading
 from datetime import datetime
 
 from google.cloud import bigquery
@@ -15,6 +17,19 @@ from cache_layer.config import Config
 logger = logging.getLogger(__name__)
 
 
+def _clean_value(value):
+    """Replace non-finite floats (NaN/Inf) with None so Firestore and JSON stay clean."""
+    if isinstance(value, float) and (math.isnan(value) or math.isinf(value)):
+        return None
+    return value
+
+
+def _row_to_dict(row):
+    """Convert a BigQuery Row (or mapping) to a plain dict with clean Python values."""
+    items = row.items() if hasattr(row, "items") else dict(row).items()
+    return {k: _clean_value(v) for k, v in items}
+
+
 def _json_list(raw):
     """A JSON array column as a list of dicts; [] for NULL (NaN or None) or JSON null."""
     if not isinstance(raw, str):
@@ -23,18 +38,39 @@ def _json_list(raw):
     return value if isinstance(value, list) else []
 
 
+def _dedupe_by_pub_id(rows):
+    seen = set()
+    out = []
+    for row in rows:
+        pid = row.get("author_pub_id")
+        if pid in seen:
+            continue
+        seen.add(pid)
+        out.append(row)
+    return out
+
+
 class BigQueryClient:
     def __init__(self, client=None):
         self.client = client or bigquery.Client(project=Config.PROJECT_ID)
+        self._state = threading.local()
+
+    @property
+    def last_query_failed(self):
+        """True if the most recent _query() call on this thread raised an exception."""
+        return bool(getattr(self._state, "last_query_failed", False))
 
     def _query(self, sql, params=None):
-        """Execute a parameterized BigQuery query and return a DataFrame."""
+        """Execute a parameterized BigQuery query and return a list of row dicts, or None on error."""
+        self._state.last_query_failed = False
         job_config = bigquery.QueryJobConfig()
         if params:
             job_config.query_parameters = params
         try:
-            return self.client.query(sql, job_config=job_config).result().to_dataframe()
+            rows = self.client.query(sql, job_config=job_config).result()
+            return [_row_to_dict(row) for row in rows]
         except Exception:
+            self._state.last_query_failed = True
             logger.exception("BigQuery query failed")
             return None
 
@@ -72,14 +108,13 @@ class BigQueryClient:
             ORDER BY S.publication_rank
         """
         params = [ScalarQueryParameter("scholar_id", "STRING", scholar_id)]
-        df = self._query(sql, params)
-        if df is None:
+        rows = self._query(sql, params)
+        if rows is None:
             return None
         # Deduplicate by author_pub_id — defensive guard against potential
         # duplicates in author_paper_bridge (e.g., same paper listed twice
         # for an author due to S2 data quality issues).
-        df = df.drop_duplicates(subset=["author_pub_id"], keep="first")
-        return df.to_dict("records")
+        return _dedupe_by_pub_id(rows)
 
     def _get_author_pub_stats_gs(self, scholar_id):
         sql = f"""
@@ -100,10 +135,10 @@ class BigQueryClient:
             ORDER BY S.publication_rank
         """
         params = [ScalarQueryParameter("scholar_id", "STRING", scholar_id)]
-        df = self._query(sql, params)
-        if df is None:
+        rows = self._query(sql, params)
+        if rows is None:
             return None
-        return df.drop_duplicates(subset=["author_pub_id"], keep="first").to_dict("records")
+        return _dedupe_by_pub_id(rows)
 
     def get_author_stats(self, scholar_id):
         """Get author metrics with percentiles and PiP score.
@@ -126,10 +161,10 @@ class BigQueryClient:
             WHERE S.scholar_id = @scholar_id
         """
         params = [ScalarQueryParameter("scholar_id", "STRING", scholar_id)]
-        df = self._query(sql, params)
-        if df is None or df.empty:
+        rows = self._query(sql, params)
+        if not rows:
             return None
-        stats = df.iloc[0].to_dict()
+        stats = dict(rows[0])
         if "pip_standing_json" in stats:
             stats["pip_standing"] = _json_list(stats.pop("pip_standing_json"))
         if "field_percentiles_json" in stats:
@@ -163,10 +198,8 @@ class BigQueryClient:
             ScalarQueryParameter("author_pub_id", "STRING", author_pub_id),
             ScalarQueryParameter("current_year", "INT64", current_year),
         ]
-        df = self._query(sql, params)
-        if df is None:
-            return []
-        return df.to_dict("records")
+        rows = self._query(sql, params)
+        return rows if rows is not None else []
 
     def get_author_temporal_stats(self, scholar_id):
         """Get temporal evolution of author metrics."""
@@ -179,10 +212,8 @@ class BigQueryClient:
             ORDER BY state_year ASC
         """
         params = [ScalarQueryParameter("scholar_id", "STRING", scholar_id)]
-        df = self._query(sql, params)
-        if df is None:
-            return []
-        return df.to_dict("records")
+        rows = self._query(sql, params)
+        return rows if rows is not None else []
 
     def is_retired(self, scholar_id):
         """True when Google Scholar no longer serves this profile (gs_data.retired_profiles).
@@ -197,8 +228,8 @@ class BigQueryClient:
             WHERE scholar_id = @scholar_id
             LIMIT 1
         """
-        df = self._query(sql, [ScalarQueryParameter("scholar_id", "STRING", scholar_id)])
-        return df is not None and not df.empty
+        rows = self._query(sql, [ScalarQueryParameter("scholar_id", "STRING", scholar_id)])
+        return bool(rows)
 
     def get_author_freshness(self, scholar_id):
         """Check author existence and get last_updated timestamp.
@@ -223,7 +254,7 @@ class BigQueryClient:
                 LIMIT 1
             """
         params = [ScalarQueryParameter("scholar_id", "STRING", scholar_id)]
-        df = self._query(sql, params)
-        if df is not None and not df.empty:
-            return True, df.iloc[0].get("last_updated")
+        rows = self._query(sql, params)
+        if rows:
+            return True, rows[0].get("last_updated")
         return False, None

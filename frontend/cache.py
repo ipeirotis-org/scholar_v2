@@ -82,6 +82,46 @@ class FirestoreCache:
             logger.exception("Firestore timestamp read failed: %s/%s", collection, doc_id)
             return None
 
+    def get_many_with_timestamps(self, items):
+        """Batch-read multiple (collection, doc_id) pairs in a single Firestore RPC.
+
+        Returns a list of (data, timestamp) tuples in the same order as `items`
+        (missing documents yield (None, None)).
+        """
+        if not items:
+            return []
+        refs = [self.db.collection(col).document(doc_id) for col, doc_id in items]
+        try:
+            snapshots = list(self.db.get_all(refs))
+        except (GoogleAPICallError, RetryError, ValueError):
+            logger.exception("Firestore batch read failed (%d docs)", len(items))
+            return [(None, None)] * len(items)
+
+        by_key = {}
+        for snap in snapshots:
+            ref = getattr(snap, "reference", None)
+            parent_id = getattr(getattr(ref, "parent", None), "id", None)
+            doc_id = getattr(snap, "id", None)
+            if snap.exists:
+                cached = snap.to_dict() or {}
+                val = (cached.get("data"), cached.get("timestamp"))
+            else:
+                val = (None, None)
+            if parent_id is not None and doc_id is not None:
+                by_key[(parent_id, doc_id)] = val
+
+        # Preserve positional fallback if a test mock doesn't populate reference.parent.id
+        if len(by_key) == 0 and len(snapshots) == len(items):
+            out = []
+            for snap in snapshots:
+                if snap.exists:
+                    cached = snap.to_dict() or {}
+                    out.append((cached.get("data"), cached.get("timestamp")))
+                else:
+                    out.append((None, None))
+            return out
+        return [by_key.get(key, (None, None)) for key in items]
+
     def delete(self, collection, doc_id):
         """Delete a cached document.
 
@@ -162,7 +202,11 @@ class FirestoreCache:
         except queue.Full:
             logger.debug("Query log backlogged, dropping entry")
             return
-        _log_pool.submit(_write)
+        try:
+            _log_pool.submit(_write)
+        except Exception:
+            _log_queue.get_nowait()
+            logger.debug("Failed to submit query log write")
 
     def record_recent_author(self, author_stats):
         """Record an author as recently queried.

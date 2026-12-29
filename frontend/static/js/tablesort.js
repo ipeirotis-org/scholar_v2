@@ -16,14 +16,21 @@ function sortTable(columnIndex, tableId, isNumeric) {
         var cellA = rowA.getElementsByTagName("TD")[columnIndex];
         var cellB = rowB.getElementsByTagName("TD")[columnIndex];
 
-        var valueA = isNumeric ? parseFloat(cellA.textContent) : cellA.textContent.toLowerCase();
-        var valueB = isNumeric ? parseFloat(cellB.textContent) : cellB.textContent.toLowerCase();
-
-        if (sortStates[tableId][columnIndex] === "asc") {
-            return valueA > valueB ? 1 : -1;
-        } else {
-            return valueA < valueB ? 1 : -1;
+        if (isNumeric) {
+            var numA = parseFloat(cellA.textContent.replace(/,/g, ""));
+            var numB = parseFloat(cellB.textContent.replace(/,/g, ""));
+            var nanA = isNaN(numA);
+            var nanB = isNaN(numB);
+            if (nanA && nanB) return 0;
+            if (nanA) return 1;
+            if (nanB) return -1;
+            if (numA === numB) return 0;
+            return sortStates[tableId][columnIndex] === "asc" ? numA - numB : numB - numA;
         }
+        var strA = cellA.textContent.trim().toLowerCase();
+        var strB = cellB.textContent.trim().toLowerCase();
+        var cmp = strA.localeCompare(strB);
+        return sortStates[tableId][columnIndex] === "asc" ? cmp : -cmp;
     });
 
     var tbody = table.querySelector("tbody") || table;

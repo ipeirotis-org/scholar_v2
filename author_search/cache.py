@@ -149,9 +149,14 @@ class SearchCache:
     @staticmethod
     def _safe_doc_id(query_string):
         """Convert a query string to a safe Firestore document ID."""
-        # Firestore doc IDs can't contain / or be longer than 1500 bytes
+        # Firestore doc IDs can't contain /, exceed 1500 bytes, or use reserved names.
         safe = query_string.strip().lower().replace("/", "_")
-        if len(safe.encode("utf-8")) > 1500:
+        if (
+            not safe
+            or safe in (".", "..")
+            or (safe.startswith("__") and safe.endswith("__"))
+            or len(safe.encode("utf-8")) > 1500
+        ):
             import hashlib
             safe = hashlib.sha256(safe.encode("utf-8")).hexdigest()
         return safe

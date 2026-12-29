@@ -82,8 +82,12 @@ def download_file(release_id, dataset_name, file_url):
         # Promote temp blob to final location (atomic rename)
         bucket.rename_blob(temp_blob, blob_name)
     except Exception:
-        # Clean up partial temp blob so it doesn't pollute wildcard loads
-        temp_blob.delete(retry=None)
+        # Clean up partial temp blob so it doesn't pollute wildcard loads;
+        # ignore NotFound if the error happened before the blob was created.
+        try:
+            temp_blob.delete(retry=None)
+        except Exception:
+            pass
         raise
 
     logger.info("Completed %s", blob_name)

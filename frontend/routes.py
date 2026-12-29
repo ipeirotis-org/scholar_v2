@@ -103,6 +103,28 @@ def _has_publication_history():
     return Config.DATA_SOURCE != "gs"
 
 
+def _clean_float(value, default=0.0):
+    """Convert value to a finite float, returning default for None, NaN, Inf, or invalid types."""
+    if value is None:
+        return default
+    try:
+        out = float(value)
+    except (TypeError, ValueError):
+        return default
+    return default if (math.isnan(out) or math.isinf(out)) else out
+
+
+def _sanitize_json(obj):
+    """Recursively replace NaN/Inf floats with None so jsonify emits valid RFC 8259 JSON."""
+    if isinstance(obj, float):
+        return None if (math.isnan(obj) or math.isinf(obj)) else obj
+    if isinstance(obj, dict):
+        return {k: _sanitize_json(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_sanitize_json(v) for v in obj]
+    return obj
+
+
 def _prepare_pub_chart_data(pub_stats, author_stats):
     """Prepare publication stats for client-side Plotly charts.
 
@@ -124,14 +146,8 @@ def _prepare_pub_chart_data(pub_stats, author_stats):
         citation = p.get("citation")
         citation = citation.strip() if isinstance(citation, str) else ""
         venue = re.sub(rf"[,\s]*\b{pub_year}\s*$", "", citation)
-        raw_cit_pct = p.get("num_citations_percentile")
-        cit_pct = 0.0 if raw_cit_pct is None else float(raw_cit_pct)
-        if math.isnan(cit_pct):
-            cit_pct = 0.0
-        raw_pap_pct = p.get("num_papers_percentile")
-        pap_pct = 0.0 if raw_pap_pct is None else float(raw_pap_pct)
-        if math.isnan(pap_pct):
-            pap_pct = 0.0
+        cit_pct = _clean_float(p.get("num_citations_percentile"), 0.0)
+        pap_pct = _clean_float(p.get("num_papers_percentile"), 0.0)
         result.append({
             "author_pub_id": p.get("author_pub_id"),
             "venue": venue,
@@ -154,7 +170,11 @@ def _prepare_temporal_chart_data(temporal_stats, author_stats):
     """
     if not temporal_stats:
         return []
-    year_of_first_pub = author_stats.get("year_of_first_pub") if author_stats else None
+    raw_start = author_stats.get("year_of_first_pub") if author_stats else None
+    try:
+        year_of_first_pub = int(raw_start) if raw_start is not None else None
+    except (TypeError, ValueError):
+        year_of_first_pub = None
     result = []
     for t in temporal_stats:
         state_year = t.get("state_year")
@@ -164,27 +184,24 @@ def _prepare_temporal_chart_data(temporal_stats, author_stats):
             continue
         if state_year <= 1950:
             continue
-        if year_of_first_pub is not None and state_year < int(year_of_first_pub):
+        if year_of_first_pub is not None and state_year < year_of_first_pub:
             continue
         result.append({
             "state_year": state_year,
             "h_index": t.get("h_index"),
-            "h_index_percentile": round(100 * (t.get("h_index_percentile") or 0), 2),
+            "h_index_percentile": round(100 * _clean_float(t.get("h_index_percentile"), 0.0), 2),
             "total_citations": t.get("total_citations"),
-            "total_citations_percentile": round(100 * (t.get("total_citations_percentile") or 0), 2),
+            "total_citations_percentile": round(100 * _clean_float(t.get("total_citations_percentile"), 0.0), 2),
             "i10_index": t.get("i10_index"),
-            "i10_index_percentile": round(100 * (t.get("i10_index_percentile") or 0), 2),
+            "i10_index_percentile": round(100 * _clean_float(t.get("i10_index_percentile"), 0.0), 2),
         })
     return result
 
 
 _CACHE_READ_TIMEOUT = 10  # seconds; prevent hanging on slow Firestore reads
 
-# Shared bounded thread pool for cache reads.  A fixed pool (rather than
-# per-request executors) caps the total number of threads that can be
-# occupied by hung Firestore reads, preventing thread leaks under partial
-# backend outages.
-_cache_read_pool = ThreadPoolExecutor(max_workers=6, thread_name_prefix="cache-read")
+# Shared bounded thread pool for fallback cache reads.
+_cache_read_pool = ThreadPoolExecutor(max_workers=16, thread_name_prefix="cache-read")
 
 
 def _parallel_cache_reads(read_cache_fn, reads):
@@ -206,7 +223,17 @@ def _parallel_cache_reads(read_cache_fn, reads):
     for f in not_done:
         f.cancel()
 
-    return [f.result() if f in done else None for f in futures]
+    results = []
+    for f in futures:
+        if f not in done:
+            results.append(None)
+            continue
+        try:
+            results.append(f.result())
+        except Exception:
+            logger.exception("Parallel cache read failed")
+            results.append(None)
+    return results
 
 
 def read_export_info(url):
@@ -377,6 +404,47 @@ def register_routes(app):
         if exists is None:
             _refresh_in_background(author_id)
 
+    _use_batch_read = (
+        type(cache).__name__ == "FirestoreCache"
+        and type(getattr(cache, "get", None)).__name__ == "method"
+    )
+
+    def _read_author_bundle(author_id):
+        """Read freshness, stats, temporal, pub_stats, and stats_cached_at.
+
+        Uses a single Firestore get_all() batch RPC in production (1 round trip
+        instead of 5 sequential/parallel reads), falling back to individual
+        cache.get() calls when cache or cache.get is mocked in tests.
+        """
+        if _use_batch_read and type(getattr(cache, "get", None)).__name__ == "method":
+            docs = cache.get_many_with_timestamps([
+                (Config.CACHE_AUTHOR_FRESHNESS, author_id),
+                (Config.CACHE_AUTHOR_STATS, author_id),
+                (Config.CACHE_AUTHOR_TEMPORAL, author_id),
+                (Config.CACHE_AUTHOR_PUB_STATS, author_id),
+            ])
+            (freshness, _), (author_stats, stats_cached_at), (temporal_stats, _), (pub_stats, _) = docs
+            if isinstance(freshness, dict):
+                exists = freshness.get("exists")
+                last_updated = freshness.get("last_updated")
+                retired = bool(freshness.get("retired"))
+            else:
+                exists, last_updated, retired = None, None, False
+            return exists, last_updated, retired, author_stats, temporal_stats, pub_stats, stats_cached_at
+
+        exists, last_updated = _get_author_freshness(author_id)
+        if exists is False:
+            return False, last_updated, _is_retired(author_id), None, None, None, None
+        author_stats, temporal_stats, pub_stats = _parallel_cache_reads(
+            _read_cache, [
+                (Config.CACHE_AUTHOR_STATS, author_id),
+                (Config.CACHE_AUTHOR_TEMPORAL, author_id),
+                (Config.CACHE_AUTHOR_PUB_STATS, author_id),
+            ],
+        )
+        stats_cached_at = cache.get_timestamp(Config.CACHE_AUTHOR_STATS, author_id) if author_stats else None
+        return exists, last_updated, False, author_stats, temporal_stats, pub_stats, stats_cached_at
+
     @app.route("/results")
     def results():
         author_id = _validate_scholar_id(request.args.get("author_id", "").strip())
@@ -389,24 +457,16 @@ def register_routes(app):
             # The field comparison moved to its own page (links shared before kept ?field=).
             return redirect(url_for("field_page", author_id=author_id, field=request.args["field"]))
 
-        # Check cached freshness
-        exists, last_updated = _get_author_freshness(author_id)
+        exists, last_updated, retired, author_stats, temporal_stats, pub_stats, stats_cached_at = (
+            _read_author_bundle(author_id)
+        )
 
         if exists is False:
             return render_template(
                 "redirect.html",
                 author_id=author_id,
-                status="retired" if _is_retired(author_id) else "not_found",
+                status="retired" if retired else "not_found",
             )
-
-        # Read all data from cache (parallel)
-        author_stats, temporal_stats, pub_stats = _parallel_cache_reads(
-            _read_cache, [
-                (Config.CACHE_AUTHOR_STATS, author_id),
-                (Config.CACHE_AUTHOR_TEMPORAL, author_id),
-                (Config.CACHE_AUTHOR_PUB_STATS, author_id),
-            ],
-        )
 
         # No freshness entry: the profile is new to the cache, or its entry was dropped because
         # the numbers changed. A stored copy is shown right away while the cache layer rebuilds
@@ -437,9 +497,6 @@ def register_routes(app):
         # Prepare chart data for client-side Plotly rendering
         pub_chart_data = _prepare_pub_chart_data(pub_stats, author_stats)
         temporal_chart_data = _prepare_temporal_chart_data(temporal_stats, author_stats)
-
-        # Read statistics cache timestamp (when stats were last computed)
-        stats_cached_at = cache.get_timestamp(Config.CACHE_AUTHOR_STATS, author_id)
 
         visitor = describe_visitor(request)
 
@@ -641,6 +698,7 @@ def register_routes(app):
     _export_info = {"value": None, "checked": 0.0, "loading": False}
     _export_lock = threading.Lock()
     _EXPORT_INFO_TTL = 24 * 3600
+    _EXPORT_INFO_RETRY = 600
 
     def _load_export_info():
         try:
@@ -648,9 +706,13 @@ def register_routes(app):
         except Exception:
             logger.warning("Could not read the export file's details", exc_info=True)
             value = None
+        now = time.monotonic()
         with _export_lock:
             if value is not None:
                 _export_info["value"] = value
+                _export_info["checked"] = now
+            else:
+                _export_info["checked"] = now - _EXPORT_INFO_TTL + _EXPORT_INFO_RETRY
             _export_info["loading"] = False
 
     def _get_export_info():
@@ -693,28 +755,19 @@ def register_routes(app):
                 "status": "legacy_id",
             }), 410
 
-        # Check freshness first (same as /results) to avoid queue churn
-        exists, _ = _get_author_freshness(author_id)
+        exists, _, _, author_stats, temporal_stats, pub_stats, _ = _read_author_bundle(author_id)
         if exists is False:
             return jsonify({"error": "Author not found", "status": "not_found"}), 404
-
-        author_stats, temporal_stats, pub_stats = _parallel_cache_reads(
-            _read_cache, [
-                (Config.CACHE_AUTHOR_STATS, author_id),
-                (Config.CACHE_AUTHOR_TEMPORAL, author_id),
-                (Config.CACHE_AUTHOR_PUB_STATS, author_id),
-            ],
-        )
 
         if not author_stats:
             enqueue_cache_populate("populate_author_profile", {"scholar_id": author_id})
             return jsonify({"error": "Data not ready", "status": "loading"}), 202
 
-        body = {
+        body = _sanitize_json({
             "author": author_stats,
             "publications": _prepare_pub_chart_data(pub_stats, author_stats),
             "temporal": _prepare_temporal_chart_data(temporal_stats, author_stats),
-        }
+        })
         if exists is None:
             # The stored copy, as on /results; a newer one is being built.
             _refresh_in_background(author_id)

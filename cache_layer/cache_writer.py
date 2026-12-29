@@ -98,13 +98,14 @@ class CacheWriter:
     def delete_collection(self, collection, batch_size=500):
         """Delete all documents in a Firestore collection.
 
-        Returns the number of documents deleted.
+        Returns the number of documents deleted. Raises on Firestore error so
+        callers (e.g. CacheService._flush_cache) can report partial failures.
         """
         deleted = 0
         try:
             collection_ref = self.db.collection(collection)
             while True:
-                docs = list(collection_ref.limit(batch_size).stream())
+                docs = list(collection_ref.select([]).limit(batch_size).stream())
                 if not docs:
                     break
                 batch = self.db.batch()
@@ -117,4 +118,5 @@ class CacheWriter:
                 "Failed to delete collection %s (deleted %d so far)",
                 collection, deleted,
             )
+            raise
         return deleted
