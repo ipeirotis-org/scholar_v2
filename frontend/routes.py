@@ -981,29 +981,38 @@ def register_routes(app):
         """Query Firestore task_failures collection, newest first.
 
         Orders by last_failure descending in Firestore (single-field index,
-        no composite index needed) before bounding the scan, then filters
-        resolved entries client-side so newest unresolved failures are not
-        truncated by arbitrary document-ID order.
+        no composite index needed) and paginates with start_after until 100
+        matching entries are collected (capped at 10 pages) so resolved entries
+        cannot hide newer or older unresolved failures.
         """
         try:
             db = cache.db
-            query = (
-                db.collection("task_failures")
-                .order_by("last_failure", direction=firestore.Query.DESCENDING)
-                .limit(500)
+            page_size = 200
+            max_pages = 10
+            base_query = db.collection("task_failures").order_by(
+                "last_failure", direction=firestore.Query.DESCENDING
             )
             results = []
-            for doc in query.stream():
-                data = doc.to_dict()
-                if not show_resolved and data.get("status") == "resolved":
-                    continue
-                for ts_field in ("first_failure", "last_failure"):
-                    val = data.get(ts_field)
-                    if hasattr(val, "isoformat"):
-                        data[ts_field] = val.isoformat()
-                results.append(data)
-                if len(results) >= 100:
+            cursor = None
+            for _ in range(max_pages):
+                query = base_query.start_after(cursor) if cursor is not None else base_query
+                page = list(query.limit(page_size).stream())
+                if not page:
                     break
+                for doc in page:
+                    data = doc.to_dict()
+                    if not show_resolved and data.get("status") == "resolved":
+                        continue
+                    for ts_field in ("first_failure", "last_failure"):
+                        val = data.get(ts_field)
+                        if hasattr(val, "isoformat"):
+                            data[ts_field] = val.isoformat()
+                    results.append(data)
+                    if len(results) >= 100:
+                        break
+                if len(results) >= 100 or len(page) < page_size:
+                    break
+                cursor = page[-1]
             results.sort(key=lambda d: str(d.get("last_failure") or ""), reverse=True)
             return results
         except Exception:

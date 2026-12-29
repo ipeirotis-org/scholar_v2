@@ -992,4 +992,24 @@ class TestTaskFailures:
         assert resp.json[0]["last_failure"] == "2026-12-20T10:00:00+00:00"
         col.order_by.assert_called_once()
         assert col.order_by.call_args.args[0] == "last_failure"
-        col.order_by.return_value.limit.assert_called_once_with(500)
+        col.order_by.return_value.limit.assert_called_once_with(200)
+
+    def test_paginates_past_resolved_pages_to_collect_unresolved(self):
+        app, cache, _ = _search_app()
+        page1 = []
+        for i in range(200):
+            d = mock.MagicMock()
+            d.to_dict.return_value = {"status": "resolved", "last_failure": f"2026-12-21T00:{i:03d}"}
+            page1.append(d)
+        unresolved = mock.MagicMock()
+        unresolved.to_dict.return_value = {"status": "failed", "last_failure": "2026-12-20T00:00:00+00:00"}
+
+        base = cache.db.collection.return_value.order_by.return_value
+        base.limit.return_value.stream.return_value = page1
+        base.start_after.return_value.limit.return_value.stream.return_value = [unresolved]
+
+        resp = app.test_client().get("/api/failures")
+        assert resp.status_code == 200
+        assert len(resp.json) == 1
+        assert resp.json[0]["last_failure"] == "2026-12-20T00:00:00+00:00"
+        base.start_after.assert_called_once_with(page1[-1])
