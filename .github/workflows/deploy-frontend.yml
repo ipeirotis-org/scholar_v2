@@ -50,9 +50,9 @@ jobs:
 
     - name: Run frontend, cache_layer, and author_search tests
       run: |
-        python -m pytest frontend/tests/ -v
-        python -m pytest cache_layer/tests/ -v
-        python -m pytest author_search/tests/ -v
+        env -u DATA_SOURCE python -m pytest frontend/tests/ -v
+        env -u DATA_SOURCE python -m pytest cache_layer/tests/ -v
+        env -u DATA_SOURCE python -m pytest author_search/tests/ -v
 
   deploy-cache-layer:
     name: Build and Deploy Cache Layer
