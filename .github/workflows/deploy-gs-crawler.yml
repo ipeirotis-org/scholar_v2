@@ -83,8 +83,8 @@ jobs:
 
     - name: Run tests
       run: |
-        python -m pytest gs_crawler/tests/ -v
-        python -m pytest author_search/tests/ -v
+        env -u DATA_SOURCE python -m pytest gs_crawler/tests/ -v
+        env -u DATA_SOURCE python -m pytest author_search/tests/ -v
 
   deploy:
     name: Build and Deploy
