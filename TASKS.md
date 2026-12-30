@@ -1004,12 +1004,10 @@ Replace three schedules (weekly ingestion + quarterly distributions + daily snap
   `EXPORT_MIN_ROWS` (10,000) is not published. Each replaced file is kept under `archive/`, named by the day it was
   written: `archive/all_authors_stats.2026-11-05.csv` is the copy that matches the paper's November crawl.
   The first scheduled rewrite needs the gs-crawler deploy.
-- [ ] **Compare with another scholar** on the results page (second author's standing curve over the first).
-- [ ] **Contact address**: the site footer and help page say `panos@nyu.edu`; decide whether that or the Stern
-  address is the one to publish, and use it everywhere.
-- [ ] **/health-dashboard** is still a stub that always shows "No data available" (it is only out of the navbar).
-  Either remove the route or feed it the queue depth, the last crawl and the last percentile rebuild.
-- [ ] **Mobile chart**: the y-axis title of the standing chart is cut off at 375 px.
+- [x] **Compare with another scholar** on the results page (2026-12-29): `GET /api/author/<id>/standing`, `?compare=` URL parameter, typeahead picker, and burnt-orange second standing curve + live `PiP(τ)` legend overlay in `paper_explorer.js` and `results.html`.
+- [x] **Contact address** (2026-12-29): standardized on `panos@nyu.edu` in both footer (`base.html`) and help page (`help.html`), enforced by `test_contact_email_is_consistent_across_footer_and_help`.
+- [x] **/health-dashboard** (2026-12-29): wired to live Firestore pipeline freshness (latest featured/percentile rebuild, author search index version/timestamp, unresolved task failures), recently analyzed authors, and Cloud Tasks queue state/depth (`cache-priority`, `cache-batch`) via `frontend/queue_client.get_queues_status`.
+- [x] **Mobile chart** (2026-12-29): widened narrow standing-chart left margin (`l: 60`, `standoff: 6`) and wrapped the desktop y-axis title onto two lines (`l: 76`) so the y-axis title is never clipped at 375 px or on desktop while keeping `automargin: false` for jitter-free τ slider drags.
 
 ---
 

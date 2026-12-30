@@ -252,3 +252,149 @@ def test_refresh_works_on_freshly_booted_vm(site, monkeypatch):
     response = client.get(f"/results?author_id={AUTHOR}")
     assert response.status_code == 200
     enqueue.assert_called_once_with("populate_author_profile", {"scholar_id": AUTHOR})
+
+
+def test_standing_api_returns_ready_loading_and_errors(site):
+    client, enqueue, docs = site
+    other = "OTHER123456J"
+    docs[("v3_author_freshness", other)] = {"exists": True, "last_updated": CACHED_AT}
+    docs[("v3_author_stats", other)] = {
+        **STATS,
+        "scholar_id": other,
+        "name": "Comparison Scholar",
+        "pip_score": 0.6123,
+        "pip_standing": [0.6] * 40,
+    }
+
+    resp = client.get(f"/api/author/{other}/standing")
+    assert resp.status_code == 200
+    body = resp.get_json()
+    assert body["status"] == "ready"
+    assert body["name"] == "Comparison Scholar"
+    assert len(body["standing_curve"]) == 40
+    assert body["profile_url"].endswith(f"/results?author_id={other}")
+
+    # Uncached scholar enqueues background population for browsers and returns 202
+    browser = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/130.0"}
+    missing = "NEWNEW12345J"
+    resp2 = client.get(f"/api/author/{missing}/standing", headers=browser)
+    assert resp2.status_code == 202
+    assert resp2.get_json()["status"] == "loading"
+    assert enqueue.call_count == 1
+
+    # Bots hitting the comparison API must not trigger background crawls/enqueues
+    bot_missing = "BOTBOT12345J"
+    resp_bot = client.get(f"/api/author/{bot_missing}/standing", headers={"User-Agent": "curl/8.5.0"})
+    assert resp_bot.status_code == 202
+    assert enqueue.call_count == 1
+
+    # Stale cached profile without a curve (freshness invalidated) enqueues refresh -> 202
+    stale_nocurve = "STALE123456J"
+    docs[("v3_author_stats", stale_nocurve)] = {
+        **STATS,
+        "scholar_id": stale_nocurve,
+        "name": "Stale No Curve",
+        "pip_score": None,
+        "pip_standing": None,
+    }
+    resp_stale = client.get(f"/api/author/{stale_nocurve}/standing", headers=browser)
+    assert resp_stale.status_code == 202
+    assert resp_stale.get_json()["status"] == "loading"
+    assert enqueue.call_count == 2
+
+    # Fresh cached profile that genuinely has no standing curve -> 200 unavailable
+    fresh_nocurve = "FRESH123456J"
+    docs[("v3_author_freshness", fresh_nocurve)] = {"exists": True, "last_updated": CACHED_AT}
+    docs[("v3_author_stats", fresh_nocurve)] = {
+        **STATS,
+        "scholar_id": fresh_nocurve,
+        "name": "Fresh No Curve",
+        "pip_score": None,
+        "pip_standing": None,
+    }
+    resp_unavail = client.get(f"/api/author/{fresh_nocurve}/standing", headers=browser)
+    assert resp_unavail.status_code == 200
+    assert resp_unavail.get_json()["status"] == "unavailable"
+    assert enqueue.call_count == 2
+
+    # Retired scholar returns 404
+    gone = "GONE1234567J"
+    docs[("v3_author_freshness", gone)] = {"exists": False, "retired": True}
+    resp3 = client.get(f"/api/author/{gone}/standing")
+    assert resp3.status_code == 404
+    assert resp3.get_json()["status"] == "retired"
+
+    # Invalid and legacy S2 IDs rejected
+    assert client.get("/api/author/bad!id/standing").status_code == 400
+    assert client.get("/api/author/123456/standing").status_code == 410
+
+
+def test_results_page_renders_compare_bar_and_preloads_compare_param(site):
+    client, _, docs = site
+    docs[("v3_author_stats", AUTHOR)] = {**STATS, "pip_standing": [0.5] * 40}
+    docs[("v3_author_pub_stats", AUTHOR)] = PUBS
+    docs[("v3_author_freshness", AUTHOR)] = {"exists": True}
+    other = "OTHER123456J"
+    docs[("v3_author_freshness", other)] = {"exists": True, "last_updated": CACHED_AT}
+    docs[("v3_author_stats", other)] = {
+        **STATS,
+        "scholar_id": other,
+        "name": "Second Scholar",
+        "pip_score": 0.6400,
+        "pip_standing": [0.64] * 40,
+    }
+
+    html = client.get(f"/results?author_id={AUTHOR}&compare={other}").get_data(as_text=True)
+    assert 'id="compareBar"' in html and 'id="compareInput"' in html
+    assert "Second Scholar" in html
+    assert "&typeahead=true" in html and "&typeahead=1" not in html
+    assert 'get("compare")' in html
+
+
+def test_health_dashboard_renders_live_metrics(site):
+    from author_search.config import Config as SearchConfig
+    from frontend.cache import (
+        FEATURED_AUTHORS_COLLECTION,
+        FEATURED_AUTHORS_DOC_ID,
+        RECENT_AUTHORS_COLLECTION,
+        RECENT_AUTHORS_DOC_ID,
+    )
+
+    client, _, docs = site
+    docs[(FEATURED_AUTHORS_COLLECTION, FEATURED_AUTHORS_DOC_ID)] = [{"scholar_id": AUTHOR}]
+    docs[(RECENT_AUTHORS_COLLECTION, RECENT_AUTHORS_DOC_ID)] = [
+        {"scholar_id": AUTHOR, "name": "Recent Scholar", "pip_score": 0.7287, "pip_percentile": 0.746}
+    ]
+    docs[(SearchConfig.INDEX_COLLECTION, "meta")] = {
+        "version": int(CACHED_AT.timestamp() * 1000),
+        "parts": 11,
+        "format": "gzip-json",
+    }
+
+    fake_queues = {
+        "cache-priority": {
+            "state": "RUNNING",
+            "task_count": 100,
+            "task_count_more": True,
+            "rate_limits": {"max_dispatches_per_second": 5.0, "max_concurrent_dispatches": 10},
+        }
+    }
+    with mock.patch("frontend.routes.get_queues_status", return_value=fake_queues):
+        html = client.get("/health-dashboard").get_data(as_text=True)
+
+    assert "Pipeline Freshness" in html
+    assert "2026-12-16 06:00 UTC" in html
+    assert "Recent Scholar" in html
+    assert "cache-priority" in html
+    assert "100+" in html
+    assert "No data available." not in html
+    assert "No queue data available." not in html
+
+
+def test_contact_email_is_consistent_across_footer_and_help(site):
+    client, _, _ = site
+    for path in ("/", "/help"):
+        html = client.get(path).get_data(as_text=True)
+        assert "mailto:panos@nyu.edu" in html
+        assert "stern.nyu.edu" not in html
+

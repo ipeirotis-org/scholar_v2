@@ -75,3 +75,68 @@ def enqueue_cache_populate(request_type, payload):
     except Exception:
         logger.exception("Failed to enqueue cache task: %s", request_type)
         return False
+
+
+def get_queues_status(queue_names=None, timeout=3.0):
+    """Fetch Cloud Tasks queue state, rate limits, and bounded task counts.
+
+    Returns a dict keyed by queue name; failures for any queue degrade cleanly
+    to an ERROR entry so /health-dashboard never crashes.
+    """
+    names = list(queue_names or [Config.QUEUE_NAME_CACHE_PRIORITY, Config.QUEUE_NAME_CACHE_BATCH])
+    if not names:
+        return {}
+    try:
+        client = _get_client()
+    except Exception as exc:
+        logger.warning("Cloud Tasks client unavailable for health dashboard: %s", exc)
+        return {name: {"state": "ERROR", "error": "Cloud Tasks client unavailable"} for name in names}
+
+    status = {}
+    for name in names:
+        path = _queue_path(name)
+        try:
+            queue = client.get_queue(name=path, timeout=timeout)
+            state_obj = getattr(queue, "state", None)
+            state_name = getattr(state_obj, "name", None)
+            if isinstance(state_name, str):
+                state = state_name
+            elif isinstance(state_obj, str):
+                state = state_obj
+            else:
+                state = "UNKNOWN"
+            rl = getattr(queue, "rate_limits", None)
+            rate_limits = None
+            if rl is not None:
+                dps = getattr(rl, "max_dispatches_per_second", None)
+                conc = getattr(rl, "max_concurrent_dispatches", None)
+                if isinstance(dps, (int, float)) or isinstance(conc, (int, float)):
+                    rate_limits = {
+                        "max_dispatches_per_second": dps if isinstance(dps, (int, float)) else None,
+                        "max_concurrent_dispatches": conc if isinstance(conc, (int, float)) else None,
+                    }
+            task_count = None
+            task_count_more = False
+            try:
+                pager = client.list_tasks(
+                    request={"parent": path, "page_size": 100},
+                    timeout=timeout,
+                )
+                first_page = next(iter(pager.pages), None)
+                if first_page is not None:
+                    task_count = len(getattr(first_page, "tasks", []) or [])
+                    task_count_more = bool(getattr(first_page, "next_page_token", ""))
+                else:
+                    task_count = 0
+            except Exception as exc:
+                logger.debug("Could not count tasks in queue %s: %s", name, exc)
+            status[name] = {
+                "state": state,
+                "task_count": task_count,
+                "task_count_more": task_count_more,
+                "rate_limits": rate_limits,
+            }
+        except Exception as exc:
+            logger.warning("Could not inspect queue %s: %s", name, exc)
+            status[name] = {"state": "ERROR", "error": type(exc).__name__}
+    return status

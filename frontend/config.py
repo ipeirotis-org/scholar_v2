@@ -44,6 +44,7 @@ class Config:
     # Cloud Tasks
     QUEUE_LOCATION = os.environ.get("QUEUE_LOCATION", "northamerica-northeast1")
     QUEUE_NAME_CACHE_PRIORITY = os.environ.get("QUEUE_NAME_CACHE_PRIORITY", "cache-priority")
+    QUEUE_NAME_CACHE_BATCH = os.environ.get("QUEUE_NAME_CACHE_BATCH", "cache-batch")
 
     # Cache Layer service
     CACHE_LAYER_URL = os.environ.get("CACHE_LAYER_URL", "")

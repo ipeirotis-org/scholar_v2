@@ -1488,6 +1488,104 @@ th[aria-sort="descending"] .th-sort::after { content: " \2193"; }
     margin-bottom: 0;
 }
 
+/* Scholar comparison overlay bar on /results */
+.compare-bar {
+    margin: 0 0 0.85rem;
+}
+
+.compare-bar[hidden] {
+    display: none !important;
+}
+
+.compare-search-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+}
+
+.compare-label {
+    margin: 0;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--ink);
+    white-space: nowrap;
+}
+
+.compare-field {
+    position: relative;
+    flex: 0 1 18rem;
+    min-width: 12rem;
+}
+
+.compare-field .autocomplete-dropdown {
+    z-index: 30;
+}
+
+.compare-status {
+    min-height: 1.2em;
+}
+
+.compare-active {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem 1rem;
+    margin-top: 0.55rem;
+    padding: 0.45rem 0.75rem;
+    background: var(--background-light);
+    border: 1px solid var(--hairline);
+    border-radius: var(--border-radius);
+    font-size: 0.86rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.compare-active[hidden] {
+    display: none !important;
+}
+
+.compare-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.compare-swatch {
+    display: inline-block;
+    width: 16px;
+    height: 3px;
+    border-radius: 2px;
+    flex-shrink: 0;
+}
+
+.compare-swatch-primary {
+    background: var(--nyu-violet);
+}
+
+.compare-swatch-other {
+    background: #c85a17;
+}
+
+.compare-legend-link {
+    font-weight: 600;
+}
+
+.compare-clear {
+    margin-left: auto;
+    padding: 0 0.25rem;
+    font-size: 0.84rem;
+    color: var(--ink-muted, var(--text-muted));
+}
+
+@media (max-width: 575.98px) {
+    .compare-field {
+        flex: 1 1 100%;
+    }
+    .compare-clear {
+        margin-left: 0;
+    }
+}
+
 /* ------------------------------------------------------------------
    Data page, dataset dashboard, and citation block
    ------------------------------------------------------------------ */

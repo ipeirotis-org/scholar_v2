@@ -43,7 +43,7 @@ from frontend.cache import (
 )
 from frontend.config import Config
 from frontend.formatting import build_standing, citation_text, field_comparison, percentile_text, score_text
-from frontend.queue_client import enqueue_cache_populate
+from frontend.queue_client import enqueue_cache_populate, get_queues_status
 from frontend.visitor import VIEW_MIN_SECONDS, describe_visitor, is_read_by_person, view_token
 
 logger = logging.getLogger(__name__)
@@ -540,6 +540,37 @@ def register_routes(app) -> None:
         except Exception:
             logger.debug("Failed to log profile view for %s", author_id)
 
+        def _standing_payload(sid, raw_stats):
+            if not raw_stats:
+                return None
+            st = build_standing(raw_stats, Config.DATA_SOURCE)
+            curve = st.get("standing_curve")
+            if not curve or len(curve) != 40:
+                return None
+            return _sanitize_json({
+                "author_id": sid,
+                "name": st["name"],
+                "affiliation": raw_stats.get("affiliation") or "",
+                "year_of_first_pub": raw_stats.get("year_of_first_pub"),
+                "pip_score": st.get("pip_score"),
+                "pip_score_percentile": raw_stats.get("pip_score_percentile"),
+                "pip_percentile_text": st.get("pip_ordinal") or "",
+                "hindex": raw_stats.get("hindex"),
+                "citedby": raw_stats.get("citedby"),
+                "standing_curve": curve,
+                "profile_url": url_for("results", author_id=sid),
+            })
+
+        compare_id = _validate_scholar_id(request.args.get("compare", "").strip())
+        compare_author = None
+        if compare_id and compare_id != author_id and not is_legacy_s2_id(compare_id):
+            compare_stats = _read_cache(Config.CACHE_AUTHOR_STATS, compare_id)
+            compare_author = _standing_payload(compare_id, compare_stats)
+            if compare_author:
+                _refresh_if_stale(compare_id)
+        else:
+            compare_id = None
+
         standing = build_standing(author_stats, Config.DATA_SOURCE)
         return render_template(
             "results.html",
@@ -554,7 +585,68 @@ def register_routes(app) -> None:
             refreshing=refreshing,
             recent_token=recent_token,
             recent_dwell_ms=VIEW_MIN_SECONDS * 1000,
+            compare_author=compare_author,
+            compare_id=compare_id,
         )
+
+    @app.route("/api/author/<author_id>/standing")
+    def api_author_standing(author_id):
+        """Return a scholar's cached standing curve for side-by-side comparison on /results.
+
+        Reads Firestore cache only; if the profile is not yet cached, enqueues a
+        rate-limited background cache population and returns 202 so the browser
+        can poll briefly.
+        """
+        author_id = _validate_scholar_id(author_id.strip())
+        if not author_id:
+            return jsonify({"status": "error", "message": "Invalid author ID"}), 400
+        if is_legacy_s2_id(author_id):
+            return jsonify({"status": "error", "message": "Legacy author ID"}), 410
+
+        visitor = describe_visitor(request)
+        author_stats = _read_cache(Config.CACHE_AUTHOR_STATS, author_id)
+        if author_stats:
+            st = build_standing(author_stats, Config.DATA_SOURCE)
+            curve = st.get("standing_curve")
+            if curve and len(curve) == 40:
+                if not visitor["bot"]:
+                    _refresh_if_stale(author_id)
+                return jsonify(_sanitize_json({
+                    "status": "ready",
+                    "author_id": author_id,
+                    "name": st["name"],
+                    "affiliation": author_stats.get("affiliation") or "",
+                    "year_of_first_pub": author_stats.get("year_of_first_pub"),
+                    "pip_score": st.get("pip_score"),
+                    "pip_score_percentile": author_stats.get("pip_score_percentile"),
+                    "pip_percentile_text": st.get("pip_ordinal") or "",
+                    "hindex": author_stats.get("hindex"),
+                    "citedby": author_stats.get("citedby"),
+                    "standing_curve": curve,
+                    "profile_url": url_for("results", author_id=author_id),
+                })), 200
+            exists, _ = _get_author_freshness(author_id)
+            if exists is False:
+                status = "retired" if _is_retired(author_id) else "not_found"
+                return jsonify({"status": status, "author_id": author_id}), 404
+            if exists is None or (Config.DATA_SOURCE == "gs" and "pip_score" not in author_stats):
+                if not visitor["bot"]:
+                    _refresh_in_background(author_id)
+                return jsonify({"status": "loading", "author_id": author_id}), 202
+            return jsonify({
+                "status": "unavailable",
+                "author_id": author_id,
+                "name": st["name"],
+            }), 200
+
+        exists, _ = _get_author_freshness(author_id)
+        if exists is False:
+            status = "retired" if _is_retired(author_id) else "not_found"
+            return jsonify({"status": status, "author_id": author_id}), 404
+
+        if not visitor["bot"]:
+            _refresh_in_background(author_id)
+        return jsonify({"status": "loading", "author_id": author_id}), 202
 
     @app.route("/api/recent_author", methods=["POST"])
     def api_recent_author():
@@ -1112,8 +1204,60 @@ def register_routes(app) -> None:
 
     @app.route("/health-dashboard")
     def health_dashboard():
-        """System health dashboard — simplified for S2 data pipeline."""
-        return render_template("health.html", data={})
+        """System health dashboard backed by Firestore metadata and Cloud Tasks status."""
+        def _fmt_ts(ts):
+            if isinstance(ts, datetime.datetime):
+                return ts.strftime("%Y-%m-%d %H:%M UTC")
+            if isinstance(ts, str) and ts.strip():
+                return ts.strip()[:19]
+            return None
+
+        recent_raw = cache.get(RECENT_AUTHORS_COLLECTION, RECENT_AUTHORS_DOC_ID)
+        recent_authors = []
+        if isinstance(recent_raw, list):
+            for entry in recent_raw:
+                if isinstance(entry, dict) and entry.get("scholar_id") and not is_legacy_s2_id(entry.get("scholar_id")):
+                    recent_authors.append(entry)
+
+        featured_ts = cache.get_timestamp(FEATURED_AUTHORS_COLLECTION, FEATURED_AUTHORS_DOC_ID)
+        recent_ts = cache.get_timestamp(RECENT_AUTHORS_COLLECTION, RECENT_AUTHORS_DOC_ID)
+
+        index_version = None
+        index_updated_at = None
+        try:
+            from author_search.config import Config as SearchConfig
+            index_meta = cache.get(SearchConfig.INDEX_COLLECTION, "meta")
+            if isinstance(index_meta, dict):
+                index_version = index_meta.get("version")
+                if index_version is not None:
+                    try:
+                        # Packed index versions are millisecond epoch timestamps.
+                        index_dt = datetime.datetime.fromtimestamp(
+                            int(index_version) / 1000.0, tz=datetime.timezone.utc
+                        )
+                        index_updated_at = _fmt_ts(index_dt)
+                    except (TypeError, ValueError, OSError):
+                        index_updated_at = None
+            if index_updated_at is None:
+                index_updated_at = _fmt_ts(cache.get_timestamp(SearchConfig.INDEX_COLLECTION, "meta"))
+        except Exception:
+            logger.debug("Could not read author search index metadata for health dashboard")
+
+        unresolved_failures = len(_get_task_failures(show_resolved=False))
+        queues = get_queues_status()
+
+        data = {
+            "freshness": {
+                "featured_rebuilt_at": _fmt_ts(featured_ts),
+                "index_updated_at": index_updated_at,
+                "index_version": index_version,
+                "recent_updated_at": _fmt_ts(recent_ts),
+                "unresolved_failures": unresolved_failures,
+            },
+            "recent_analyzed_authors": recent_authors,
+            "queues": queues,
+        }
+        return render_template("health.html", data=data)
 
     @app.route("/api/health")
     def api_health():
