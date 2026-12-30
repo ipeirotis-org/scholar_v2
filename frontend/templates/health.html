@@ -9,6 +9,42 @@
         {% if data_source == "gs" %}Data sourced from Google Scholar profiles (rolling refresh).{% else %}Data sourced from Semantic Scholar bulk datasets (updated weekly).{% endif %}
     </p>
 
+    {% if data.freshness %}
+    <!-- Pipeline Freshness -->
+    <div class="row mt-4">
+        <div class="col-12 mb-4">
+            <div class="card">
+                <div class="card-header bg-violet text-white">
+                    <strong>Pipeline Freshness</strong>
+                </div>
+                <div class="card-body">
+                    <dl class="row mb-0">
+                        <dt class="col-sm-4">Latest percentile &amp; featured rebuild</dt>
+                        <dd class="col-sm-8">{{ data.freshness.featured_rebuilt_at or 'Unavailable' }}</dd>
+                        <dt class="col-sm-4">Author search index</dt>
+                        <dd class="col-sm-8">
+                            {% if data.freshness.index_updated_at %}
+                            {{ data.freshness.index_updated_at }}
+                            {% if data.freshness.index_version %}<span class="text-muted">(version {{ data.freshness.index_version }})</span>{% endif %}
+                            {% else %}
+                            Unavailable
+                            {% endif %}
+                        </dd>
+                        <dt class="col-sm-4">Recent authors updated</dt>
+                        <dd class="col-sm-8">{{ data.freshness.recent_updated_at or 'Unavailable' }}</dd>
+                        <dt class="col-sm-4">Unresolved cache task failures</dt>
+                        <dd class="col-sm-8">
+                            <strong>{{ data.freshness.unresolved_failures }}{{ "+" if data.freshness.unresolved_failures >= 100 else "" }}</strong>
+                            &middot; <a href="{{ url_for('admin_failures') }}">View failures</a>
+                            &middot; <a href="{{ url_for('admin_query_log') }}">View query log</a>
+                        </dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
     <!-- Recently Analyzed Authors -->
     <div class="row mt-4">
         <div class="col-12 mb-4">
@@ -105,7 +141,7 @@
                                 </td>
                                 <td class="text-right">
                                     {% if q.task_count is defined and q.task_count is not none %}
-                                    <strong>{{ "{:,}".format(q.task_count) }}</strong>
+                                    <strong>{{ "{:,}".format(q.task_count) }}{{ "+" if q.task_count_more else "" }}</strong>
                                     {% else %}
                                     -
                                     {% endif %}

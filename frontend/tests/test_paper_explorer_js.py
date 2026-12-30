@@ -287,6 +287,89 @@ const papers = [
     exp.setView('standing');
     assert.strictEqual(exp.state.view, 'pip');
 }
+
+// 3. Mobile (375 px) standing chart margin & title prevent y-axis title clipping
+{
+    const { win, byId, plotlyCalls } = buildDom(true);
+    win.innerWidth = 375;
+    byId.paperChart.clientWidth = 345;
+    const exp = win.initPaperExplorer(papers, {
+        sectionId: 'explore', chartId: 'paperChart', panelId: 'paperPanel',
+        listId: 'paperList', listMoreId: 'paperListMore', listNoteId: 'paperListNote',
+        findingId: 'exploreFinding', tauControlsId: 'tauControls',
+        authorId: 'abc123def456', authorName: 'Ada Lovelace',
+        pipScore: 0.3100, pipAucScore: 0.5421, standingCurve: curve,
+        startYear: 2015, dataSource: 'gs'
+    });
+    assert.strictEqual(exp.narrow, true);
+    const mobileLayout = plotlyCalls[plotlyCalls.length - 1].layout;
+    assert(mobileLayout.margin.l >= 58, 'narrow standing left margin should leave headroom for y-axis title');
+    assert.strictEqual(mobileLayout.yaxis.title.text, 'Peer standing g(θ)');
+}
+
+// 4. Second-scholar comparison overlay on the standing curve
+{
+    const { win, byId, plotlyCalls } = buildDom(true);
+    const compareBar = makeNode('div', 'compareBar');
+    const compareActive = makeNode('div', 'compareActive');
+    compareActive.hidden = true;
+    byId.compareBar = compareBar;
+    byId.compareActive = compareActive;
+    byId.explore.appendChild(compareBar);
+    byId.explore.appendChild(compareActive);
+
+    const otherCurve = Array.from({ length: 40 }, (_, j) => Number((0.8 - j * 0.01).toFixed(4)));
+    const exp = win.initPaperExplorer(papers, {
+        sectionId: 'explore', chartId: 'paperChart', panelId: 'paperPanel',
+        listId: 'paperList', listMoreId: 'paperListMore', listNoteId: 'paperListNote',
+        findingId: 'exploreFinding', tauControlsId: 'tauControls',
+        compareBarId: 'compareBar', compareActiveId: 'compareActive',
+        authorId: 'abc123def456', authorName: 'Ada Lovelace',
+        pipScore: 0.3100, pipAucScore: 0.5421, standingCurve: curve,
+        startYear: 2015, dataSource: 'gs'
+    });
+    assert.strictEqual(compareBar.hidden, false);
+    assert.strictEqual(compareActive.hidden, true);
+    assert.strictEqual(plotlyCalls[plotlyCalls.length - 1].data.length, 8);
+
+    const applied = exp.setComparison({
+        author_id: 'other1234567',
+        name: 'Alan <Turing>',
+        year_of_first_pub: 1936,
+        pip_score: 0.5050,
+        profile_url: '/results?author_id=other1234567',
+        standing_curve: otherCurve
+    });
+    assert.strictEqual(applied, true);
+    assert.strictEqual(compareActive.hidden, false);
+    assert(compareActive.textContent.includes('Alan <Turing>'));
+    assert(compareActive.textContent.includes('started 1936'));
+    assert(compareActive.textContent.includes('PiP 0.5050'));
+
+    const withComp = plotlyCalls[plotlyCalls.length - 1];
+    assert.strictEqual(withComp.data.length, 10);
+    assert.strictEqual(withComp.layout.shapes.length, 4);
+    const hoverJson = JSON.stringify(withComp.data);
+    assert(!hoverJson.includes('Alan <Turing>'));
+    assert(hoverJson.includes('Alan &lt;Turing&gt;'));
+
+    // Shifting tau updates both scholars' readouts live
+    exp.setTau(0.75);
+    assert(compareActive.textContent.includes('Mean (τ=0.750)'));
+    assert(compareActive.textContent.includes('0.4550'));
+
+    // Switching away from standing hides comparison bar; returning restores it
+    exp.setView('year');
+    assert.strictEqual(compareBar.hidden, true);
+    exp.setView('standing');
+    assert.strictEqual(compareBar.hidden, false);
+
+    // Clearing comparison removes overlay traces and hides legend pill
+    exp.clearComparison();
+    assert.strictEqual(compareActive.hidden, true);
+    assert.strictEqual(plotlyCalls[plotlyCalls.length - 1].data.length, 8);
+    assert.strictEqual(plotlyCalls[plotlyCalls.length - 1].layout.shapes.length, 3);
+}
 """
     proc = subprocess.run(
         ["node", "-e", harness, JS_PATH],

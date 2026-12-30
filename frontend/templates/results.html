@@ -108,6 +108,20 @@
                 </div>
             </div>
         </details>
+        <div class="compare-bar" id="compareBar" role="region" aria-label="Compare with another scholar">
+            <div class="compare-search-row">
+                <label class="compare-label" for="compareInput">Compare with another scholar</label>
+                <div class="compare-field">
+                    <input type="text" id="compareInput" class="form-control form-control-sm"
+                           placeholder="Type a scholar's name..." autocomplete="off"
+                           aria-controls="compareDropdown" aria-expanded="false">
+                    <div class="autocomplete-dropdown" id="compareDropdown"
+                         role="listbox" aria-label="Scholar comparison suggestions"></div>
+                </div>
+                <span class="compare-status text-muted small" id="compareStatus" role="status" aria-live="polite"></span>
+            </div>
+            <div class="compare-active" id="compareActive" hidden></div>
+        </div>
         {% endif %}
         <div class="row">
             <div class="col-lg-8">
@@ -313,7 +327,23 @@ var pubChartData = {{ pub_chart_data | tojson }};
 var temporalChartData = {{ temporal_chart_data | tojson }};
 
 if (pubChartData && pubChartData.length > 0) {
-    initPaperExplorer(pubChartData, {
+    var currentAuthorId = {{ author_id | tojson }};
+    var initialCompare = {{ compare_author | tojson }};
+    var initialCompareId = {{ compare_id | tojson }};
+
+    function syncCompareUrl(otherId) {
+        if (!window.history || !window.history.replaceState) { return; }
+        try {
+            var u = new URL(window.location.href);
+            if (otherId) { u.searchParams.set("compare", otherId); }
+            else { u.searchParams.delete("compare"); }
+            window.history.replaceState(null, "", u.toString());
+        } catch (e) {}
+    }
+
+    var cancelComparisonLoad = null;
+
+    var paperExplorer = initPaperExplorer(pubChartData, {
         sectionId: 'explore',
         chartId: 'paperChart',
         panelId: 'paperPanel',
@@ -323,7 +353,18 @@ if (pubChartData && pubChartData.length > 0) {
         findingId: 'exploreFinding',
         findingDetailId: 'exploreFormal',
         tauControlsId: 'tauControls',
-        authorId: {{ author_id | tojson }},
+        compareBarId: 'compareBar',
+        compareActiveId: 'compareActive',
+        initialComparison: initialCompare,
+        onComparisonChange: function (comp) {
+            if (!comp && typeof cancelComparisonLoad === "function") {
+                cancelComparisonLoad();
+            }
+            syncCompareUrl(comp ? comp.authorId : null);
+            var st = document.getElementById("compareStatus");
+            if (st && !comp) { st.textContent = ""; }
+        },
+        authorId: currentAuthorId,
         authorName: {{ standing.name | tojson }},
         pipScore: {{ standing.pip_score | tojson }},
         pipAucScore: {{ standing.pip_auc_score | tojson }},
@@ -331,6 +372,165 @@ if (pubChartData && pubChartData.length > 0) {
         startYear: {{ stats.get('year_of_first_pub') | tojson }},
         dataSource: {{ data_source | tojson }}
     });
+
+    (function () {
+        var input = document.getElementById("compareInput");
+        var dropdown = document.getElementById("compareDropdown");
+        var statusEl = document.getElementById("compareStatus");
+        if (!paperExplorer || !input || !dropdown || !window.fetch) { return; }
+
+        var debounceTimer = null;
+        var searchSeq = 0;
+        var loadSeq = 0;
+        var activeIdx = -1;
+        var currentMatches = [];
+        cancelComparisonLoad = function () { loadSeq += 1; };
+
+        function setStatus(msg) {
+            if (statusEl) { statusEl.textContent = msg || ""; }
+        }
+
+        function closeDropdown() {
+            dropdown.classList.remove("show");
+            dropdown.textContent = "";
+            input.setAttribute("aria-expanded", "false");
+            activeIdx = -1;
+            currentMatches = [];
+        }
+
+        function highlight(idx) {
+            var items = dropdown.querySelectorAll(".autocomplete-item");
+            Array.prototype.forEach.call(items, function (el, i) {
+                el.classList.toggle("active", i === idx);
+            });
+            activeIdx = idx;
+        }
+
+        function loadComparison(scholarId, label, triesLeft, seq) {
+            if (seq !== loadSeq) { return; }
+            fetch("/api/author/" + encodeURIComponent(scholarId) + "/standing", { cache: "no-store" })
+                .then(function (r) { return r.json().then(function (d) { return { status: r.status, data: d }; }); })
+                .then(function (res) {
+                    if (seq !== loadSeq) { return; }
+                    var d = res.data || {};
+                    if (res.status === 200 && d.status === "ready") {
+                        paperExplorer.setComparison(d);
+                        syncCompareUrl(scholarId);
+                        setStatus("");
+                        input.value = "";
+                    } else if (res.status === 202 && d.status === "loading" && triesLeft > 0) {
+                        setStatus("Computing statistics for " + (label || scholarId) + "…");
+                        setTimeout(function () {
+                            loadComparison(scholarId, label, triesLeft - 1, seq);
+                        }, 2500);
+                    } else if (d.status === "unavailable") {
+                        setStatus("Standing curve is not available for " + (d.name || label || scholarId) + ".");
+                    } else if (d.status === "loading") {
+                        setStatus("Still computing statistics for " + (label || scholarId) + ". Try again in a moment.");
+                    } else {
+                        setStatus("Could not load profile for comparison.");
+                    }
+                })
+                .catch(function () {
+                    if (seq === loadSeq) { setStatus("Could not load comparison right now."); }
+                });
+        }
+
+        function pickAuthor(author) {
+            closeDropdown();
+            if (!author || !author.scholar_id) { return; }
+            loadSeq += 1;
+            setStatus("Loading " + (author.name || author.scholar_id) + "…");
+            loadComparison(author.scholar_id, author.name, 8, loadSeq);
+        }
+
+        function renderDropdown(matches) {
+            dropdown.textContent = "";
+            currentMatches = matches;
+            activeIdx = -1;
+            if (!matches.length) {
+                closeDropdown();
+                return;
+            }
+            matches.forEach(function (author, idx) {
+                var item = document.createElement("div");
+                item.className = "autocomplete-item";
+                item.setAttribute("role", "option");
+                var nameEl = document.createElement("div");
+                nameEl.className = "author-name";
+                nameEl.textContent = author.name || author.scholar_id;
+                item.appendChild(nameEl);
+                var meta = [];
+                if (author.affiliation) { meta.push(author.affiliation); }
+                if (author.citedby) { meta.push(Number(author.citedby).toLocaleString("en-US") + " citations"); }
+                if (meta.length) {
+                    var subEl = document.createElement("div");
+                    subEl.className = "author-affiliation";
+                    subEl.textContent = meta.join(" · ");
+                    item.appendChild(subEl);
+                }
+                item.addEventListener("mousedown", function (e) {
+                    e.preventDefault();
+                    pickAuthor(author);
+                });
+                item.addEventListener("mouseenter", function () { highlight(idx); });
+                dropdown.appendChild(item);
+            });
+            dropdown.classList.add("show");
+            input.setAttribute("aria-expanded", "true");
+        }
+
+        input.addEventListener("input", function () {
+            clearTimeout(debounceTimer);
+            var q = input.value.trim();
+            if (q.length < 2) {
+                closeDropdown();
+                return;
+            }
+            var seq = ++searchSeq;
+            debounceTimer = setTimeout(function () {
+                fetch("/get_similar_authors?author_name=" + encodeURIComponent(q) + "&typeahead=1")
+                    .then(function (r) { return r.ok ? r.json() : []; })
+                    .then(function (list) {
+                        if (seq !== searchSeq || !Array.isArray(list)) { return; }
+                        var filtered = list.filter(function (a) {
+                            return a && a.scholar_id && a.scholar_id !== currentAuthorId;
+                        }).slice(0, 8);
+                        renderDropdown(filtered);
+                    })
+                    .catch(function () { if (seq === searchSeq) { closeDropdown(); } });
+            }, 220);
+        });
+
+        input.addEventListener("keydown", function (e) {
+            if (!currentMatches.length) { return; }
+            if (e.key === "ArrowDown") {
+                e.preventDefault();
+                highlight((activeIdx + 1) % currentMatches.length);
+            } else if (e.key === "ArrowUp") {
+                e.preventDefault();
+                highlight((activeIdx - 1 + currentMatches.length) % currentMatches.length);
+            } else if (e.key === "Enter" && activeIdx >= 0) {
+                e.preventDefault();
+                pickAuthor(currentMatches[activeIdx]);
+            } else if (e.key === "Escape") {
+                closeDropdown();
+            }
+        });
+
+        document.addEventListener("click", function (e) {
+            if (!input.contains(e.target) && !dropdown.contains(e.target)) {
+                closeDropdown();
+            }
+        });
+
+        // If ?compare=<id> was in the URL and wasn't cached yet, fetch it now.
+        if (initialCompareId && !initialCompare) {
+            loadSeq += 1;
+            setStatus("Loading comparison…");
+            loadComparison(initialCompareId, initialCompareId, 8, loadSeq);
+        }
+    })();
 }
 
 if (temporalChartData && temporalChartData.length > 0) {

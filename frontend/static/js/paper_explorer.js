@@ -38,6 +38,8 @@
         reference: '#330662',
         grid: '#ececec',
         areaFill: 'rgba(87, 6, 140, 0.12)',
+        compare: '#c85a17',
+        compareUncounted: '#dba580',
         surface: '#ffffff'
     };
     // Highest first. A work belongs to the first tier whose min it reaches;
@@ -152,11 +154,17 @@
         this.tauSlider = document.getElementById('tauSlider');
         this.tauReadout = document.getElementById('tauReadout');
         this.tauScoreReadout = document.getElementById('tauScoreReadout');
+        this.compareBar = opts.compareBarId ? document.getElementById(opts.compareBarId) : null;
+        this.compareActive = opts.compareActiveId ? document.getElementById(opts.compareActiveId) : null;
 
         this.standingCurve = (Array.isArray(opts.standingCurve) && opts.standingCurve.length === 40)
             ? opts.standingCurve.map(function (v) { return Math.max(0, Math.min(1, Number(v) || 0)); })
             : null;
         this.hasStanding = Boolean(this.standingCurve);
+        this.comparison = null;
+        if (opts.initialComparison) {
+            this._applyComparisonData(opts.initialComparison);
+        }
 
         var papers = rawPapers.map(function (p, i) {
             var pct = Number(p.num_citations_percentile) || 0;
@@ -305,10 +313,126 @@
         this._tauScoreNodes = { scoreVal: scoreVal, countVal: countVal };
     };
 
+    PaperExplorer.prototype._applyComparisonData = function (comp) {
+        var raw = comp && (comp.standingCurve || comp.standing_curve);
+        if (!Array.isArray(raw) || raw.length !== 40) {
+            this.comparison = null;
+            return false;
+        }
+        var score = comp.pipScore !== undefined ? comp.pipScore : comp.pip_score;
+        var startYear = comp.startYear !== undefined ? comp.startYear : comp.year_of_first_pub;
+        this.comparison = {
+            authorId: comp.authorId || comp.author_id || '',
+            name: comp.name || 'Comparison scholar',
+            startYear: (startYear !== null && startYear !== undefined && isFinite(Number(startYear)))
+                ? Number(startYear) : null,
+            pipScore: (score !== null && score !== undefined && isFinite(Number(score)))
+                ? Number(score) : null,
+            pipPercentileText: comp.pipPercentileText || comp.pip_percentile_text || '',
+            profileUrl: comp.profileUrl || comp.profile_url || '',
+            standingCurve: raw.map(function (v) { return Math.max(0, Math.min(1, Number(v) || 0)); })
+        };
+        return true;
+    };
+
+    PaperExplorer.prototype._comparisonPipAtTau = function (k) {
+        if (!this.comparison) return null;
+        if (k === 20 && this.comparison.pipScore !== null) {
+            return this.comparison.pipScore;
+        }
+        var sum = 0;
+        for (var j = k; j < 40; j++) sum += this.comparison.standingCurve[j];
+        return sum / (40 - k);
+    };
+
+    PaperExplorer.prototype._syncCompareUi = function () {
+        if (this.compareBar) {
+            this.compareBar.hidden = (this.state.view !== 'standing' || !this.hasStanding);
+        }
+        if (!this.compareActive) return;
+        this.compareActive.textContent = '';
+        if (!this.comparison || !this.hasStanding) {
+            this.compareActive.hidden = true;
+            return;
+        }
+        var k = this._tauClass();
+        var primaryPip = this._pipAtTau(k);
+        var compPip = this._comparisonPipAtTau(k);
+        var tauLabel = k === 20 ? 'PiP' : ('Mean (τ=' + fmtTau(k / 40) + ')');
+
+        // Primary author legend item
+        var primaryItem = el('span', 'compare-legend-item');
+        var primarySwatch = el('span', 'compare-swatch compare-swatch-primary');
+        primarySwatch.setAttribute('aria-hidden', 'true');
+        primaryItem.appendChild(primarySwatch);
+        primaryItem.appendChild(el('strong', null, this.opts.authorName || 'This scholar'));
+        if (primaryPip !== null) {
+            primaryItem.appendChild(document.createTextNode(' · ' + tauLabel + ' ' + primaryPip.toFixed(4)));
+        }
+        this.compareActive.appendChild(primaryItem);
+
+        // Comparison author legend item
+        var compItem = el('span', 'compare-legend-item');
+        var compSwatch = el('span', 'compare-swatch compare-swatch-other');
+        compSwatch.setAttribute('aria-hidden', 'true');
+        compItem.appendChild(compSwatch);
+        var safeUrl = (typeof this.comparison.profileUrl === 'string' &&
+            this.comparison.profileUrl.charAt(0) === '/' &&
+            this.comparison.profileUrl.charAt(1) !== '/')
+            ? this.comparison.profileUrl : '';
+        if (safeUrl) {
+            var link = el('a', 'compare-legend-link', this.comparison.name);
+            link.href = safeUrl;
+            compItem.appendChild(link);
+        } else {
+            compItem.appendChild(el('strong', null, this.comparison.name));
+        }
+        var metaParts = [];
+        if (this.comparison.startYear) metaParts.push('started ' + this.comparison.startYear);
+        if (compPip !== null) metaParts.push(tauLabel + ' ' + compPip.toFixed(4));
+        if (metaParts.length) {
+            compItem.appendChild(document.createTextNode(' · ' + metaParts.join(' · ')));
+        }
+        this.compareActive.appendChild(compItem);
+
+        var self = this;
+        var clearBtn = el('button', 'btn btn-link btn-sm compare-clear', '× Clear');
+        clearBtn.type = 'button';
+        clearBtn.id = 'compareClear';
+        clearBtn.setAttribute('aria-label', 'Clear comparison with ' + this.comparison.name);
+        clearBtn.addEventListener('click', function () {
+            self.clearComparison();
+            if (typeof self.opts.onComparisonChange === 'function') {
+                self.opts.onComparisonChange(null);
+            }
+        });
+        this.compareActive.appendChild(clearBtn);
+        this.compareActive.hidden = false;
+    };
+
+    PaperExplorer.prototype.setComparison = function (comp) {
+        if (!this.hasStanding || !this._applyComparisonData(comp)) return false;
+        this._syncCompareUi();
+        if (this.state.view === 'standing') {
+            this.renderChart();
+        }
+        return true;
+    };
+
+    PaperExplorer.prototype.clearComparison = function () {
+        this.comparison = null;
+        this._syncCompareUi();
+        if (this.state.view === 'standing') {
+            this.renderChart();
+        }
+    };
+
     PaperExplorer.prototype._syncTauUi = function () {
-        if (!this.tauControls) return;
-        this.tauControls.hidden = (this.state.view !== 'standing');
-        if (!this.hasStanding) return;
+        if (this.tauControls) {
+            this.tauControls.hidden = (this.state.view !== 'standing');
+        }
+        this._syncCompareUi();
+        if (!this.tauControls || !this.hasStanding) return;
         var k = this._tauClass();
         var tau = k / 40;
         var pipTau = this._pipAtTau(k);
@@ -524,7 +648,7 @@
             font: { family: 'Montserrat, sans-serif', size: this.narrow ? 11 : 12, color: COLOR.ink },
             paper_bgcolor: 'rgba(0,0,0,0)',
             plot_bgcolor: 'rgba(0,0,0,0)',
-            margin: { t: this.touch ? 16 : 34, r: this.narrow ? 12 : 24, b: 56, l: this.narrow ? 48 : 64 },
+            margin: { t: this.touch ? 16 : 34, r: this.narrow ? 12 : 24, b: 56, l: this.narrow ? 56 : 64 },
             hovermode: 'closest',
             hoverdistance: 24,
             hoverlabel: {
@@ -629,6 +753,9 @@
         var narrow = this.narrow;
 
         var layout = this._baseLayout();
+        // Extra left margin so the rotated y-axis title is never clipped at 375 px (narrow)
+        // or with the two-line desktop title, while keeping automargin=false to avoid slider jitter.
+        layout.margin.l = narrow ? 60 : 76;
         layout.uirevision = 'standing';
         layout.xaxis = {
             title: {
@@ -649,8 +776,8 @@
         layout.yaxis = {
             title: {
                 text: narrow ? 'Peer standing g(θ)'
-                             : 'Standing among cohort peers g(θ) (% with fewer works ≥ θ, ties count half)',
-                standoff: 8
+                             : 'Standing among cohort peers g(θ)<br>(% with fewer works ≥ θ, ties half)',
+                standoff: narrow ? 6 : 8
             },
             range: [0, 100],
             autorange: false,
@@ -710,6 +837,55 @@
                 hoverinfo: 'skip', showlegend: false
             }
         ];
+
+        // Optional second scholar's standing curve overlay.
+        if (this.comparison) {
+            var cg = this.comparison.standingCurve;
+            var compPipTau = this._comparisonPipAtTau(k);
+            var compNameEsc = escapeHtml(this.comparison.name);
+            if (compPipTau !== null) {
+                layout.shapes.push({
+                    type: 'line', xref: 'x', x0: tauPct, x1: 100,
+                    yref: 'y', y0: 100 * compPipTau, y1: 100 * compPipTau,
+                    line: { color: COLOR.compare, width: 1.4, dash: 'dash' }
+                });
+            }
+            var cux = [], cuy = [];
+            if (k > 0) {
+                for (var cj = 0; cj < k; cj++) {
+                    cux.push(cj * 2.5);
+                    cuy.push(100 * cg[cj]);
+                }
+                cux.push(tauPct);
+                cuy.push(100 * cg[k - 1]);
+            }
+            var ccx = [], ccy = [], cHover = [];
+            for (var cm = k; cm < 40; cm++) {
+                var th = cm * 2.5;
+                var val = 100 * cg[cm];
+                ccx.push(th);
+                ccy.push(val);
+                cHover.push('<b>' + compNameEsc + '</b><br>Threshold θ = ' + trim1(th) + '% · peer standing ' + trim1(val) + '%');
+            }
+            ccx.push(100);
+            ccy.push(100 * cg[39]);
+            cHover.push('<b>' + compNameEsc + '</b><br>Threshold θ = 100% · peer standing ' + trim1(100 * cg[39]) + '%');
+
+            traces.push(
+                {
+                    type: 'scatter', mode: 'lines', x: cux, y: cuy,
+                    line: { color: COLOR.compareUncounted, width: 1.6, dash: 'dot', shape: 'hv' },
+                    hoverinfo: 'skip', showlegend: false
+                },
+                {
+                    type: 'scatter', mode: 'lines', x: ccx, y: ccy,
+                    line: { color: COLOR.compare, width: 2.3, shape: 'hv' },
+                    hovertext: cHover,
+                    hovertemplate: '%{hovertext}<extra></extra>',
+                    showlegend: false
+                }
+            );
+        }
 
         return {
             data: traces.concat(this._standingDotTraces(this.papers, k), [this._ringTrace()]),
