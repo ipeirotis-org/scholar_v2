@@ -81,7 +81,7 @@ def get_queues_status(queue_names=None, timeout=3.0):
     """Fetch Cloud Tasks queue state, rate limits, and bounded task counts.
 
     Returns a dict keyed by queue name; failures for any queue degrade cleanly
-    to an ERROR entry so /health-dashboard never crashes.
+    to an ERROR entry so /admin/health never crashes.
     """
     names = list(queue_names or [Config.QUEUE_NAME_CACHE_PRIORITY, Config.QUEUE_NAME_CACHE_BATCH])
     if not names:

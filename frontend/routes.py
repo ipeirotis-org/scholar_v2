@@ -1202,9 +1202,9 @@ def register_routes(app) -> None:
     # Health Dashboard
     # ------------------------------------------------------------------
 
-    @app.route("/health-dashboard")
-    def health_dashboard():
-        """System health dashboard backed by Firestore metadata and Cloud Tasks status."""
+    @app.route("/admin/health")
+    def admin_health():
+        """Internal ops health page: Cloud Tasks queues, pipeline rebuild timestamps, and failures."""
         def _fmt_ts(ts):
             if isinstance(ts, datetime.datetime):
                 return ts.strftime("%Y-%m-%d %H:%M UTC")
@@ -1212,15 +1212,8 @@ def register_routes(app) -> None:
                 return ts.strip()[:19]
             return None
 
-        recent_raw = cache.get(RECENT_AUTHORS_COLLECTION, RECENT_AUTHORS_DOC_ID)
-        recent_authors = []
-        if isinstance(recent_raw, list):
-            for entry in recent_raw:
-                if isinstance(entry, dict) and entry.get("scholar_id") and not is_legacy_s2_id(entry.get("scholar_id")):
-                    recent_authors.append(entry)
-
         featured_ts = cache.get_timestamp(FEATURED_AUTHORS_COLLECTION, FEATURED_AUTHORS_DOC_ID)
-        recent_ts = cache.get_timestamp(RECENT_AUTHORS_COLLECTION, RECENT_AUTHORS_DOC_ID)
+        dataset_stats_ts = cache.get_timestamp(DATASET_STATS_COLLECTION, DATASET_STATS_DOC_ID)
 
         index_version = None
         index_updated_at = None
@@ -1241,23 +1234,27 @@ def register_routes(app) -> None:
             if index_updated_at is None:
                 index_updated_at = _fmt_ts(cache.get_timestamp(SearchConfig.INDEX_COLLECTION, "meta"))
         except Exception:
-            logger.debug("Could not read author search index metadata for health dashboard")
+            logger.debug("Could not read author search index metadata for admin health")
 
         unresolved_failures = len(_get_task_failures(show_resolved=False))
         queues = get_queues_status()
 
         data = {
-            "freshness": {
+            "pipeline": {
                 "featured_rebuilt_at": _fmt_ts(featured_ts),
                 "index_updated_at": index_updated_at,
                 "index_version": index_version,
-                "recent_updated_at": _fmt_ts(recent_ts),
+                "dataset_stats_updated_at": _fmt_ts(dataset_stats_ts),
                 "unresolved_failures": unresolved_failures,
             },
-            "recent_analyzed_authors": recent_authors,
             "queues": queues,
         }
         return render_template("health.html", data=data)
+
+    @app.route("/health-dashboard")
+    def health_dashboard():
+        """Legacy URL redirected to the internal ops page at /admin/health."""
+        return redirect(url_for("admin_health"), code=301)
 
     @app.route("/api/health")
     def api_health():

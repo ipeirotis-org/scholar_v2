@@ -1,9 +1,16 @@
 {% extends "base.html" %}
 
-{% block title %}Query Log -- Scholar Analytics{% endblock %}
+{% block title %}Query Log (Admin) -- PiP Score{% endblock %}
+
+{% block head %}
+<meta name="robots" content="noindex">
+{% endblock %}
 
 {% block content %}
 <div class="container mt-4">
+    {% set admin_tab = 'query_log' %}
+    {% include "_admin_nav.html" %}
+
     <h2>Query Log</h2>
     <p class="text-muted">
         Recent search queries and profile views.

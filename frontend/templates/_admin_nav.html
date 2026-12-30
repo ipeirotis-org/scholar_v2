@@ -1,0 +1,14 @@
+<ul class="nav nav-tabs mb-4" aria-label="Admin navigation">
+    <li class="nav-item">
+        <a class="nav-link{{ ' active' if admin_tab == 'health' else '' }}" href="{{ url_for('admin_health') }}">System Health</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link{{ ' active' if admin_tab == 'failures' else '' }}" href="{{ url_for('admin_failures') }}">Task Failures</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link{{ ' active' if admin_tab == 'query_log' else '' }}" href="{{ url_for('admin_query_log') }}">Query Log</a>
+    </li>
+    <li class="nav-item ml-auto">
+        <a class="nav-link text-muted" href="{{ url_for('data') }}">Public Dataset Stats &rarr;</a>
+    </li>
+</ul>

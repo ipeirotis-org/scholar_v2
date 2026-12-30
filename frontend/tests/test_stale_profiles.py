@@ -185,7 +185,11 @@ def test_health_dashboard_is_not_in_the_navigation(site):
     client, _, _ = site
     html = client.get("/").get_data(as_text=True)
     assert "health-dashboard" not in html
-    assert client.get("/health-dashboard").status_code == 200  # the page itself stays reachable
+    assert "/admin/health" not in html
+    redir = client.get("/health-dashboard")
+    assert redir.status_code == 301
+    assert redir.headers["Location"].endswith("/admin/health")
+    assert client.get("/admin/health").status_code == 200
 
 
 def test_results_page_offers_link_and_citation(site):
@@ -351,20 +355,14 @@ def test_results_page_renders_compare_bar_and_preloads_compare_param(site):
     assert 'get("compare")' in html
 
 
-def test_health_dashboard_renders_live_metrics(site):
+def test_admin_health_renders_ops_metrics_and_admin_nav(site):
     from author_search.config import Config as SearchConfig
-    from frontend.cache import (
-        FEATURED_AUTHORS_COLLECTION,
-        FEATURED_AUTHORS_DOC_ID,
-        RECENT_AUTHORS_COLLECTION,
-        RECENT_AUTHORS_DOC_ID,
-    )
+    from frontend.cache import FEATURED_AUTHORS_COLLECTION, FEATURED_AUTHORS_DOC_ID
+    from shared.constants import DATASET_STATS_COLLECTION, DATASET_STATS_DOC_ID
 
     client, _, docs = site
     docs[(FEATURED_AUTHORS_COLLECTION, FEATURED_AUTHORS_DOC_ID)] = [{"scholar_id": AUTHOR}]
-    docs[(RECENT_AUTHORS_COLLECTION, RECENT_AUTHORS_DOC_ID)] = [
-        {"scholar_id": AUTHOR, "name": "Recent Scholar", "pip_score": 0.7287, "pip_percentile": 0.746}
-    ]
+    docs[(DATASET_STATS_COLLECTION, DATASET_STATS_DOC_ID)] = {"overview": {"total_authors": 1000}}
     docs[(SearchConfig.INDEX_COLLECTION, "meta")] = {
         "version": int(CACHED_AT.timestamp() * 1000),
         "parts": 11,
@@ -380,15 +378,25 @@ def test_health_dashboard_renders_live_metrics(site):
         }
     }
     with mock.patch("frontend.routes.get_queues_status", return_value=fake_queues):
-        html = client.get("/health-dashboard").get_data(as_text=True)
+        html = client.get("/admin/health").get_data(as_text=True)
 
-    assert "Pipeline Freshness" in html
+    assert "Cloud Tasks Queues" in html
+    assert "Pipeline &amp; Cache Status" in html
     assert "2026-12-16 06:00 UTC" in html
-    assert "Recent Scholar" in html
     assert "cache-priority" in html
     assert "100+" in html
-    assert "No data available." not in html
+    assert "Recently Analyzed Authors" not in html
     assert "No queue data available." not in html
+    assert '<meta name="robots" content="noindex">' in html
+
+    # All three /admin/* ops pages share the admin navigation bar and noindex tag.
+    for path in ("/admin/health", "/admin/failures", "/admin/query-log"):
+        page = client.get(path).get_data(as_text=True)
+        assert '<meta name="robots" content="noindex">' in page
+        assert 'href="/admin/health"' in page
+        assert 'href="/admin/failures"' in page
+        assert 'href="/admin/query-log"' in page
+        assert 'href="/data"' in page
 
 
 def test_contact_email_is_consistent_across_footer_and_help(site):

@@ -1,112 +1,24 @@
 {% extends "base.html" %}
 
-{% block title %}System Health -- PiP Score{% endblock %}
+{% block title %}System Health (Admin) -- PiP Score{% endblock %}
+
+{% block head %}
+<meta name="robots" content="noindex">
+{% endblock %}
 
 {% block content %}
 <div class="container mt-4">
-    <h2>System Health Dashboard</h2>
+    {% set admin_tab = 'health' %}
+    {% include "_admin_nav.html" %}
+
+    <h2>System Health</h2>
     <p class="text-muted">
-        {% if data_source == "gs" %}Data sourced from Google Scholar profiles (rolling refresh).{% else %}Data sourced from Semantic Scholar bulk datasets (updated weekly).{% endif %}
+        Internal operational telemetry for Cloud Tasks queues, pipeline rebuild timestamps, and cache failures.
+        For public dataset coverage and crawl statistics, see <a href="{{ url_for('data') }}">Dataset &amp; Export</a>.
     </p>
 
-    {% if data.freshness %}
-    <!-- Pipeline Freshness -->
-    <div class="row mt-4">
-        <div class="col-12 mb-4">
-            <div class="card">
-                <div class="card-header bg-violet text-white">
-                    <strong>Pipeline Freshness</strong>
-                </div>
-                <div class="card-body">
-                    <dl class="row mb-0">
-                        <dt class="col-sm-4">Latest percentile &amp; featured rebuild</dt>
-                        <dd class="col-sm-8">{{ data.freshness.featured_rebuilt_at or 'Unavailable' }}</dd>
-                        <dt class="col-sm-4">Author search index</dt>
-                        <dd class="col-sm-8">
-                            {% if data.freshness.index_updated_at %}
-                            {{ data.freshness.index_updated_at }}
-                            {% if data.freshness.index_version %}<span class="text-muted">(version {{ data.freshness.index_version }})</span>{% endif %}
-                            {% else %}
-                            Unavailable
-                            {% endif %}
-                        </dd>
-                        <dt class="col-sm-4">Recent authors updated</dt>
-                        <dd class="col-sm-8">{{ data.freshness.recent_updated_at or 'Unavailable' }}</dd>
-                        <dt class="col-sm-4">Unresolved cache task failures</dt>
-                        <dd class="col-sm-8">
-                            <strong>{{ data.freshness.unresolved_failures }}{{ "+" if data.freshness.unresolved_failures >= 100 else "" }}</strong>
-                            &middot; <a href="{{ url_for('admin_failures') }}">View failures</a>
-                            &middot; <a href="{{ url_for('admin_query_log') }}">View query log</a>
-                        </dd>
-                    </dl>
-                </div>
-            </div>
-        </div>
-    </div>
-    {% endif %}
-
-    <!-- Recently Analyzed Authors -->
-    <div class="row mt-4">
-        <div class="col-12 mb-4">
-            <div class="card">
-                <div class="card-header bg-violet text-white">
-                    <strong>Recently Analyzed Authors</strong>
-                </div>
-                <div class="card-body">
-                    {% if data.recent_analyzed_authors %}
-                    {% set ns = namespace(has_pip=false, has_auc=false) %}
-                    {% for a in data.recent_analyzed_authors %}
-                        {% if 'pip_score' in a %}{% set ns.has_pip = true %}{% endif %}
-                        {% if 'pip_auc_score' in a %}{% set ns.has_auc = true %}{% endif %}
-                    {% endfor %}
-                    {% set show_pip = (data_source == 'gs') and (ns.has_pip or not ns.has_auc) %}
-                    <table class="table table-sm">
-                        <thead>
-                            <tr>
-                                <th>Author ID</th>
-                                <th>Name</th>
-                                <th>{{ 'PiP' if show_pip else 'PiP-AUC' }}</th>
-                                <th>When</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for author in data.recent_analyzed_authors %}
-                            {% set raw_score = author.get('pip_score') if show_pip else author.get('pip_auc_score') %}
-                            {% set raw_pct = author.get('pip_percentile') if show_pip else author.get('pip_auc_percentile') %}
-                            {% set score_str = raw_score|score %}
-                            <tr>
-                                <td>
-                                    <a href="{{ url_for('results', author_id=author.scholar_id) }}">
-                                        <code>{{ author.scholar_id }}</code>
-                                    </a>
-                                </td>
-                                <td><small>{{ author.name or '-' }}</small></td>
-                                <td>
-                                    {% if score_str %}
-                                    <small>{{ score_str }}
-                                    {% if raw_pct|percentile %}
-                                    <span class="text-muted">({{ raw_pct|percentile }}%ile)</span>
-                                    {% endif %}
-                                    </small>
-                                    {% else %}
-                                    <small class="text-muted">-</small>
-                                    {% endif %}
-                                </td>
-                                <td><small>{{ author.last_updated[:19] if author.last_updated else '-' }}</small></td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                    {% else %}
-                    <p class="text-muted">No data available.</p>
-                    {% endif %}
-                </div>
-            </div>
-        </div>
-    </div>
-
     <!-- Cloud Tasks Queues -->
-    <div class="row">
+    <div class="row mt-4">
         <div class="col-12 mb-4">
             <div class="card">
                 <div class="card-header bg-violet text-white">
@@ -114,7 +26,7 @@
                 </div>
                 <div class="card-body">
                     {% if data.queues %}
-                    <table class="table table-sm">
+                    <table class="table table-sm mb-0">
                         <thead>
                             <tr>
                                 <th>Queue</th>
@@ -163,11 +75,53 @@
                         </tbody>
                     </table>
                     {% else %}
-                    <p class="text-muted">No queue data available.</p>
+                    <p class="text-muted mb-0">No queue data available.</p>
                     {% endif %}
                 </div>
             </div>
         </div>
     </div>
+
+    {% if data.pipeline %}
+    <!-- Pipeline & Cache Status -->
+    <div class="row">
+        <div class="col-12 mb-4">
+            <div class="card">
+                <div class="card-header bg-violet text-white">
+                    <strong>Pipeline &amp; Cache Status</strong>
+                </div>
+                <div class="card-body">
+                    <dl class="row mb-0">
+                        <dt class="col-sm-4">Latest percentile &amp; featured rebuild</dt>
+                        <dd class="col-sm-8">{{ data.pipeline.featured_rebuilt_at or 'Unavailable' }}</dd>
+                        <dt class="col-sm-4">Author search index</dt>
+                        <dd class="col-sm-8">
+                            {% if data.pipeline.index_updated_at %}
+                            {{ data.pipeline.index_updated_at }}
+                            {% if data.pipeline.index_version %}<span class="text-muted">(version {{ data.pipeline.index_version }})</span>{% endif %}
+                            {% else %}
+                            Unavailable
+                            {% endif %}
+                        </dd>
+                        <dt class="col-sm-4">Dataset stats snapshot</dt>
+                        <dd class="col-sm-8">
+                            {{ data.pipeline.dataset_stats_updated_at or 'Unavailable' }}
+                            &middot; <a href="{{ url_for('data') }}">View /data</a>
+                        </dd>
+                        <dt class="col-sm-4">Unresolved cache task failures</dt>
+                        <dd class="col-sm-8">
+                            {% if data.pipeline.unresolved_failures > 0 %}
+                            <span class="badge badge-danger">{{ data.pipeline.unresolved_failures }}{{ "+" if data.pipeline.unresolved_failures >= 100 else "" }}</span>
+                            {% else %}
+                            <span class="badge badge-success">0</span>
+                            {% endif %}
+                            &middot; <a href="{{ url_for('admin_failures') }}">Inspect failures</a>
+                        </dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
 </div>
 {% endblock %}
