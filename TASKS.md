@@ -66,7 +66,7 @@
 Semantic Scholar data has too much junk (fragmented author profiles, low coverage). Move back to Google Scholar
 via a managed scraping API instead of `scholarly`. Vendor evaluation: [docs/google-scholar-data-sources.md](docs/google-scholar-data-sources.md).
 
-- [ ] **Stale reference profiles inflate freshly crawled authors** (found 2026-11-19, from a report that PiP
+- [x] **Stale reference profiles inflate freshly crawled authors** (found 2026-11-19, from a report that PiP
   percentiles sat well above the h-index and citation percentiles; example `nCiRahoAAAAJ`: PiP 95.1 against
   75.9 for h-index). The PiP formula is not at fault: over all 16,267 active authors the mean PiP percentile is
   0.50 and PiP is above all four conventional percentiles as often as below (16% each). The reference set is
@@ -111,7 +111,7 @@ via a managed scraping API instead of `scholarly`. Vendor evaluation: [docs/goog
       unparseable profile is recorded as a failure
   - [x] After the catch-up: crawler set for Production (15,000 a month): `MAX_SEARCHES_PER_RUN=450`, one run a
     day (`17 4 * * *` UTC), and `NEW_AUTHOR_SHARE=0.25` in `deploy-gs-crawler.yml` (2026-12-29)
-    - [ ] Switch SerpApi billing subscription from Big Data (30,000/mo) to Production (15,000/mo) before reset (~2027-01-02)
+    - [x] Switched SerpApi billing subscription from Big Data (30,000/mo) to Production ($150/mo, 15,000/mo) on 2026-12-29
   - [x] After the catch-up: turn on co-author ingestion by setting `COAUTHOR_NEW_SHARE` to 0.5 in
     `deploy-gs-crawler.yml` (built 2026-11-23, enabled 2026-12-29). Half the new-author budget then goes to
     never-crawled co-authors listed by at least 3 profiled authors, most-listed first (20,758 people, ~60,000
