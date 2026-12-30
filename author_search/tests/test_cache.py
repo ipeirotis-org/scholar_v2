@@ -145,3 +145,32 @@ class TestCacheTtl:
         cache = SearchCache(client=db)
         assert cache.get("gs:someone") is None
         assert cache.get("gs:someone", ttl_hours=168) == [{"scholar_id": "x"}]
+
+    def test_exact_24h_ttl_boundary_get_and_search_results(self):
+        """Verify exact 24h TTL boundary: T-24h+1s and T-24h are fresh; T-24h-1s is stale."""
+        fixed_now = datetime(2026, 12, 30, 12, 0, 0, tzinfo=timezone.utc)
+        ttl = timedelta(hours=Config.CACHE_TTL_HOURS)
+        payload = [{"scholar_id": "abc"}]
+
+        def _make_cache(cached_ts):
+            db = mock.MagicMock()
+            doc = db.collection.return_value.document.return_value.get.return_value
+            doc.exists = True
+            doc.to_dict.return_value = {"timestamp": cached_ts, "data": payload}
+            return SearchCache(client=db)
+
+        with mock.patch("author_search.cache.datetime") as mock_dt:
+            mock_dt.now.return_value = fixed_now
+            # 1 second before expiry -> fresh
+            assert _make_cache(fixed_now - ttl + timedelta(seconds=1)).get("alice") == payload
+            assert _make_cache(fixed_now - ttl + timedelta(seconds=1)).get_search_results("alice") == payload
+            # Exact boundary (cached_time == cutoff; check is cached_time < cutoff) -> fresh
+            assert _make_cache(fixed_now - ttl).get("alice") == payload
+            assert _make_cache(fixed_now - ttl).get_search_results("alice") == payload
+            # 1 second past expiry -> stale
+            assert _make_cache(fixed_now - ttl - timedelta(seconds=1)).get("alice") is None
+            assert _make_cache(fixed_now - ttl - timedelta(seconds=1)).get_search_results("alice") is None
+            # Custom 168h TTL exact boundary
+            ttl_168 = timedelta(hours=168)
+            assert _make_cache(fixed_now - ttl_168).get("gs:alice", ttl_hours=168) == payload
+            assert _make_cache(fixed_now - ttl_168 - timedelta(seconds=1)).get("gs:alice", ttl_hours=168) is None

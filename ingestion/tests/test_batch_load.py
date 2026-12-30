@@ -494,3 +494,92 @@ class TestBatchLoadEntryPoint:
 
         assert status == 500
         assert "Critical Error" in body
+
+
+class TestConcurrentAndIdempotentBatchLoad:
+    """Verify bq_loaded metadata prevents duplicate BigQuery loads across reruns and overlap."""
+
+    def test_failed_archive_does_not_double_load_on_next_run(self):
+        """If archive fails after BQ load, bq_loaded metadata makes the next run skip the blob."""
+        shared_blob = _make_blob("authors_json/2026/12/30/abc123.json")
+        shared_blob.download_as_text.return_value = json.dumps({"scholar_id": "abc123", "name": "Alice"})
+
+        def _patch_noop():
+            # Keep the mutated metadata dict on the shared blob.
+            return None
+
+        shared_blob.patch.side_effect = _patch_noop
+        mock_storage = mock.MagicMock()
+        mock_storage.list_blobs.side_effect = lambda *a, **kw: iter([shared_blob])
+        mock_storage.bucket.return_value.copy_blob.side_effect = RuntimeError("GCS archive failed")
+
+        with mock.patch("ingestion.batch_load._get_storage_client", return_value=mock_storage), \
+             mock.patch("ingestion.batch_load.upload_ndjson", return_value="gs://tmp/b.ndjson"), \
+             mock.patch("ingestion.batch_load.load_to_bigquery", return_value=True) as mock_bq, \
+             mock.patch("ingestion.batch_load.cleanup_temp_file"), \
+             mock.patch("ingestion.batch_load.enqueue_cache_invalidations"):
+            # Run 1 loads into BQ, marks bq_loaded, then fails to archive (blob remains in source).
+            process_entity("authors_json/", "authors_archive/", "p.d.author", "Author", batch_size=10)
+            assert shared_blob.metadata and "bq_loaded" in shared_blob.metadata
+            assert mock_bq.call_count == 1
+
+            # Run 2 lists the same blob still sitting in source prefix, sees bq_loaded, and skips it.
+            process_entity("authors_json/", "authors_archive/", "p.d.author", "Author", batch_size=10)
+            assert mock_bq.call_count == 1
+
+    def test_concurrent_runs_skip_blob_marked_loaded_by_peer(self):
+        """When run 1 marks a blob bq_loaded before run 2 processes its batch, run 2 skips it."""
+        import threading
+
+        shared_blob = _make_blob("authors_json/2026/12/30/race1.json")
+        shared_blob.download_as_text.return_value = json.dumps({"scholar_id": "race1"})
+        run1_marked = threading.Event()
+        bq_loads = []
+        bq_lock = threading.Lock()
+
+        def _fake_mark(blob):
+            blob.metadata = {"bq_loaded": "2026-12-30T00:00:00+00:00"}
+            run1_marked.set()
+
+        def _fake_bq_load(uri, table_id):
+            with bq_lock:
+                bq_loads.append((uri, table_id))
+            return True
+
+        file_info_1 = {
+            "gcs_uri": "gs://test/authors_json/2026/12/30/race1.json",
+            "name": "authors_json/2026/12/30/race1.json",
+            "blob_object": shared_blob,
+            "updated_time": "2026-12-30T00:00:00+00:00",
+        }
+        file_info_2 = dict(file_info_1)
+
+        with mock.patch("ingestion.batch_load._mark_as_loaded", side_effect=_fake_mark), \
+             mock.patch("ingestion.batch_load.upload_ndjson", return_value="gs://tmp/b.ndjson"), \
+             mock.patch("ingestion.batch_load.load_to_bigquery", side_effect=_fake_bq_load), \
+             mock.patch("ingestion.batch_load.archive_files"), \
+             mock.patch("ingestion.batch_load.cleanup_temp_file"), \
+             mock.patch("ingestion.batch_load.enqueue_cache_invalidations"):
+            results = {}
+
+            def run1():
+                results["r1"] = process_batch(
+                    [file_info_1], "authors_json/", "authors_archive/", "p.d.author", "Author", 1
+                )
+
+            def run2():
+                assert run1_marked.wait(timeout=5)
+                results["r2"] = process_batch(
+                    [file_info_2], "authors_json/", "authors_archive/", "p.d.author", "Author", 1
+                )
+
+            t1 = threading.Thread(target=run1)
+            t2 = threading.Thread(target=run2)
+            t1.start()
+            t2.start()
+            t1.join(timeout=5)
+            t2.join(timeout=5)
+
+        assert results == {"r1": 1, "r2": 0}
+        assert len(bq_loads) == 1
+

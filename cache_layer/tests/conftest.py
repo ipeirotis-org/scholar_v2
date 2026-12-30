@@ -19,9 +19,14 @@ for mod_name in [
     sys.modules.setdefault(mod_name, _google)
 
 # Make ScalarQueryParameter a real class for parameterized queries
-sys.modules["google.cloud.bigquery"].ScalarQueryParameter = type(
-    "ScalarQueryParameter", (), {"__init__": lambda self, *a, **kw: None}
-)
+class _ScalarQueryParameter:
+    def __init__(self, name=None, type_=None, value=None):
+        self.name = name
+        self.type_ = type_
+        self.value = value
+
+
+sys.modules["google.cloud.bigquery"].ScalarQueryParameter = _ScalarQueryParameter
 
 # Make AlreadyExists a real exception class
 sys.modules["google.api_core.exceptions"].AlreadyExists = type(

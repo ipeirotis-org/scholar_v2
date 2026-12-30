@@ -88,13 +88,58 @@ def _same_person_abbreviated(query_words, abbreviated):
     return words[0][0] == query_words[0][0]
 
 
-def parse_profiles(data, name, max_results=10):
+def _title_matches_query(query: str, title: str) -> bool:
+    """Whether a Scholar result's paper title matches a paper-title search.
+
+    Only called when Google Scholar returned no matching author profiles or
+    surname-matched bylines, so a person search that found nothing will not
+    surface authors of unrelated papers.
+    """
+    q_words = _name_words(query)
+    t_words = _name_words(title)
+    if len(q_words) < 3 or not t_words:
+        return False
+    q_content = [w for w in q_words if len(w) >= 3]
+    if len(q_content) < 2:
+        return False
+    q_norm = " ".join(q_words)
+    t_norm = " ".join(t_words)
+    if q_norm in t_norm:
+        return True
+    if len(q_content) < 3:
+        return False
+    t_set = set(t_words)
+    matched = sum(1 for w in q_content if w in t_set)
+    return matched / len(q_content) >= 0.7
+
+
+def _byline_author(author: dict, title: str) -> dict:
+    """Build a gs_live author entry from a paper byline."""
+    clean_title = (title or "").strip()
+    if len(clean_title) > 70:
+        clean_title = clean_title[:67].rstrip() + "..."
+    return {
+        "scholar_id": author["author_id"],
+        "name": author["name"],
+        "affiliation": f"Author of “{clean_title}”" if clean_title else "",
+        "email_domain": "",
+        "citedby": None,
+        "hindex": None,
+        "source": "gs_live",
+    }
+
+
+def parse_profiles(data: dict, name: str, max_results: int = 10) -> list[dict]:
     """Author dicts from a SerpApi Google Scholar response, profile block first.
 
     Each has scholar_id, name, affiliation, email_domain, citedby, hindex (None:
     the search page does not show it) and source "gs_live". Authors known only
     from a paper's byline get that paper as their description, since the page
     gives no affiliation for them.
+
+    When neither the profile block nor surname-matched bylines find anyone,
+    falls back to linked authors of organic results whose title matches the
+    query (paper-title lookup).
     """
     results, seen = [], set()
 
@@ -122,27 +167,28 @@ def parse_profiles(data, name, max_results=10):
                     or not _same_person_abbreviated(query_words, author.get("name"))):
                 continue
             seen.add(sid)
+            results.append(_byline_author(author, paper.get("title") or ""))
+
+    if not results:
+        for paper in (data.get("organic_results") or []):
             title = (paper.get("title") or "").strip()
-            if len(title) > 70:
-                title = title[:67].rstrip() + "..."
-            results.append({
-                "scholar_id": sid,
-                "name": author["name"],
-                "affiliation": f"Author of “{title}”" if title else "",
-                "email_domain": "",
-                "citedby": None,
-                "hindex": None,
-                "source": "gs_live",
-            })
+            if not _title_matches_query(name, title):
+                continue
+            for author in ((paper.get("publication_info") or {}).get("authors") or []):
+                sid = author.get("author_id") or ""
+                if not _GS_ID_RE.match(sid) or sid in seen or not author.get("name"):
+                    continue
+                seen.add(sid)
+                results.append(_byline_author(author, title))
 
     return results[:max_results]
 
 
-def search_profiles(name, max_results=10):
-    """Look a name up on Google Scholar.
+def search_profiles(name: str, max_results: int = 10) -> list[dict] | None:
+    """Look a name or paper title up on Google Scholar.
 
     Returns a list of author dicts (empty when Google Scholar shows no profile
-    for the name), or None when the lookup itself failed and should not be cached.
+    for the query), or None when the lookup itself failed and should not be cached.
     """
     api_key = _get_api_key()
     if not api_key:

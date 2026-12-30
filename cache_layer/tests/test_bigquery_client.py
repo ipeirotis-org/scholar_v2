@@ -4,6 +4,8 @@ import json
 from datetime import datetime, timezone
 from unittest import mock
 
+import pytest
+
 from cache_layer.bigquery_client import BigQueryClient
 
 
@@ -194,3 +196,44 @@ class TestGetAuthorFreshness:
         assert exists is False
         assert last_updated is None
         assert client.last_query_failed is True
+
+
+class TestSqlValidation:
+    """Validate SQL syntax invariants and @param bindings across all BigQueryClient queries."""
+
+    @staticmethod
+    def _assert_valid_sql_and_params(sql, job_config):
+        import re
+
+        assert sql.strip(), "Empty SQL"
+        assert sql.count("(") == sql.count(")"), f"Unbalanced parentheses in SQL:\n{sql}"
+        assert sql.count("`") % 2 == 0, f"Unbalanced backticks in SQL:\n{sql}"
+        # Every @param in SQL must match a declared QueryJobConfig parameter, and vice versa.
+        sql_params = set(re.findall(r"@([a-zA-Z_][a-zA-Z0-9_]*)", sql))
+        bound_params = {p.name for p in (getattr(job_config, "query_parameters", None) or [])}
+        assert sql_params == bound_params, f"SQL params {sql_params} != bound params {bound_params}"
+
+    @pytest.mark.parametrize("is_gs", [False, True])
+    def test_all_client_queries_have_matching_params_and_balanced_syntax(self, is_gs, monkeypatch):
+        from cache_layer.config import Config
+
+        monkeypatch.setattr(Config, "IS_GS", is_gs)
+        client, mock_bq = _make_client([])
+
+        with mock.patch(
+            "cache_layer.bigquery_client.bigquery.QueryJobConfig",
+            side_effect=lambda: mock.MagicMock(),
+        ):
+            client.get_author_pub_stats("abc123")
+            client.get_author_stats("abc123")
+            client.get_publication_stats("abc123:pub1")
+            client.get_author_temporal_stats("abc123")
+            client.is_retired("abc123")
+            client.get_author_freshness("abc123")
+
+        assert mock_bq.query.call_count >= 4
+        for call in mock_bq.query.call_args_list:
+            sql = call.args[0]
+            job_config = call.kwargs.get("job_config")
+            self._assert_valid_sql_and_params(sql, job_config)
+

@@ -5,11 +5,15 @@ reads from Firestore only. The exception is recent-author tracking, which
 is maintained by the frontend and written back for reuse.
 """
 
+from __future__ import annotations
+
 import logging
 import queue
 import re
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from typing import Any
 
 from google.api_core.exceptions import Aborted, GoogleAPICallError, RetryError
 from google.cloud import firestore
@@ -32,7 +36,7 @@ FEATURED_AUTHORS_DOC_ID = "featured_gs"
 _S2_AUTHOR_ID_RE = re.compile(r"^\d+$")
 
 
-def is_legacy_s2_id(author_id):
+def is_legacy_s2_id(author_id: str | None) -> bool:
     """Whether author_id is a Semantic Scholar ID while the app serves GS data.
 
     The Firestore cache still holds the S2-era entries, keyed by numeric S2 IDs.
@@ -49,10 +53,10 @@ _log_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="query-log")
 
 
 class FirestoreCache:
-    def __init__(self, client=None):
+    def __init__(self, client: Any = None) -> None:
         self.db = client or firestore.Client(project=Config.PROJECT_ID)
 
-    def get(self, collection, doc_id):
+    def get(self, collection: str, doc_id: str) -> Any:
         """Read cached data.
 
         Returns cached data dict/list, or None if missing.
@@ -67,7 +71,7 @@ class FirestoreCache:
             logger.exception("Firestore cache read failed: %s/%s", collection, doc_id)
             return None
 
-    def get_timestamp(self, collection, doc_id):
+    def get_timestamp(self, collection: str, doc_id: str) -> datetime | None:
         """Read the cache write timestamp for a document.
 
         Returns datetime or None if missing.
@@ -82,7 +86,9 @@ class FirestoreCache:
             logger.exception("Firestore timestamp read failed: %s/%s", collection, doc_id)
             return None
 
-    def get_many_with_timestamps(self, items, timeout=None):
+    def get_many_with_timestamps(
+        self, items: Sequence[tuple[str, str]], timeout: float | None = None
+    ) -> list[tuple[Any, datetime | None]]:
         """Batch-read multiple (collection, doc_id) pairs in a single Firestore RPC.
 
         Returns a list of (data, timestamp) tuples in the same order as `items`
@@ -123,7 +129,7 @@ class FirestoreCache:
             return out
         return [by_key.get(key, (None, None)) for key in items]
 
-    def delete(self, collection, doc_id):
+    def delete(self, collection: str, doc_id: str) -> bool:
         """Delete a cached document.
 
         Returns True if deleted, False on failure.
@@ -135,7 +141,7 @@ class FirestoreCache:
             logger.exception("Firestore cache delete failed: %s/%s", collection, doc_id)
             return False
 
-    def set(self, collection, doc_id, data):
+    def set(self, collection: str, doc_id: str, data: Any) -> bool:
         """Write data to cache with current timestamp.
 
         Used only for frontend-generated data (e.g., recent authors).
@@ -153,8 +159,17 @@ class FirestoreCache:
             logger.exception("Firestore cache write failed: %s/%s", collection, doc_id)
             return False
 
-    def log_query(self, query_type, query_text, result_count=None, author_id=None,
-                  typeahead=False, scholar=False, visitor=None, match=None):
+    def log_query(
+        self,
+        query_type: str,
+        query_text: str,
+        result_count: int | None = None,
+        author_id: str | None = None,
+        typeahead: bool = False,
+        scholar: bool = False,
+        visitor: dict[str, Any] | None = None,
+        match: str | None = None,
+    ) -> None:
         """Log a search or profile query to Firestore (fire-and-forget).
 
         The Firestore write runs in a background thread so it never
@@ -209,7 +224,7 @@ class FirestoreCache:
             _log_queue.get_nowait()
             logger.debug("Failed to submit query log write")
 
-    def record_recent_author(self, author_stats):
+    def record_recent_author(self, author_stats: dict[str, Any]) -> None:
         """Record an author as recently queried.
 
         Maintains a list of the most recently queried authors in Firestore,

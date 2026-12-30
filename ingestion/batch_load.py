@@ -326,6 +326,8 @@ def process_batch(
     good_files = []
 
     for file_info in files_batch:
+        if _is_already_loaded(file_info["blob_object"]):
+            continue
         line, error_reason = prepare_ndjson_line(file_info, source_prefix)
         if line is not None:
             ndjson_lines.append(line)

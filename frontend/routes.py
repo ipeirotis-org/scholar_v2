@@ -74,26 +74,26 @@ MAX_REBUILD_IDS = 10
 SEARCH_PAGE_FULL = 50
 
 
-def _validate_scholar_id(scholar_id):
+def _validate_scholar_id(scholar_id: str | None) -> str | None:
     if not scholar_id or not SCHOLAR_ID_RE.match(scholar_id):
         return None
     return scholar_id
 
 
-def _validate_author_pub_id(pub_id):
+def _validate_author_pub_id(pub_id: str | None) -> str | None:
     if not pub_id or not AUTHOR_PUB_ID_RE.match(pub_id):
         return None
     return pub_id
 
 
-def _gs_record_url(author_pub_id):
+def _gs_record_url(author_pub_id: str | None) -> str | None:
     """Google Scholar's page for one paper on a profile, or None for other IDs."""
     if not author_pub_id or not GS_PUB_ID_RE.match(author_pub_id):
         return None
     return GS_CITATION_URL + quote(author_pub_id, safe=":")
 
 
-def _has_publication_history():
+def _has_publication_history() -> bool:
     """Whether the cache layer can fill per-paper citation histories.
 
     GS profiles carry no per-paper citation-by-year data yet (Phase B in
@@ -103,7 +103,7 @@ def _has_publication_history():
     return Config.DATA_SOURCE != "gs"
 
 
-def _clean_float(value, default=0.0):
+def _clean_float(value: object, default: float = 0.0) -> float:
     """Convert value to a finite float, returning default for None, NaN, Inf, or invalid types."""
     if value is None:
         return default
@@ -114,7 +114,7 @@ def _clean_float(value, default=0.0):
     return default if (math.isnan(out) or math.isinf(out)) else out
 
 
-def _sanitize_json(obj):
+def _sanitize_json(obj: object) -> object:
     """Recursively replace NaN/Inf floats with None so jsonify emits valid RFC 8259 JSON."""
     if isinstance(obj, float):
         return None if (math.isnan(obj) or math.isinf(obj)) else obj
@@ -125,7 +125,9 @@ def _sanitize_json(obj):
     return obj
 
 
-def _prepare_pub_chart_data(pub_stats, author_stats):
+def _prepare_pub_chart_data(
+    pub_stats: list[dict] | None, author_stats: dict | None
+) -> list[dict]:
     """Prepare publication stats for client-side Plotly charts.
 
     Returns a list of dicts with fields needed by the scatter plots.
@@ -163,7 +165,9 @@ def _prepare_pub_chart_data(pub_stats, author_stats):
     return result
 
 
-def _prepare_temporal_chart_data(temporal_stats, author_stats):
+def _prepare_temporal_chart_data(
+    temporal_stats: list[dict] | None, author_stats: dict | None
+) -> list[dict]:
     """Prepare temporal stats for client-side Plotly charts.
 
     Filters out bogus early years and returns cleaned list of dicts.
@@ -204,7 +208,9 @@ _CACHE_READ_TIMEOUT = 10  # seconds; prevent hanging on slow Firestore reads
 _cache_read_pool = ThreadPoolExecutor(max_workers=16, thread_name_prefix="cache-read")
 
 
-def _parallel_cache_reads(read_cache_fn, reads):
+def _parallel_cache_reads(
+    read_cache_fn, reads: list[tuple[str, str]]
+) -> list[object]:
     """Run cache reads in parallel with a single overall timeout.
 
     Args:
@@ -236,7 +242,7 @@ def _parallel_cache_reads(read_cache_fn, reads):
     return results
 
 
-def read_export_info(url):
+def read_export_info(url: str) -> dict[str, int | float | str | None]:
     """Size, date, row and column counts of the public CSV, read from the file itself."""
     import requests
     from email.utils import parsedate_to_datetime
@@ -259,7 +265,7 @@ def read_export_info(url):
     }
 
 
-def register_routes(app):
+def register_routes(app) -> None:
     cache = FirestoreCache()
     app.jinja_env.globals["gs_record_url"] = _gs_record_url
     app.jinja_env.filters["percentile"] = percentile_text  # 0.753 -> "75.3" as on the results page; NaN -> ""

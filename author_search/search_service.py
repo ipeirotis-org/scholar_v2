@@ -777,10 +777,32 @@ def _search_in_memory(query, limit=_TYPEAHEAD_LIMIT):
 
 # A query the live lookup is worth a paid search for: a few words with letters, not a URL.
 _NAME_QUERY_RE = re.compile(r"^[^\W\d_][\w .,'’-]{2,79}$")
+_DISALLOWED_QUERY_CHARS_RE = re.compile(r"[<>{}\[\]=;@\n\r\t/]")
 
 
 def _looks_like_name(text):
     return bool(_NAME_QUERY_RE.match(text)) and len(text.split()) <= 6
+
+
+def _looks_like_scholar_query(text):
+    """Whether `text` is a plausible author name or paper title for live GS search."""
+    if _looks_like_name(text):
+        return True
+    if not (3 <= len(text) <= 160):
+        return False
+    lower = text.lower()
+    if "://" in text or lower.startswith("www.") or _DISALLOWED_QUERY_CHARS_RE.search(text):
+        return False
+    if not any(c.isalpha() for c in text):
+        return False
+    words = text.split()
+    if not (1 <= len(words) <= 15) or any(len(w) > 40 for w in words):
+        return False
+    if len(words) > 6:
+        long_alpha_words = sum(1 for w in words if sum(c.isalpha() for c in w) >= 3)
+        if long_alpha_words < 2:
+            return False
+    return True
 
 
 class AuthorSearchService:
@@ -793,7 +815,7 @@ class AuthorSearchService:
         warm_index_async(self.cache, bq=self.bq)
 
     def search(self, author_name, typeahead=False, scholar=False, allow_live=True):
-        """Search for authors by name.
+        """Search for authors by name (or by paper title via live Google Scholar lookup).
 
         Modes:
             typeahead=True:  In-memory index only, top 10.
@@ -870,7 +892,7 @@ class AuthorSearchService:
         if results is None:
             logger.warning("Search '%s': index not loaded, returning empty", name)
             return []
-        if live and Config.GS_LIVE_SEARCH and _looks_like_name(name):
+        if live and Config.GS_LIVE_SEARCH and _looks_like_scholar_query(name):
             results = self._supplement_with_gs(name, results)
         logger.info("Search '%s': %d results (gs index, live=%s)", name, len(results), live)
         return results

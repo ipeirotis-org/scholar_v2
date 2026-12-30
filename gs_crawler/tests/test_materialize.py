@@ -58,3 +58,21 @@ def test_dist_tables_restrict_reference_population_to_12_months():
         sql = open(os.path.join(materialize.SQL_DIR, name)).read()
         assert "TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 365 DAY)" in sql, name
 
+
+def test_all_bigquery_sql_files_have_balanced_syntax():
+    bq_root = os.path.dirname(materialize.SQL_DIR)
+    sql_files = []
+    for root, _, files in os.walk(bq_root):
+        for fname in sorted(files):
+            if fname.endswith(".sql"):
+                sql_files.append(os.path.join(root, fname))
+    assert sql_files
+    for path in sql_files:
+        raw = open(path).read()
+        # Strip single-line SQL comments before checking delimiters.
+        cleaned = "\n".join(line.split("--", 1)[0] for line in raw.splitlines())
+        assert cleaned.strip(), f"Empty SQL file: {path}"
+        assert cleaned.count("(") == cleaned.count(")"), f"Unbalanced parentheses in {path}"
+        assert cleaned.count("`") % 2 == 0, f"Unbalanced backticks in {path}"
+
+

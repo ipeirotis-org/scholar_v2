@@ -167,6 +167,19 @@ class TestGsLiveSearch:
         assert results[0]["hindex"] == 60 and results[1]["hindex"] is None
         assert {r["source"] for r in results} == {"gs_live"}
 
+    @pytest.mark.parametrize("query", [
+        "Attention is all you need",
+        "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding",
+        "3D Gaussian Splatting for Real-Time Radiance Field Rendering",
+    ])
+    def test_paper_titles_are_looked_up(self, query):
+        assert ss._looks_like_scholar_query(query)
+        svc = self._svc()
+        with mock.patch("author_search.gs_search_client.search_profiles", return_value=[dict(LIVE)]) as live:
+            results = svc.search(query, scholar=True)
+        live.assert_called_once_with(query)
+        assert results[0]["scholar_id"] == LIVE["scholar_id"]
+
     def test_unprofiled_index_entry_keeps_google_scholar_numbers(self):
         svc = self._svc()
         found = [dict(LIVE, scholar_id="WIKI00000001", name="Ilias Wiki", citedby=77)]
@@ -503,3 +516,105 @@ class TestIndexLoading:
         assert thread.return_value.start.called and not ss._author_index
         thread.call_args.kwargs["target"]()
         assert len(ss._author_index) == 10
+
+    def test_concurrent_cold_start_loads_index_once(self, clean_index):
+        """Multiple threads arriving at cold start should load Firestore only once."""
+        import threading
+        import time
+
+        store = FakeIndexStore()
+        ss._save_index_to_firestore(store, AUTHORS[:10])
+        store.reads.clear()
+
+        original_get = store.get_index_chunk
+
+        def slow_get(collection, doc_id):
+            if doc_id == "meta":
+                time.sleep(0.05)
+            return original_get(collection, doc_id)
+
+        store.get_index_chunk = slow_get
+
+        num_threads = 8
+        barrier = threading.Barrier(num_threads)
+        errors = []
+        results = []
+
+        def worker():
+            try:
+                barrier.wait(timeout=5)
+                ss._ensure_index_loaded(store)
+                results.append(ss._search_in_memory("number7"))
+            except Exception as exc:
+                errors.append(exc)
+
+        threads = [threading.Thread(target=worker) for _ in range(num_threads)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=10)
+
+        assert not errors
+        assert len(results) == num_threads
+        assert all([r["name"] for r in res] == ["Author Number7"] for res in results)
+        # Only one thread should have read the manifest and parts during cold start.
+        assert store.reads.count("meta") == 1
+
+    def test_concurrent_stale_reload_runs_single_background_refresh(self, clean_index):
+        """Concurrent callers seeing a stale index launch only one background reload."""
+        import threading
+
+        store = FakeIndexStore()
+        ss._save_index_to_firestore(store, AUTHORS[:10])
+        ss._ensure_index_loaded(store)
+        with mock.patch("time.time", return_value=4102444800.0):
+            newer = ss._save_index_to_firestore(store, AUTHORS[:20])
+        store.reads.clear()
+        ss._index_loaded_at = 0
+
+        reload_started = threading.Event()
+        release_reload = threading.Event()
+        original_get = store.get_index_chunk
+
+        def gated_get(collection, doc_id):
+            if doc_id == "meta":
+                reload_started.set()
+                release_reload.wait(timeout=5)
+            return original_get(collection, doc_id)
+
+        store.get_index_chunk = gated_get
+
+        num_threads = 8
+        barrier = threading.Barrier(num_threads)
+        errors = []
+
+        def worker():
+            try:
+                barrier.wait(timeout=5)
+                ss._ensure_index_loaded(store)
+                # Old index must remain searchable while reload is blocked.
+                assert [r["name"] for r in ss._search_in_memory("number7")] == ["Author Number7"]
+            except Exception as exc:
+                errors.append(exc)
+
+        threads = [threading.Thread(target=worker) for _ in range(num_threads)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=10)
+
+        assert not errors
+        assert reload_started.wait(timeout=5)
+        release_reload.set()
+        # Wait for the single background reload thread to finish cleanly.
+        deadline = __import__("time").monotonic() + 5
+        while ss._reload_running and __import__("time").monotonic() < deadline:
+            __import__("time").sleep(0.01)
+
+        assert ss._reload_running is False
+        # One version check + one load inside the single background reload -> 1 pack download.
+        assert store.reads.count(f"pack_{newer}_0") == 1
+        assert store.reads.count("meta") == 2
+        assert ss._index_version == newer
+        assert len(ss._author_index) == 20
+
