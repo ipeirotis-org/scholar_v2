@@ -12,6 +12,7 @@ Modes (CRAWL_MODE):
   - wikidata: reload gs_data.wikidata_authors (GS IDs from Wikidata, for name search
     and ingestion priority), then the app's author search index and featured authors.
   - featured: rebuild only the homepage's featured and recent authors.
+  - dataset_stats: rebuild only the public GS dataset statistics for /data.
   - export: rewrite only the public CSV of author-level statistics (/data download).
   - invalidate_legacy_pip: evict cached GS author profiles that predate pip_score.
 
@@ -25,7 +26,17 @@ import sys
 import time
 from datetime import datetime, timezone
 
-from gs_crawler import cache_invalidate, export, featured, materialize, scheduler, serpapi_client, wikidata, writer
+from gs_crawler import (
+    cache_invalidate,
+    dataset_stats,
+    export,
+    featured,
+    materialize,
+    scheduler,
+    serpapi_client,
+    wikidata,
+    writer,
+)
 from gs_crawler.config import Config
 from gs_crawler.crawler import crawl_author
 from gs_crawler.parser import parse_author
@@ -195,6 +206,15 @@ def refresh_export():
         return 0
 
 
+def refresh_dataset_stats():
+    """Rebuild the public GS dataset statistics summary for /data; failures are logged."""
+    try:
+        return dataset_stats.run()
+    except Exception:
+        logger.exception("Dataset stats rebuild failed")
+        return 0
+
+
 def rebuild_percentiles():
     """Rebuild the distribution tables, then mark stale the cached profiles that hold the old percentiles."""
     logger.info("Rebuilt: %s", materialize.run(kinds=("table",)))
@@ -233,11 +253,13 @@ def main():
         # what a profile shows (2026-12-17: a weekly list next to a daily rebuild showed one
         # author with two scores on the homepage).
         refresh_featured()
+        refresh_dataset_stats()
         return
     elif mode == "materialize":
         rebuild_percentiles()
         refresh_search_index()
         refresh_featured()
+        refresh_dataset_stats()
         refresh_export()
         return
     elif mode == "deploy":
@@ -247,6 +269,7 @@ def main():
         logger.info("Wikidata GS IDs loaded: %d", wikidata.run())
         refresh_search_index()
         refresh_featured()
+        refresh_dataset_stats()
         return
     elif mode == "featured":
         count = featured.run()
@@ -255,6 +278,10 @@ def main():
         except Exception:
             logger.exception("Recent authors score refresh failed")
         if not count:
+            sys.exit(1)
+        return
+    elif mode == "dataset_stats":
+        if not dataset_stats.run():
             sys.exit(1)
         return
     elif mode == "export":

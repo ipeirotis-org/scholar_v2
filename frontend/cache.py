@@ -32,6 +32,11 @@ MAX_RECENT_AUTHORS = 20
 FEATURED_AUTHORS_COLLECTION = "v3_featured_authors"
 FEATURED_AUTHORS_DOC_ID = "featured_gs"
 
+# Public GS dataset statistics for /data (GS mode only).
+# Written by gs_crawler/dataset_stats.py after daily percentile rebuilds and weekly materialization.
+DATASET_STATS_COLLECTION = "v3_dataset_stats"
+DATASET_STATS_DOC_ID = "stats_gs"
+
 # S2 author IDs are purely numeric; GS user IDs are 12 characters with letters.
 _S2_AUTHOR_ID_RE = re.compile(r"^\d+$")
 

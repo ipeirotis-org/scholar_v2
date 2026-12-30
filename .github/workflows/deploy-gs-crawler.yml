@@ -25,6 +25,7 @@ on:
         type: choice
         options:
           - ''
+          - 'dataset_stats'
           - 'export'
           - 'featured'
           - 'materialize'

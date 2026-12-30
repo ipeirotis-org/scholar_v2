@@ -84,12 +84,13 @@ scholar_v2/
 │   ├── Dockerfile                # Python 3.12-slim
 │   └── tests/
 ├── gs_crawler/                   # Cloud Run Job: Google Scholar profiles via SerpApi → gs_data (DATA_SOURCE=gs)
-│   ├── main.py                   # Modes: refresh (6-hourly, budgeted) / authors / percentiles / materialize / deploy / wikidata / featured / export
+│   ├── main.py                   # Modes: refresh (daily, budgeted) / authors / percentiles / materialize / deploy / wikidata / featured / dataset_stats / export
 │   ├── serpapi_client.py         # SerpApi Scholar Author API + response validation
 │   ├── crawler.py, parser.py     # Profile pagination; pages → snapshot rows
 │   ├── writer.py, scheduler.py   # GCS raw + BigQuery load; refresh selection within budget (on-demand, new from Wikidata and co-author lists, stalest)
 │   ├── materialize.py            # gs_statistics views / dist tables (deploy_order.txt)
 │   ├── featured.py               # Homepage featured authors (most-read Wikipedia articles) → Firestore
+│   ├── dataset_stats.py          # Public GS dataset statistics & freshness dashboard (/data) → Firestore
 │   ├── export.py                 # Public CSV of author-level statistics (/data download), rewritten weekly
 │   └── tests/
 ├── dataset_ingestion/            # Cloud Run Job: monthly S2 dataset ingestion + materialization

@@ -1,63 +1,379 @@
 {% extends "base.html" %}
 
-{% block title %}Data Export -- PiP Score{% endblock %}
+{% block title %}Dataset &amp; Export -- PiP Score{% endblock %}
 
 {% block content %}
 <div class="container mt-4 data-page">
-    <h2>Data Export</h2>
-    <p>
-        One row per author with a Google Scholar profile on PiP Score: the profile's citation metrics, each
-        metric's percentile among active authors with the same career start, and the PiP and PiP-AUC scores.
-    </p>
+    {% if dataset_stats %}
+    {% set ov = dataset_stats.overview %}
+    {% set fr = dataset_stats.freshness or {} %}
+    {% set disc = dataset_stats.discovery or {} %}
+    {% set total_authors = ov.total_authors or 0 %}
 
-    <div class="card export-card">
-        <div class="export-card-body">
-            <div>
-                <p class="eyebrow">CSV file</p>
-                <p class="export-name">all_authors_stats.csv</p>
-                <p class="export-facts">
-                    {% if export %}
-                    {{ "{:,}".format(export.rows) }} authors &middot; {{ export.columns }} columns &middot;
-                    {{ export.size_mb }} MB{% if export.updated %} &middot; written {{ export.updated }}{% endif %}
-                    {% else %}
-                    UTF-8, comma-separated, with a header row
-                    {% endif %}
-                </p>
-            </div>
-            <a href="{{ export_url }}" class="btn btn-primary" rel="noopener" download>Download CSV</a>
+    <div class="data-header">
+        <div>
+            <h2>Google Scholar Dataset</h2>
+            <p class="data-subtitle">
+                Live coverage, profile freshness, and benchmark statistics for the Google Scholar dataset powering PiP Score.
+            </p>
+        </div>
+        <div class="data-header-actions">
+            {% if dataset_stats.generated_at %}
+            <span class="data-updated-badge">Updated {{ dataset_stats.generated_at[:16].replace('T', ' ') }} UTC</span>
+            {% endif %}
+            <a href="#export" class="btn btn-sm btn-outline-violet">CSV Export &darr;</a>
         </div>
     </div>
 
-    <p class="text-muted small">
-        The file is rewritten every Monday, after the weekly rebuild of the percentiles. During the week a
-        profile page can show slightly newer percentiles than the row for the same author here. An empty
-        cell means the value is not available (for example, no verified email, or no score yet). To get one
-        author's publication list, use <em>Download CSV</em> at the bottom of that author's page.
-    </p>
+    <!-- KPI overview strip -->
+    <section class="stats-section" aria-label="Dataset overview">
+        <div class="stats-kpi-grid">
+            <div class="card stats-kpi">
+                <span class="eyebrow">Profiled authors</span>
+                <span class="stats-kpi-value">{{ "{:,}".format(total_authors) }}</span>
+                <span class="stats-kpi-sub">
+                    {{ "{:,}".format(ov.active_authors or 0) }} active
+                    {% if total_authors %}({{ "%.1f"|format(100 * (ov.active_authors or 0) / total_authors) }}%){% endif %}
+                </span>
+            </div>
+            <div class="card stats-kpi">
+                <span class="eyebrow">Publications indexed</span>
+                <span class="stats-kpi-value">
+                    {% if (ov.total_publications or 0) >= 1000000 %}
+                    {{ "%.2fM"|format(ov.total_publications / 1000000) }}
+                    {% else %}
+                    {{ "{:,}".format(ov.total_publications or 0) }}
+                    {% endif %}
+                </span>
+                <span class="stats-kpi-sub">{{ "{:,}".format(ov.total_publications or 0) }} works across latest profiles</span>
+            </div>
+            <div class="card stats-kpi">
+                <span class="eyebrow">Total citations</span>
+                <span class="stats-kpi-value">
+                    {% if (ov.total_citations or 0) >= 1000000 %}
+                    {{ "%.1fM"|format(ov.total_citations / 1000000) }}
+                    {% else %}
+                    {{ "{:,}".format(ov.total_citations or 0) }}
+                    {% endif %}
+                </span>
+                <span class="stats-kpi-sub">{{ "{:,}".format(ov.total_snapshots or 0) }} historical snapshots archived</span>
+            </div>
+            <div class="card stats-kpi">
+                <span class="eyebrow">Median profile age</span>
+                <span class="stats-kpi-value">{{ fr.median_age_days if fr.median_age_days is not none else '—' }}{% if fr.median_age_days is not none %}d{% endif %}</span>
+                <span class="stats-kpi-sub">
+                    90th %ile: {{ fr.p90_age_days if fr.p90_age_days is not none else '—' }}d
+                    {% if total_authors and fr.fresh_365d is not none %}
+                    &middot; {{ "%.1f"|format(100 * fr.fresh_365d / total_authors) }}% &le; 12 mo
+                    {% endif %}
+                </span>
+            </div>
+            <div class="card stats-kpi">
+                <span class="eyebrow">Searchable name index</span>
+                <span class="stats-kpi-value">
+                    {% if ov.searchable_authors %}
+                    {{ "{:,}".format(ov.searchable_authors) }}
+                    {% else %}
+                    {{ "{:,}".format(total_authors + (disc.wikidata_unprofiled or 0)) }}
+                    {% endif %}
+                </span>
+                <span class="stats-kpi-sub">Profiled + Wikidata + co-authors (on-demand crawl)</span>
+            </div>
+            <div class="card stats-kpi">
+                <span class="eyebrow">Verified domains</span>
+                <span class="stats-kpi-value">{{ "{:,}".format(ov.verified_domains or 0) }}</span>
+                <span class="stats-kpi-sub">
+                    {{ "{:,}".format(disc.retired_profiles or 0) }} retired profiles excluded
+                </span>
+            </div>
+        </div>
+    </section>
 
-    <h3>Columns</h3>
-    <table class="table table-sm data-dictionary" aria-label="Columns of the export file">
-        <thead>
-            <tr><th scope="col">Column</th><th scope="col">Meaning</th></tr>
-        </thead>
-        <tbody>
-            <tr><td><code>scholar_id</code></td><td>Google Scholar user ID (the <code>user=</code> value in the profile URL).</td></tr>
-            <tr><td><code>name</code>, <code>affiliation</code>, <code>email_domain</code></td><td>As shown on the profile; the domain of the verified email, when there is one.</td></tr>
-            <tr><td><code>hindex</code>, <code>citedby</code>, <code>i10index</code></td><td>h-index, total citations and i10-index, as Google Scholar reports them.</td></tr>
-            <tr><td><code>hindex5y</code>, <code>citedby5y</code>, <code>i10index5y</code></td><td>The same three metrics over the last five years. These have no percentile columns.</td></tr>
-            <tr><td><code>total_publications</code></td><td>Records on the profile.</td></tr>
-            <tr><td><code>total_publications_with_citations</code></td><td>Records with at least one citation; only these are scored.</td></tr>
-            <tr><td><code>year_of_first_pub</code></td><td>Career start: the year of the first publication. Percentiles compare authors with the same value.</td></tr>
-            <tr><td><code>last_updated</code></td><td>When the profile was last fetched from Google Scholar (UTC).</td></tr>
-            <tr><td><code>hindex_percentile</code>, <code>citedby_percentile</code>, <code>i10index_percentile</code>, <code>total_publications_percentile</code>, <code>total_publications_with_citations_percentile</code></td><td>For each of these metrics, the share (0 to 1) of active authors with the same career start who have a lower value. Active authors have an h-index of at least 3 and at least 3 publications.</td></tr>
-            <tr><td><code>pip_auc_score</code></td><td>PiP-AUC, 0 to 1: the earlier score, kept as a chart tab on profile pages.</td></tr>
-            <tr><td><code>pip_auc_score_percentile</code></td><td>Its percentile (0 to 1) among active authors with the same career start.</td></tr>
-            <tr><td><code>pip_score</code></td><td>PiP, 0 to 1: the headline score on profile pages (see <a href="{{ url_for('help_page') }}">Help</a>). The average of a group of authors with the same career start is 0.5.</td></tr>
-            <tr><td><code>pip_score_percentile</code></td><td>Its percentile (0 to 1) among active authors with the same career start.</td></tr>
-        </tbody>
-    </table>
+    <!-- Freshness & Crawl Activity -->
+    <section id="freshness" class="stats-section" aria-labelledby="freshnessHeading">
+        <div class="stats-section-head">
+            <h3 id="freshnessHeading">Author Freshness &amp; Crawl Activity</h3>
+            <p class="text-muted small mb-0">
+                Reference percentiles include only profiles fetched within the last 12 months so stale peers never skew scores.
+                {% if fr.oldest_fetch and fr.newest_fetch %}
+                Current snapshot span: <strong>{{ fr.oldest_fetch[:10] }}</strong> to <strong>{{ fr.newest_fetch[:10] }}</strong>.
+                {% endif %}
+            </p>
+        </div>
 
-    <h3>How to cite</h3>
-    {% include "_cite.html" %}
+        {% if total_authors %}
+        {% set windows = [
+            ('Last 7 days', fr.fresh_7d or 0),
+            ('Last 30 days', fr.fresh_30d or 0),
+            ('Last 90 days', fr.fresh_90d or 0),
+            ('Last 180 days', fr.fresh_180d or 0),
+            ('Last 12 months', fr.fresh_365d or 0),
+        ] %}
+        <div class="freshness-strip" aria-label="Freshness coverage windows">
+            {% for label, count in windows %}
+            {% set pct = (100 * count / total_authors) if total_authors else 0 %}
+            <div class="freshness-pill">
+                <div class="freshness-pill-head">
+                    <span class="freshness-pill-label">{{ label }}</span>
+                    <span class="freshness-pill-pct">{{ "%.1f"|format(pct) }}%</span>
+                </div>
+                <div class="freshness-bar" role="progressbar" aria-valuenow="{{ "%.1f"|format(pct) }}" aria-valuemin="0" aria-valuemax="100">
+                    <div class="freshness-bar-fill" style="width: {{ "%.1f"|format(pct) }}%"></div>
+                </div>
+                <span class="freshness-pill-count">{{ "{:,}".format(count) }} authors</span>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <div class="stats-chart-grid">
+            <div class="card stats-chart-card">
+                <p class="eyebrow">Profile age distribution</p>
+                <div id="freshnessAgeChart" class="stats-chart" role="img" aria-label="Bar chart of author counts by profile age bucket"></div>
+            </div>
+            <div class="card stats-chart-card">
+                <p class="eyebrow">Daily crawl activity (last 60 days)</p>
+                <div id="dailyCrawlsChart" class="stats-chart" role="img" aria-label="Stacked bar chart of daily refreshed and newly added author profiles"></div>
+            </div>
+        </div>
+
+        <div class="discovery-strip">
+            <div class="discovery-item">
+                <span class="discovery-label">Wikidata discovery pool</span>
+                <span class="discovery-value">{{ "{:,}".format(disc.wikidata_eligible or 0) }}</span>
+                <span class="discovery-note">living scholars queued ({{ "{:,}".format(disc.wikidata_unprofiled or 0) }} unprofiled total)</span>
+            </div>
+            <div class="discovery-item">
+                <span class="discovery-label">Co-author discovery pool</span>
+                <span class="discovery-value">{{ "{:,}".format(disc.coauthors_eligible or 0) }}</span>
+                <span class="discovery-note">listed by &ge;3 profiled authors ({{ "{:,}".format(disc.coauthors_unprofiled or 0) }} unprofiled total)</span>
+            </div>
+            <div class="discovery-item">
+                <span class="discovery-label">Retired profiles</span>
+                <span class="discovery-value">{{ "{:,}".format(disc.retired_profiles or 0) }}</span>
+                <span class="discovery-note">removed or made private on Google Scholar</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- Fields & Career Cohorts -->
+    <section id="fields" class="stats-section" aria-labelledby="fieldsHeading">
+        <div class="stats-section-head">
+            <h3 id="fieldsHeading">Academic Fields &amp; Career Cohorts</h3>
+            <p class="text-muted small mb-0">
+                PiP and conventional metric percentiles compare each researcher against active peers with the same career-start year.
+                Field-specific comparisons on each author&rsquo;s page use the 11 field groups below (inferred from Google Scholar interests, then co-authors).
+            </p>
+        </div>
+
+        {% if dataset_stats.cohorts %}
+        <div class="card stats-chart-card mb-3">
+            <p class="eyebrow">Profiled authors by career-start year</p>
+            <div id="cohortsChart" class="stats-chart" role="img" aria-label="Bar chart of profiled authors by career-start year"></div>
+        </div>
+        {% endif %}
+
+        {% if dataset_stats.fields %}
+        <div class="table-responsive">
+            <table class="table table-sm table-hover stats-table" aria-label="Author counts and median metrics by academic field">
+                <thead>
+                    <tr>
+                        <th scope="col">Field group</th>
+                        <th scope="col" class="text-right">Authors</th>
+                        <th scope="col" class="text-right">Share</th>
+                        <th scope="col" class="text-right">Median h-index</th>
+                        <th scope="col" class="text-right">Median citations</th>
+                        <th scope="col" class="text-right d-none d-md-table-cell">Median works</th>
+                        <th scope="col" class="text-right">Median PiP</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for f in dataset_stats.fields %}
+                    <tr>
+                        <td>{{ f.field_group }}</td>
+                        <td class="text-right">{{ "{:,}".format(f.authors or 0) }}</td>
+                        <td class="text-right text-muted">
+                            {% if total_authors %}{{ "%.1f"|format(100 * (f.authors or 0) / total_authors) }}%{% else %}—{% endif %}
+                        </td>
+                        <td class="text-right">{{ "{:,}".format(f.median_hindex) if f.median_hindex is not none else '—' }}</td>
+                        <td class="text-right">{{ "{:,}".format(f.median_citedby) if f.median_citedby is not none else '—' }}</td>
+                        <td class="text-right d-none d-md-table-cell">{{ "{:,}".format(f.median_pubs) if f.median_pubs is not none else '—' }}</td>
+                        <td class="text-right">{{ "%.4f"|format(f.median_pip) if f.median_pip is not none else '—' }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </section>
+
+    <!-- Metric Distributions & Top Institutions -->
+    <section id="distributions" class="stats-section" aria-labelledby="distributionsHeading">
+        <div class="stats-section-head">
+            <h3 id="distributionsHeading">Metric Distributions &amp; Top Institutional Domains</h3>
+            <p class="text-muted small mb-0">
+                Pooled quantiles across all active authors (h-index &ge; 3 and &ge; 3 publications) and the most represented verified institutional email domains.
+            </p>
+        </div>
+
+        {% if dataset_stats.quantiles %}
+        {% set q = dataset_stats.quantiles %}
+        {% set quantile_rows = [
+            ('PiP Score', q.get('pip_score'), 'score'),
+            ('PiP-AUC', q.get('pip_auc_score'), 'score'),
+            ('h-index', q.get('hindex'), 'int'),
+            ('Total citations', q.get('citedby'), 'int'),
+            ('i10-index', q.get('i10index'), 'int'),
+            ('Publications', q.get('total_publications'), 'int'),
+        ] %}
+        <div class="table-responsive mb-4">
+            <table class="table table-sm stats-table quantiles-table" aria-label="Active author metric quantiles">
+                <thead>
+                    <tr>
+                        <th scope="col">Metric (active authors)</th>
+                        <th scope="col" class="text-right">10th</th>
+                        <th scope="col" class="text-right">25th</th>
+                        <th scope="col" class="text-right quantile-median">Median</th>
+                        <th scope="col" class="text-right">75th</th>
+                        <th scope="col" class="text-right">90th</th>
+                        <th scope="col" class="text-right">99th</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for label, row, kind in quantile_rows %}
+                    {% if row %}
+                    <tr>
+                        <td><strong>{{ label }}</strong></td>
+                        {% for k in ('p10', 'p25', 'p50', 'p75', 'p90', 'p99') %}
+                        {% set val = row.get(k) %}
+                        <td class="text-right{% if k == 'p50' %} quantile-median{% endif %}">
+                            {% if val is none %}—
+                            {% elif kind == 'score' %}{{ "%.4f"|format(val) }}
+                            {% else %}{{ "{:,}".format(val|int) }}
+                            {% endif %}
+                        </td>
+                        {% endfor %}
+                    </tr>
+                    {% endif %}
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        {% if dataset_stats.top_domains %}
+        <div class="stats-domains-grid">
+            <div class="card stats-chart-card">
+                <p class="eyebrow">Top 15 verified email domains</p>
+                <div id="domainsChart" class="stats-chart" role="img" aria-label="Horizontal bar chart of top 15 verified email domains by profiled author count"></div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover stats-table" aria-label="Top verified email domains">
+                    <thead>
+                        <tr>
+                            <th scope="col">Domain</th>
+                            <th scope="col" class="text-right">Authors</th>
+                            <th scope="col" class="text-right">Med. h</th>
+                            <th scope="col" class="text-right">Citations</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for d in dataset_stats.top_domains %}
+                        <tr>
+                            <td><code>{{ d.domain }}</code></td>
+                            <td class="text-right">{{ "{:,}".format(d.authors or 0) }}</td>
+                            <td class="text-right">{{ "{:,}".format(d.median_hindex) if d.median_hindex is not none else '—' }}</td>
+                            <td class="text-right text-muted">
+                                {% if (d.total_citations or 0) >= 1000000 %}
+                                {{ "%.1fM"|format(d.total_citations / 1000000) }}
+                                {% else %}
+                                {{ "{:,}".format(d.total_citations or 0) }}
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+    </section>
+
+    <hr class="stats-divider">
+    {% endif %}
+
+    <section id="export" aria-labelledby="exportHeading">
+        {% if dataset_stats %}
+        <h3 id="exportHeading">Data Export</h3>
+        {% else %}
+        <h2 id="exportHeading">Data Export</h2>
+        {% endif %}
+        <p>
+            One row per author with a Google Scholar profile on PiP Score: the profile's citation metrics, each
+            metric's percentile among active authors with the same career start, and the PiP and PiP-AUC scores.
+        </p>
+
+        <div class="card export-card">
+            <div class="export-card-body">
+                <div>
+                    <p class="eyebrow">CSV file</p>
+                    <p class="export-name">all_authors_stats.csv</p>
+                    <p class="export-facts">
+                        {% if export %}
+                        {{ "{:,}".format(export.rows) }} authors &middot; {{ export.columns }} columns &middot;
+                        {{ export.size_mb }} MB{% if export.updated %} &middot; written {{ export.updated }}{% endif %}
+                        {% else %}
+                        UTF-8, comma-separated, with a header row
+                        {% endif %}
+                    </p>
+                </div>
+                <a href="{{ export_url }}" class="btn btn-primary" rel="noopener" download>Download CSV</a>
+            </div>
+        </div>
+
+        <p class="text-muted small">
+            The file is rewritten every Monday, after the weekly rebuild of the percentiles. During the week a
+            profile page can show slightly newer percentiles than the row for the same author here. An empty
+            cell means the value is not available (for example, no verified email, or no score yet). To get one
+            author's publication list, use <em>Download CSV</em> at the bottom of that author's page.
+        </p>
+
+        <h3>Columns</h3>
+        <table class="table table-sm data-dictionary" aria-label="Columns of the export file">
+            <thead>
+                <tr><th scope="col">Column</th><th scope="col">Meaning</th></tr>
+            </thead>
+            <tbody>
+                <tr><td><code>scholar_id</code></td><td>Google Scholar user ID (the <code>user=</code> value in the profile URL).</td></tr>
+                <tr><td><code>name</code>, <code>affiliation</code>, <code>email_domain</code></td><td>As shown on the profile; the domain of the verified email, when there is one.</td></tr>
+                <tr><td><code>hindex</code>, <code>citedby</code>, <code>i10index</code></td><td>h-index, total citations and i10-index, as Google Scholar reports them.</td></tr>
+                <tr><td><code>hindex5y</code>, <code>citedby5y</code>, <code>i10index5y</code></td><td>The same three metrics over the last five years. These have no percentile columns.</td></tr>
+                <tr><td><code>total_publications</code></td><td>Records on the profile.</td></tr>
+                <tr><td><code>total_publications_with_citations</code></td><td>Records with at least one citation; only these are scored.</td></tr>
+                <tr><td><code>year_of_first_pub</code></td><td>Career start: the year of the first publication. Percentiles compare authors with the same value.</td></tr>
+                <tr><td><code>last_updated</code></td><td>When the profile was last fetched from Google Scholar (UTC).</td></tr>
+                <tr><td><code>hindex_percentile</code>, <code>citedby_percentile</code>, <code>i10index_percentile</code>, <code>total_publications_percentile</code>, <code>total_publications_with_citations_percentile</code></td><td>For each of these metrics, the share (0 to 1) of active authors with the same career start who have a lower value. Active authors have an h-index of at least 3 and at least 3 publications.</td></tr>
+                <tr><td><code>pip_auc_score</code></td><td>PiP-AUC, 0 to 1: the earlier score, kept as a chart tab on profile pages.</td></tr>
+                <tr><td><code>pip_auc_score_percentile</code></td><td>Its percentile (0 to 1) among active authors with the same career start.</td></tr>
+                <tr><td><code>pip_score</code></td><td>PiP, 0 to 1: the headline score on profile pages (see <a href="{{ url_for('help_page') }}">Help</a>). The average of a group of authors with the same career start is 0.5.</td></tr>
+                <tr><td><code>pip_score_percentile</code></td><td>Its percentile (0 to 1) among active authors with the same career start.</td></tr>
+            </tbody>
+        </table>
+
+        <h3>How to cite</h3>
+        {% include "_cite.html" %}
+    </section>
 </div>
+{% endblock %}
+
+{% block scripts %}
+{% if dataset_stats %}
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+<script src="{{ url_for('static', filename='js/dataset_dashboard.js') }}"></script>
+<script>
+    if (window.initDatasetDashboard) {
+        window.initDatasetDashboard({{ dataset_stats | tojson }});
+    }
+</script>
+{% endif %}
 {% endblock %}

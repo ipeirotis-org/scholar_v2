@@ -1489,16 +1489,259 @@ th[aria-sort="descending"] .th-sort::after { content: " \2193"; }
 }
 
 /* ------------------------------------------------------------------
-   Data page and citation block
+   Data page, dataset dashboard, and citation block
    ------------------------------------------------------------------ */
 
 .data-page {
-    max-width: 60rem;
+    max-width: 68rem;
 }
 
 .data-page h3 {
     margin-top: 2rem;
     font-size: 1.35rem;
+}
+
+.data-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+}
+
+.data-subtitle {
+    margin: 0.25rem 0 0;
+    color: var(--text-muted);
+    max-width: 44rem;
+}
+
+.data-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.data-updated-badge {
+    font-size: 0.78rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    background: var(--background-light);
+    border: 1px solid var(--hairline);
+    border-radius: 999px;
+    padding: 0.25rem 0.7rem;
+}
+
+.stats-section {
+    margin-bottom: 2.25rem;
+}
+
+.stats-section-head {
+    margin-bottom: 1rem;
+}
+
+.stats-section-head h3 {
+    margin-top: 0;
+    margin-bottom: 0.25rem;
+}
+
+.stats-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.9rem;
+}
+
+.stats-kpi {
+    padding: 1rem 1.15rem;
+    border: 1px solid var(--hairline);
+    border-radius: var(--border-radius);
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+}
+
+.stats-kpi .eyebrow,
+.stats-chart-card .eyebrow {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--nyu-violet-70);
+    margin: 0;
+}
+
+.stats-kpi-value {
+    font-family: 'Frank Ruhl Libre', Georgia, serif;
+    font-size: 1.85rem;
+    font-weight: 700;
+    line-height: 1.15;
+    color: var(--nyu-deep-violet);
+    font-variant-numeric: tabular-nums;
+}
+
+.stats-kpi-sub {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.freshness-strip {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.freshness-pill {
+    background: var(--background-light);
+    border: 1px solid var(--hairline);
+    border-radius: var(--border-radius);
+    padding: 0.65rem 0.8rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.freshness-pill-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.4rem;
+}
+
+.freshness-pill-label {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--text-color);
+}
+
+.freshness-pill-pct {
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: var(--nyu-teal-ink);
+    font-variant-numeric: tabular-nums;
+}
+
+.freshness-bar {
+    height: 6px;
+    border-radius: 999px;
+    background: #e5dfec;
+    overflow: hidden;
+}
+
+.freshness-bar-fill {
+    height: 100%;
+    background: var(--nyu-teal);
+    border-radius: 999px;
+}
+
+.freshness-pill-count {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.stats-chart-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.stats-chart-card {
+    padding: 0.95rem 1.1rem 0.5rem;
+    border: 1px solid var(--hairline);
+    border-radius: var(--border-radius);
+    background: #fff;
+}
+
+.stats-chart {
+    width: 100%;
+    min-height: 260px;
+}
+
+.discovery-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.85rem;
+}
+
+.discovery-item {
+    background: var(--background-light);
+    border: 1px solid var(--hairline);
+    border-radius: var(--border-radius);
+    padding: 0.75rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+}
+
+.discovery-label {
+    font-size: 0.74rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--nyu-deep-violet);
+}
+
+.discovery-value {
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: var(--nyu-violet);
+    font-variant-numeric: tabular-nums;
+}
+
+.discovery-note {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}
+
+.stats-table td code {
+    color: var(--nyu-deep-violet);
+}
+
+.quantiles-table .quantile-median {
+    background: #f6f2fa;
+    font-weight: 600;
+    color: var(--nyu-deep-violet);
+}
+
+.stats-domains-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+}
+
+.stats-divider {
+    border: 0;
+    border-top: 1px solid var(--hairline);
+    margin: 2.25rem 0 1.75rem;
+}
+
+@media (max-width: 991.98px) {
+    .stats-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .freshness-strip {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .stats-chart-grid,
+    .stats-domains-grid,
+    .discovery-strip {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .stats-kpi-grid,
+    .freshness-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
 
 .export-card {

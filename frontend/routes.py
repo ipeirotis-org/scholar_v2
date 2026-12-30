@@ -32,6 +32,8 @@ from flask import (
 from google.cloud import firestore
 
 from frontend.cache import (
+    DATASET_STATS_COLLECTION,
+    DATASET_STATS_DOC_ID,
     FEATURED_AUTHORS_COLLECTION,
     FEATURED_AUTHORS_DOC_ID,
     RECENT_AUTHORS_COLLECTION,
@@ -749,9 +751,31 @@ def register_routes(app) -> None:
                 threading.Thread(target=_load_export_info, name="export-info", daemon=True).start()
             return _export_info["value"]
 
+    def _read_dataset_stats():
+        """Cached GS dataset statistics for /data, or None in S2 mode / when absent."""
+        if Config.DATA_SOURCE != "gs":
+            return None
+        raw = _read_cache(DATASET_STATS_COLLECTION, DATASET_STATS_DOC_ID)
+        if not isinstance(raw, dict) or not isinstance(raw.get("overview"), dict):
+            return None
+        return _sanitize_json(raw)
+
     @app.route("/data")
     def data():
-        return render_template("data.html", export_url=EXPORT_CSV_URL, export=_get_export_info())
+        return render_template(
+            "data.html",
+            export_url=EXPORT_CSV_URL,
+            export=_get_export_info(),
+            dataset_stats=_read_dataset_stats(),
+        )
+
+    @app.route("/api/dataset-stats")
+    def api_dataset_stats():
+        """Return cached Google Scholar dataset statistics as JSON."""
+        stats = _read_dataset_stats()
+        if not stats:
+            return jsonify({"status": "not_found", "message": "Dataset statistics unavailable"}), 404
+        return jsonify(stats)
 
     @app.route("/help")
     def help_page():

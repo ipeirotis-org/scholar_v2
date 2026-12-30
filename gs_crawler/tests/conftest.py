@@ -65,3 +65,23 @@ def no_real_export(monkeypatch):
     # Stand-ins for the two modules as export.py sees them; other modules keep the real ones.
     monkeypatch.setattr(export, "bigquery", SimpleNamespace(Client=refuse))
     monkeypatch.setattr(export, "storage", SimpleNamespace(Client=refuse))
+
+
+@pytest.fixture(autouse=True)
+def no_real_dataset_stats(monkeypatch):
+    """Dataset stats writes a shared Firestore document: tests of dataset_stats.run pass explicit clients."""
+    from gs_crawler import dataset_stats
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("dataset_stats.run needs explicit clients in tests")
+
+    monkeypatch.setattr(
+        dataset_stats,
+        "bigquery",
+        SimpleNamespace(
+            Client=refuse,
+            QueryJobConfig=dataset_stats.bigquery.QueryJobConfig,
+            ScalarQueryParameter=dataset_stats.bigquery.ScalarQueryParameter,
+        ),
+    )
+    monkeypatch.setattr(dataset_stats, "firestore", SimpleNamespace(Client=refuse))
