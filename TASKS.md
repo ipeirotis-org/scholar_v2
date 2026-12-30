@@ -1006,7 +1006,7 @@ Replace three schedules (weekly ingestion + quarterly distributions + daily snap
   The first scheduled rewrite needs the gs-crawler deploy.
 - [x] **Compare with another scholar** on the results page (2026-12-29): `GET /api/author/<id>/standing`, `?compare=` URL parameter, typeahead picker, and burnt-orange second standing curve + live `PiP(τ)` legend overlay in `paper_explorer.js` and `results.html`.
 - [x] **Contact address** (2026-12-29): standardized on `panos@nyu.edu` in both footer (`base.html`) and help page (`help.html`), enforced by `test_contact_email_is_consistent_across_footer_and_help`.
-- [x] **/health-dashboard** (2026-12-29): wired to live Firestore pipeline freshness (latest featured/percentile rebuild, author search index version/timestamp, unresolved task failures), recently analyzed authors, and Cloud Tasks queue state/depth (`cache-priority`, `cache-batch`) via `frontend/queue_client.get_queues_status`.
+- [x] **/admin/health** (2026-12-30, redirected from `/health-dashboard`): ops-only admin status page (Cloud Tasks queues, pipeline rebuild timestamps, unresolved failures) with shared admin nav across `/admin/health`, `/admin/failures`, and `/admin/query-log` while `/data` owns public dataset & freshness stats.
 - [x] **Mobile chart** (2026-12-29): widened narrow standing-chart left margin (`l: 60`, `standoff: 6`) and wrapped the desktop y-axis title onto two lines (`l: 76`) so the y-axis title is never clipped at 375 px or on desktop while keeping `automargin: false` for jitter-free τ slider drags.
 
 ---
