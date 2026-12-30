@@ -19,12 +19,12 @@
  * Titles and venues are untrusted text: DOM insertion uses textContent only,
  * and hover labels are HTML-escaped (Plotly renders a subset of HTML).
  */
-(function (window, document) {
+((window, document) => {
     'use strict';
 
     // Dots are shaded by tier: one violet getting lighter as the tier widens
     // (OKLab L 0.37 / 0.55 / 0.71), then a light neutral gray below the 50th percentile.
-    var COLOR = {
+    const COLOR = {
         accent: '#57068c',      // works at the 90th percentile or above for their year; standing/PiP curves
         top25: '#8a55b8',       // 75th-89th percentile
         top50: '#b48fd4',       // 50th-74th percentile
@@ -45,13 +45,13 @@
     // Highest first. A work belongs to the first tier whose min it reaches;
     // counts on the reference lines are cumulative (the 75th-percentile line counts
     // works at the 90th and above too).
-    var TIERS = [
+    const TIERS = [
         { min: 90, label: '90.0th percentile and up', color: COLOR.accent, barClass: 'is-top10' },
         { min: 75, label: '75.0th\u201389.9th percentile', color: COLOR.top25, barClass: 'is-top25' },
         { min: 50, label: '50.0th\u201374.9th percentile', color: COLOR.top50, barClass: 'is-top50' }
     ];
-    var LIST_PREVIEW = 12;
-    var OVERLAP_PX = 7;
+    const LIST_PREVIEW = 12;
+    const OVERLAP_PX = 7;
 
     // ------------------------------------------------------------------
     // Formatting (kept in step with frontend/formatting.py)
@@ -62,7 +62,7 @@
     }
 
     function trim1(v) {
-        var t = Number(v).toFixed(1);
+        const t = Number(v).toFixed(1);
         return t.slice(-2) === '.0' ? t.slice(0, -2) : t;
     }
 
@@ -78,32 +78,46 @@
 
     // '77.1st', '86.0th': always one decimal, as formatting.ordinal_percentile.
     function ordinal(v) {
-        var t = percentileValue(v).toFixed(1);
+        const t = percentileValue(v).toFixed(1);
         return t + ({ '1': 'st', '2': 'nd', '3': 'rd' }[t.charAt(t.length - 1)] || 'th');
     }
 
     function standingForYear(pct, year) {
-        return ordinal(pct) + ' percentile among cited works published in ' + year;
+        return `${ordinal(pct)} percentile among cited works published in ${year}`;
     }
 
     function plural(n, one, many) {
-        return fmtInt(n) + ' ' + (n === 1 ? one : many);
+        return `${fmtInt(n)} ${n === 1 ? one : many}`;
     }
 
     function shortTitle(title, max) {
         title = title || 'Untitled';
         if (title.length <= max) return title;
-        var cut = title.slice(0, max);
-        var space = cut.lastIndexOf(' ');
-        return (space > max * 0.6 ? cut.slice(0, space) : cut) + '…';
+        const cut = title.slice(0, max);
+        const space = cut.lastIndexOf(' ');
+        return `${space > max * 0.6 ? cut.slice(0, space) : cut}…`;
     }
 
     function escapeHtml(s) {
         return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
 
+    function scrollBehavior() {
+        return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+            ? 'auto'
+            : 'smooth';
+    }
+
+    function clearChildren(node) {
+        if (typeof node.replaceChildren === 'function') {
+            node.replaceChildren();
+        } else {
+            node.textContent = '';
+        }
+    }
+
     function el(tag, className, text) {
-        var node = document.createElement(tag);
+        const node = document.createElement(tag);
         if (className) node.className = className;
         if (text !== undefined && text !== null) node.textContent = text;
         return node;
@@ -111,23 +125,23 @@
 
     // Index into TIERS for a percentile, or -1 for the bottom half.
     function tierIndex(pct) {
-        for (var i = 0; i < TIERS.length; i++) {
+        for (let i = 0; i < TIERS.length; i++) {
             if (pct >= TIERS[i].min) return i;
         }
         return -1;
     }
 
     function countAtLeast(papers, min) {
-        return papers.filter(function (p) { return p.pct >= min; }).length;
+        return papers.filter((p) => p.pct >= min).length;
     }
 
     // Focus the element in container whose attr equals value, else the fallback
     // selector's match, else the container itself (which has tabindex=-1).
     function focusWithin(container, attr, value, fallbackSelector) {
-        var target = null;
+        let target = null;
         if (value) {
-            var nodes = container.querySelectorAll('[' + attr + ']');
-            for (var i = 0; i < nodes.length && !target; i++) {
+            const nodes = container.querySelectorAll(`[${attr}]`);
+            for (let i = 0; i < nodes.length && !target; i++) {
                 if (nodes[i].getAttribute(attr) === value) target = nodes[i];
             }
         }
@@ -158,7 +172,7 @@
         this.compareActive = opts.compareActiveId ? document.getElementById(opts.compareActiveId) : null;
 
         this.standingCurve = (Array.isArray(opts.standingCurve) && opts.standingCurve.length === 40)
-            ? opts.standingCurve.map(function (v) { return Math.max(0, Math.min(1, Number(v) || 0)); })
+            ? opts.standingCurve.map((v) => Math.max(0, Math.min(1, Number(v) || 0)))
             : null;
         this.hasStanding = Boolean(this.standingCurve);
         this.comparison = null;
@@ -166,37 +180,37 @@
             this._applyComparisonData(opts.initialComparison);
         }
 
-        var papers = rawPapers.map(function (p, i) {
-            var pct = Number(p.num_citations_percentile) || 0;
-            var pipClass = (p.pip_class !== undefined && p.pip_class !== null)
+        const papers = rawPapers.map((p, i) => {
+            const pct = Number(p.num_citations_percentile) || 0;
+            const pipClass = (p.pip_class !== undefined && p.pip_class !== null)
                 ? Math.min(39, Math.max(0, Number(p.pip_class) | 0))
                 : Math.min(39, Math.max(0, Math.floor(pct / 2.5)));
             return {
-                id: p.author_pub_id || ('pub-' + i),
+                id: p.author_pub_id || `pub-${i}`,
                 pubId: p.author_pub_id || null,
                 title: p.title || 'Untitled',
                 venue: p.venue || '',
                 year: p.pub_year,
                 citations: Number(p.num_citations) || 0,
-                pct: pct,
-                pipClass: pipClass,
+                pct,
+                pipClass,
                 x: Number(p.num_papers_percentile) || 0,
                 sourceRank: Number(p.publication_rank) || (i + 1)
             };
         });
         // Percentile order (the order of the PiP-AUC curve); rank = position in it.
-        papers.sort(function (a, b) { return a.sourceRank - b.sourceRank; });
-        papers.forEach(function (p, i) { p.rank = i + 1; });
+        papers.sort((a, b) => a.sourceRank - b.sourceRank);
+        papers.forEach((p, i) => { p.rank = i + 1; });
 
         this.papers = papers;
         this.byId = {};
-        for (var i = 0; i < papers.length; i++) this.byId[papers[i].id] = papers[i];
+        for (const p of papers) this.byId[p.id] = p;
 
         // Count of author's cited works in class >= j, for j = 0..39.
         this.countsByClass = [];
-        for (var j = 0; j < 40; j++) {
-            var c = 0;
-            for (var m = 0; m < papers.length; m++) {
+        for (let j = 0; j < 40; j++) {
+            let c = 0;
+            for (let m = 0; m < papers.length; m++) {
                 if (papers[m].pipClass >= j) c++;
             }
             this.countsByClass.push(c);
@@ -204,8 +218,8 @@
 
         // Career start (stats.year_of_first_pub). It only ever cuts the by-year
         // view; ignored when missing or when no work would be left to plot.
-        var start = (opts.startYear === null || opts.startYear === undefined) ? NaN : Number(opts.startYear);
-        var onAxis = isFinite(start) ? papers.filter(function (p) { return p.year >= start; }) : [];
+        const start = (opts.startYear === null || opts.startYear === undefined) ? NaN : Number(opts.startYear);
+        const onAxis = Number.isFinite(start) ? papers.filter((p) => p.year >= start) : [];
         this.startYear = onAxis.length ? start : null;
         this.yearPapers = onAxis.length ? onAxis : papers;
         this.earlierCount = papers.length - this.yearPapers.length;
@@ -224,7 +238,6 @@
     }
 
     PaperExplorer.prototype.init = function () {
-        var self = this;
         this.panel.setAttribute('tabindex', '-1');
         this._bindControls();
         this._syncTauUi();
@@ -233,20 +246,27 @@
         this.renderPanel();
         this.renderList();
 
-        this.chart.on('plotly_click', function (ev) { self._onChartClick(ev); });
+        this.chart.on('plotly_click', (ev) => { this._onChartClick(ev); });
 
-        var resizeTimer = null;
-        window.addEventListener('resize', function () {
-            clearTimeout(resizeTimer);
-            resizeTimer = setTimeout(function () {
-                var narrow = self._isNarrow();
-                if (narrow !== self.narrow) {
-                    self.narrow = narrow;
-                    self._renderFinding();
-                    self.renderChart();
-                }
-            }, 150);
-        });
+        const onResize = () => {
+            const narrow = this._isNarrow();
+            if (narrow !== this.narrow) {
+                this.narrow = narrow;
+                this._renderFinding();
+                this.renderChart();
+            }
+        };
+
+        if (typeof ResizeObserver === 'function' && this.chart) {
+            this._resizeObserver = new ResizeObserver(onResize);
+            this._resizeObserver.observe(this.chart);
+        } else {
+            let resizeTimer = null;
+            window.addEventListener('resize', () => {
+                clearTimeout(resizeTimer);
+                resizeTimer = setTimeout(onResize, 150);
+            });
+        }
     };
 
     PaperExplorer.prototype._isNarrow = function () {
@@ -260,21 +280,21 @@
     PaperExplorer.prototype._pipAtTau = function (k) {
         if (!this.hasStanding) return null;
         if (k === 20 && this.opts.pipScore !== null && this.opts.pipScore !== undefined &&
-            isFinite(Number(this.opts.pipScore))) {
+            Number.isFinite(Number(this.opts.pipScore))) {
             return Number(this.opts.pipScore);
         }
-        var sum = 0;
-        for (var j = k; j < 40; j++) sum += this.standingCurve[j];
+        let sum = 0;
+        for (let j = k; j < 40; j++) sum += this.standingCurve[j];
         return sum / (40 - k);
     };
 
     PaperExplorer.prototype._aucScoreValue = function () {
         if (this.opts.pipAucScore !== null && this.opts.pipAucScore !== undefined &&
-            isFinite(Number(this.opts.pipAucScore))) {
+            Number.isFinite(Number(this.opts.pipAucScore))) {
             return Number(this.opts.pipAucScore);
         }
         if (!this.hasStanding && this.opts.pipScore !== null && this.opts.pipScore !== undefined &&
-            isFinite(Number(this.opts.pipScore))) {
+            Number.isFinite(Number(this.opts.pipScore))) {
             return Number(this.opts.pipScore);
         }
         return null;
@@ -282,55 +302,55 @@
 
     PaperExplorer.prototype._ensureTauReadoutDom = function () {
         if (!this.tauScoreReadout || this._tauScoreNodes) return;
-        this.tauScoreReadout.textContent = '';
+        clearChildren(this.tauScoreReadout);
 
-        var totalStr = fmtInt(this.papers.length);
-        var countSizer = totalStr.replace(/\d/g, '8');
-        var worksNoun = this.papers.length === 1 ? 'work' : 'works';
+        const totalStr = fmtInt(this.papers.length);
+        const countSizer = totalStr.replace(/\d/g, '8');
+        const worksNoun = this.papers.length === 1 ? 'work' : 'works';
 
-        var swatch = el('span', 'tau-mean-swatch');
+        const swatch = el('span', 'tau-mean-swatch');
         swatch.setAttribute('aria-hidden', 'true');
         this.tauScoreReadout.appendChild(swatch);
         this.tauScoreReadout.appendChild(document.createTextNode('Mean: '));
 
-        var scoreSlot = el('strong', 'tau-slot tau-num-score');
+        const scoreSlot = el('strong', 'tau-slot tau-num-score');
         scoreSlot.setAttribute('data-sizer', '0.8888');
-        var scoreVal = el('span', 'tau-slot-val');
+        const scoreVal = el('span', 'tau-slot-val');
         scoreSlot.appendChild(scoreVal);
         this.tauScoreReadout.appendChild(scoreSlot);
 
         this.tauScoreReadout.appendChild(el('span', 'tau-sep', ' · '));
 
-        var countedWrap = el('span', 'tau-counted');
-        var countSlot = el('span', 'tau-slot tau-slot-right tau-num-count');
+        const countedWrap = el('span', 'tau-counted');
+        const countSlot = el('span', 'tau-slot tau-slot-right tau-num-count');
         countSlot.setAttribute('data-sizer', countSizer);
-        var countVal = el('span', 'tau-slot-val');
+        const countVal = el('span', 'tau-slot-val');
         countSlot.appendChild(countVal);
         countedWrap.appendChild(countSlot);
-        countedWrap.appendChild(document.createTextNode(' / ' + totalStr + ' ' + worksNoun));
+        countedWrap.appendChild(document.createTextNode(` / ${totalStr} ${worksNoun}`));
         this.tauScoreReadout.appendChild(countedWrap);
 
-        this._tauScoreNodes = { scoreVal: scoreVal, countVal: countVal };
+        this._tauScoreNodes = { scoreVal, countVal };
     };
 
     PaperExplorer.prototype._applyComparisonData = function (comp) {
-        var raw = comp && (comp.standingCurve || comp.standing_curve);
+        const raw = comp && (comp.standingCurve || comp.standing_curve);
         if (!Array.isArray(raw) || raw.length !== 40) {
             this.comparison = null;
             return false;
         }
-        var score = comp.pipScore !== undefined ? comp.pipScore : comp.pip_score;
-        var startYear = comp.startYear !== undefined ? comp.startYear : comp.year_of_first_pub;
+        const score = comp.pipScore !== undefined ? comp.pipScore : comp.pip_score;
+        const startYear = comp.startYear !== undefined ? comp.startYear : comp.year_of_first_pub;
         this.comparison = {
             authorId: comp.authorId || comp.author_id || '',
             name: comp.name || 'Comparison scholar',
-            startYear: (startYear !== null && startYear !== undefined && isFinite(Number(startYear)))
+            startYear: (startYear !== null && startYear !== undefined && Number.isFinite(Number(startYear)))
                 ? Number(startYear) : null,
-            pipScore: (score !== null && score !== undefined && isFinite(Number(score)))
+            pipScore: (score !== null && score !== undefined && Number.isFinite(Number(score)))
                 ? Number(score) : null,
             pipPercentileText: comp.pipPercentileText || comp.pip_percentile_text || '',
             profileUrl: comp.profileUrl || comp.profile_url || '',
-            standingCurve: raw.map(function (v) { return Math.max(0, Math.min(1, Number(v) || 0)); })
+            standingCurve: raw.map((v) => Math.max(0, Math.min(1, Number(v) || 0)))
         };
         return true;
     };
@@ -340,8 +360,8 @@
         if (k === 20 && this.comparison.pipScore !== null) {
             return this.comparison.pipScore;
         }
-        var sum = 0;
-        for (var j = k; j < 40; j++) sum += this.comparison.standingCurve[j];
+        let sum = 0;
+        for (let j = k; j < 40; j++) sum += this.comparison.standingCurve[j];
         return sum / (40 - k);
     };
 
@@ -350,60 +370,59 @@
             this.compareBar.hidden = (this.state.view !== 'standing' || !this.hasStanding);
         }
         if (!this.compareActive) return;
-        this.compareActive.textContent = '';
+        clearChildren(this.compareActive);
         if (!this.comparison || !this.hasStanding) {
             this.compareActive.hidden = true;
             return;
         }
-        var k = this._tauClass();
-        var primaryPip = this._pipAtTau(k);
-        var compPip = this._comparisonPipAtTau(k);
-        var tauLabel = k === 20 ? 'PiP' : ('Mean (τ=' + fmtTau(k / 40) + ')');
+        const k = this._tauClass();
+        const primaryPip = this._pipAtTau(k);
+        const compPip = this._comparisonPipAtTau(k);
+        const tauLabel = k === 20 ? 'PiP' : `Mean (τ=${fmtTau(k / 40)})`;
 
         // Primary author legend item
-        var primaryItem = el('span', 'compare-legend-item');
-        var primarySwatch = el('span', 'compare-swatch compare-swatch-primary');
+        const primaryItem = el('span', 'compare-legend-item');
+        const primarySwatch = el('span', 'compare-swatch compare-swatch-primary');
         primarySwatch.setAttribute('aria-hidden', 'true');
         primaryItem.appendChild(primarySwatch);
         primaryItem.appendChild(el('strong', null, this.opts.authorName || 'This scholar'));
         if (primaryPip !== null) {
-            primaryItem.appendChild(document.createTextNode(' · ' + tauLabel + ' ' + primaryPip.toFixed(4)));
+            primaryItem.appendChild(document.createTextNode(` · ${tauLabel} ${primaryPip.toFixed(4)}`));
         }
         this.compareActive.appendChild(primaryItem);
 
         // Comparison author legend item
-        var compItem = el('span', 'compare-legend-item');
-        var compSwatch = el('span', 'compare-swatch compare-swatch-other');
+        const compItem = el('span', 'compare-legend-item');
+        const compSwatch = el('span', 'compare-swatch compare-swatch-other');
         compSwatch.setAttribute('aria-hidden', 'true');
         compItem.appendChild(compSwatch);
-        var safeUrl = (typeof this.comparison.profileUrl === 'string' &&
+        const safeUrl = (typeof this.comparison.profileUrl === 'string' &&
             this.comparison.profileUrl.charAt(0) === '/' &&
             this.comparison.profileUrl.charAt(1) !== '/')
             ? this.comparison.profileUrl : '';
         if (safeUrl) {
-            var link = el('a', 'compare-legend-link', this.comparison.name);
+            const link = el('a', 'compare-legend-link', this.comparison.name);
             link.href = safeUrl;
             compItem.appendChild(link);
         } else {
             compItem.appendChild(el('strong', null, this.comparison.name));
         }
-        var metaParts = [];
-        if (this.comparison.startYear) metaParts.push('started ' + this.comparison.startYear);
-        if (compPip !== null) metaParts.push(tauLabel + ' ' + compPip.toFixed(4));
+        const metaParts = [];
+        if (this.comparison.startYear) metaParts.push(`started ${this.comparison.startYear}`);
+        if (compPip !== null) metaParts.push(`${tauLabel} ${compPip.toFixed(4)}`);
         if (metaParts.length) {
-            compItem.appendChild(document.createTextNode(' · ' + metaParts.join(' · ')));
+            compItem.appendChild(document.createTextNode(` · ${metaParts.join(' · ')}`));
         }
         this.compareActive.appendChild(compItem);
 
-        var self = this;
-        var clearBtn = el('button', 'btn btn-link btn-sm compare-clear', '× Clear');
+        const clearBtn = el('button', 'btn btn-link btn-sm compare-clear', '× Clear');
         clearBtn.type = 'button';
         clearBtn.id = 'compareClear';
-        clearBtn.setAttribute('aria-label', 'Clear comparison with ' + this.comparison.name);
-        clearBtn.addEventListener('click', function () {
-            self.clearComparison();
-            if (typeof self.opts.onComparisonChange === 'function') {
-                self.opts.onComparisonChange(null);
+        clearBtn.setAttribute('aria-label', `Clear comparison with ${this.comparison.name}`);
+        clearBtn.addEventListener('click', () => {
+            this.clearComparison();
+            if (typeof this.opts.onComparisonChange === 'function') {
+                this.opts.onComparisonChange(null);
             }
         });
         this.compareActive.appendChild(clearBtn);
@@ -433,16 +452,16 @@
         }
         this._syncCompareUi();
         if (!this.tauControls || !this.hasStanding) return;
-        var k = this._tauClass();
-        var tau = k / 40;
-        var pipTau = this._pipAtTau(k);
+        const k = this._tauClass();
+        const tau = k / 40;
+        const pipTau = this._pipAtTau(k);
 
         if (this.tauSlider) this.tauSlider.value = String(tau);
         if (this.tauReadout) this.tauReadout.textContent = fmtTau(tau);
-        var chips = this.tauControls.querySelectorAll('[data-tau-preset]');
-        Array.prototype.forEach.call(chips, function (chip) {
-            var presetK = Math.round(Number(chip.getAttribute('data-tau-preset')) * 40);
-            var active = presetK === k;
+        const chips = this.tauControls.querySelectorAll('[data-tau-preset]');
+        chips.forEach((chip) => {
+            const presetK = Math.round(Number(chip.getAttribute('data-tau-preset')) * 40);
+            const active = presetK === k;
             chip.classList.toggle('is-active', active);
             chip.setAttribute('aria-pressed', active ? 'true' : 'false');
         });
@@ -455,15 +474,15 @@
 
     PaperExplorer.prototype.setTau = function (rawTau) {
         if (!this.hasStanding) return;
-        var k = Math.min(38, Math.max(0, Math.round(Number(rawTau) * 40)));
-        var prevK = this._tauClass();
+        const k = Math.min(38, Math.max(0, Math.round(Number(rawTau) * 40)));
+        const prevK = this._tauClass();
         this.state.tau = k / 40;
         this._syncTauUi();
         if (k === prevK) return;
         this.renderChart();
         if (this.state.selectedId && this.byId[this.state.selectedId] && this._panelCutoffVal) {
-            var sel = this.byId[this.state.selectedId];
-            var nextTxt = sel.pipClass >= k ? 'Counted' : 'Not counted';
+            const sel = this.byId[this.state.selectedId];
+            const nextTxt = sel.pipClass >= k ? 'Counted' : 'Not counted';
             if (this._panelCutoffVal.textContent !== nextTxt) {
                 this._panelCutoffVal.textContent = nextTxt;
             }
@@ -471,48 +490,47 @@
     };
 
     PaperExplorer.prototype._bindControls = function () {
-        var self = this;
-        var viewButtons = document.querySelectorAll('[data-explorer-view]');
-        Array.prototype.forEach.call(viewButtons, function (btn) {
-            btn.addEventListener('click', function (e) {
+        const viewButtons = document.querySelectorAll('[data-explorer-view]');
+        viewButtons.forEach((btn) => {
+            btn.addEventListener('click', (e) => {
                 e.preventDefault();
-                self.setView(btn.getAttribute('data-explorer-view'));
+                this.setView(btn.getAttribute('data-explorer-view'));
                 if (btn.hasAttribute('data-explorer-scroll')) {
                     // "How the score is computed": show the formal description too.
-                    if (self.tauControls && self.tauControls.tagName === 'DETAILS') self.tauControls.open = true;
-                    document.getElementById(self.opts.sectionId).scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    if (this.tauControls && this.tauControls.tagName === 'DETAILS') this.tauControls.open = true;
+                    document.getElementById(this.opts.sectionId).scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
                 }
             });
         });
         if (this.tauSlider) {
-            this.tauSlider.addEventListener('input', function () {
-                self.setTau(self.tauSlider.value);
+            this.tauSlider.addEventListener('input', () => {
+                this.setTau(this.tauSlider.value);
             });
         }
         if (this.tauControls) {
-            var chips = this.tauControls.querySelectorAll('[data-tau-preset]');
-            Array.prototype.forEach.call(chips, function (chip) {
-                chip.addEventListener('click', function () {
-                    self.setTau(chip.getAttribute('data-tau-preset'));
+            const chips = this.tauControls.querySelectorAll('[data-tau-preset]');
+            chips.forEach((chip) => {
+                chip.addEventListener('click', () => {
+                    this.setTau(chip.getAttribute('data-tau-preset'));
                 });
             });
         }
-        var sortButtons = document.querySelectorAll('[data-explorer-sort]');
-        Array.prototype.forEach.call(sortButtons, function (btn) {
-            btn.addEventListener('click', function () {
-                self.state.sort = btn.getAttribute('data-explorer-sort');
-                Array.prototype.forEach.call(sortButtons, function (b) {
-                    var on = b === btn;
+        const sortButtons = document.querySelectorAll('[data-explorer-sort]');
+        sortButtons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                this.state.sort = btn.getAttribute('data-explorer-sort');
+                sortButtons.forEach((b) => {
+                    const on = b === btn;
                     b.classList.toggle('active', on);
                     b.setAttribute('aria-pressed', on ? 'true' : 'false');
                 });
-                self.renderList();
+                this.renderList();
             });
         });
         if (this.listMore) {
-            this.listMore.addEventListener('click', function () {
-                self.state.expanded = !self.state.expanded;
-                self.renderList();
+            this.listMore.addEventListener('click', () => {
+                this.state.expanded = !this.state.expanded;
+                this.renderList();
             });
         }
     };
@@ -521,9 +539,9 @@
         if (view === 'standing' && !this.hasStanding) view = 'pip';
         if (view !== 'standing' && view !== 'year' && view !== 'pip') return;
         this.state.view = view;
-        var buttons = document.querySelectorAll('.view-toggle [data-explorer-view]');
-        Array.prototype.forEach.call(buttons, function (b) {
-            var on = b.getAttribute('data-explorer-view') === view;
+        const buttons = document.querySelectorAll('.view-toggle [data-explorer-view]');
+        buttons.forEach((b) => {
+            const on = b.getAttribute('data-explorer-view') === view;
             b.classList.toggle('active', on);
             b.setAttribute('aria-pressed', on ? 'true' : 'false');
         });
@@ -556,9 +574,9 @@
     PaperExplorer.prototype._coords = function (p) {
         if (this.state.view === 'year') return { x: p.year, y: p.pct };
         if (this.state.view === 'standing' && this.hasStanding) {
-            var b = p.pipClass;
-            var x = Math.min(2.5 * (b + 1) - 0.05, Math.max(2.5 * b + 0.05, p.pct));
-            return { x: x, y: 100 * this.standingCurve[b] };
+            const b = p.pipClass;
+            const x = Math.min(2.5 * (b + 1) - 0.05, Math.max(2.5 * b + 0.05, p.pct));
+            return { x, y: 100 * this.standingCurve[b] };
         }
         return { x: p.x, y: p.pct };
     };
@@ -573,33 +591,30 @@
     };
 
     PaperExplorer.prototype._hoverText = function (p) {
-        var lines = '<b>' + escapeHtml(shortTitle(p.title, 60)) + '</b><br>' +
-            p.year + ' · ' + plural(p.citations, 'citation', 'citations');
+        let lines = `<b>${escapeHtml(shortTitle(p.title, 60))}</b><br>${p.year} · ${plural(p.citations, 'citation', 'citations')}`;
         if (this.state.view === 'standing' && this.hasStanding) {
-            var b = p.pipClass;
-            lines += '<br>' + ordinal(p.pct) + ' pct for its year · peer standing ' +
-                trim1(100 * this.standingCurve[b]) + '%';
+            const b = p.pipClass;
+            lines += `<br>${ordinal(p.pct)} pct for its year · peer standing ${trim1(100 * this.standingCurve[b])}%`;
         } else if (this.state.view === 'pip') {
-            lines += ' · #' + p.rank;
+            lines += ` · #${p.rank}`;
         }
         return lines;
     };
 
     PaperExplorer.prototype._dotTrace = function (papers, color, name) {
-        var self = this;
         return {
             type: 'scatter',
             mode: 'markers',
-            name: name,
-            x: papers.map(function (p) { return self._coords(p).x; }),
-            y: papers.map(function (p) { return self._coords(p).y; }),
-            customdata: papers.map(function (p) { return p.id; }),
-            hovertext: papers.map(function (p) { return self._hoverText(p); }),
+            name,
+            x: papers.map((p) => this._coords(p).x),
+            y: papers.map((p) => this._coords(p).y),
+            customdata: papers.map((p) => p.id),
+            hovertext: papers.map((p) => this._hoverText(p)),
             hovertemplate: '%{hovertext}<extra></extra>',
             cliponaxis: false,
             marker: {
                 size: this.state.view === 'year' ? 10 : 8,
-                color: color,
+                color,
                 line: { color: COLOR.surface, width: 1.5 }
             },
             showlegend: false
@@ -608,29 +623,28 @@
 
     // One dot trace per tier, bottom half first so higher tiers draw on top.
     PaperExplorer.prototype._tierTraces = function (papers) {
-        var groups = TIERS.map(function () { return []; });
-        var rest = [];
-        papers.forEach(function (p) {
-            var t = tierIndex(p.pct);
+        const groups = TIERS.map(() => []);
+        const rest = [];
+        papers.forEach((p) => {
+            const t = tierIndex(p.pct);
             (t < 0 ? rest : groups[t]).push(p);
         });
-        var traces = [this._dotTrace(rest, COLOR.muted, 'Below the 50.0th percentile for its year')];
-        for (var i = TIERS.length - 1; i >= 0; i--) {
-            traces.push(this._dotTrace(groups[i], TIERS[i].color, TIERS[i].label + ' for its year'));
+        const traces = [this._dotTrace(rest, COLOR.muted, 'Below the 50.0th percentile for its year')];
+        for (let i = TIERS.length - 1; i >= 0; i--) {
+            traces.push(this._dotTrace(groups[i], TIERS[i].color, `${TIERS[i].label} for its year`));
         }
         return traces;
     };
 
     PaperExplorer.prototype._ringTrace = function () {
-        var self = this;
-        var ids = this.state.selectedId ? [this.state.selectedId] : (this.state.group || []);
-        var pts = ids.map(function (id) { return self.byId[id]; })
-            .filter(function (p) { return p && self._onChart(p); });
+        const ids = this.state.selectedId ? [this.state.selectedId] : (this.state.group || []);
+        const pts = ids.map((id) => this.byId[id])
+            .filter((p) => p && this._onChart(p));
         return {
             type: 'scatter',
             mode: 'markers',
-            x: pts.map(function (p) { return self._coords(p).x; }),
-            y: pts.map(function (p) { return self._coords(p).y; }),
+            x: pts.map((p) => this._coords(p).x),
+            y: pts.map((p) => this._coords(p).y),
             hoverinfo: 'skip',
             cliponaxis: false,
             marker: {
@@ -678,13 +692,13 @@
     };
 
     PaperExplorer.prototype._yearFigure = function () {
-        var papers = this.papers;
+        const papers = this.papers;
         // Axis from the first work on or after the career start.
-        var years = this.yearPapers.map(function (p) { return p.year; });
-        var minYear = Math.min.apply(null, years);
-        var maxYear = Math.max.apply(null, years);
+        const years = this.yearPapers.map((p) => p.year);
+        const minYear = Math.min(...years);
+        const maxYear = Math.max(...years);
 
-        var layout = this._baseLayout();
+        const layout = this._baseLayout();
         layout.xaxis = {
             title: { text: 'Publication year', standoff: 8 },
             range: [minYear - 0.8, maxYear + 0.8],
@@ -697,7 +711,7 @@
         };
         layout.yaxis = this._yAxis();
         // One dashed line per tier, fainter as the tier widens; counts are cumulative.
-        TIERS.forEach(function (tier, i) {
+        TIERS.forEach((tier, i) => {
             layout.shapes.push({
                 type: 'line', xref: 'paper', x0: 0, x1: 1, yref: 'y', y0: tier.min, y1: tier.min,
                 line: { color: COLOR.reference, width: 1, dash: 'dash' },
@@ -706,53 +720,52 @@
             layout.annotations.push({
                 xref: 'paper', x: 0, xanchor: 'left', yref: 'y', y: tier.min, yanchor: 'bottom',
                 yshift: 1, showarrow: false,
-                text: ordinal(tier.min) + ' percentile' + (i === 0 ? ' for its year' : '') + ': ' +
-                      countAtLeast(papers, tier.min) + ' of ' + papers.length,
+                text: `${ordinal(tier.min)} percentile${i === 0 ? ' for its year' : ''}: ${countAtLeast(papers, tier.min)} of ${papers.length}`,
                 font: { size: 11, color: COLOR.inkMuted },
                 bgcolor: 'rgba(255,255,255,0.8)', borderpad: 1
             });
         });
 
         return {
-            data: this._tierTraces(this.yearPapers).concat([this._ringTrace()]),
-            layout: layout
+            data: [...this._tierTraces(this.yearPapers), this._ringTrace()],
+            layout
         };
     };
 
     PaperExplorer.prototype._standingDotTraces = function (papers, k) {
-        var uncounted = [];
-        var lowCounted = [];
-        var groups = TIERS.map(function () { return []; });
-        papers.forEach(function (p) {
+        const uncounted = [];
+        const lowCounted = [];
+        const groups = TIERS.map(() => []);
+        papers.forEach((p) => {
             if (p.pipClass < k) {
                 uncounted.push(p);
                 return;
             }
-            var t = tierIndex(p.pct);
+            const t = tierIndex(p.pct);
             (t < 0 ? lowCounted : groups[t]).push(p);
         });
-        var uncountedTrace = this._dotTrace(uncounted, COLOR.muted, 'Below cutoff τ');
+        const uncountedTrace = this._dotTrace(uncounted, COLOR.muted, 'Below cutoff τ');
         uncountedTrace.marker.opacity = 0.6;
-        var traces = [
+        const traces = [
             uncountedTrace,
             this._dotTrace(lowCounted, COLOR.lowCounted, 'Counted (<50th percentile)')
         ];
-        for (var i = TIERS.length - 1; i >= 0; i--) {
-            traces.push(this._dotTrace(groups[i], TIERS[i].color, TIERS[i].label + ' for its year'));
+        for (let i = TIERS.length - 1; i >= 0; i--) {
+            traces.push(this._dotTrace(groups[i], TIERS[i].color, `${TIERS[i].label} for its year`));
         }
         return traces;
     };
 
     // Standing curve g(theta) across the 40 citation-percentile classes (Figure 2 of the QSS paper).
     PaperExplorer.prototype._standingFigure = function () {
-        var g = this.standingCurve;
-        var k = this._tauClass();
-        var tauPct = k * 2.5;
-        var pipTau = this._pipAtTau(k);
-        var avgHeight = pipTau !== null ? 100 * pipTau : 0;
-        var narrow = this.narrow;
+        const g = this.standingCurve;
+        const k = this._tauClass();
+        const tauPct = k * 2.5;
+        const pipTau = this._pipAtTau(k);
+        const avgHeight = pipTau !== null ? 100 * pipTau : 0;
+        const narrow = this.narrow;
 
-        var layout = this._baseLayout();
+        const layout = this._baseLayout();
         // Extra left margin so the rotated y-axis title is never clipped at 375 px (narrow)
         // or with the two-line desktop title, while keeping automargin=false to avoid slider jitter.
         layout.margin.l = narrow ? 60 : 76;
@@ -807,24 +820,26 @@
         }
 
         // Fixed curve trace slots: uncounted [0..tauPct] + counted [tauPct..100].
-        var ux = [], uy = [];
+        const ux = [];
+        const uy = [];
         if (k > 0) {
-            for (var j = 0; j < k; j++) {
+            for (let j = 0; j < k; j++) {
                 ux.push(j * 2.5);
                 uy.push(100 * g[j]);
             }
             ux.push(tauPct);
             uy.push(100 * g[k - 1]);
         }
-        var cx = [], cy = [];
-        for (var m = k; m < 40; m++) {
+        const cx = [];
+        const cy = [];
+        for (let m = k; m < 40; m++) {
             cx.push(m * 2.5);
             cy.push(100 * g[m]);
         }
         cx.push(100);
         cy.push(100 * g[39]);
 
-        var traces = [
+        const traces = [
             {
                 type: 'scatter', mode: 'lines', x: ux, y: uy,
                 line: { color: COLOR.uncountedLine, width: 1.75, shape: 'hv' },
@@ -840,9 +855,9 @@
 
         // Optional second scholar's standing curve overlay.
         if (this.comparison) {
-            var cg = this.comparison.standingCurve;
-            var compPipTau = this._comparisonPipAtTau(k);
-            var compNameEsc = escapeHtml(this.comparison.name);
+            const cg = this.comparison.standingCurve;
+            const compPipTau = this._comparisonPipAtTau(k);
+            const compNameEsc = escapeHtml(this.comparison.name);
             if (compPipTau !== null) {
                 layout.shapes.push({
                     type: 'line', xref: 'x', x0: tauPct, x1: 100,
@@ -850,26 +865,29 @@
                     line: { color: COLOR.compare, width: 1.4, dash: 'dash' }
                 });
             }
-            var cux = [], cuy = [];
+            const cux = [];
+            const cuy = [];
             if (k > 0) {
-                for (var cj = 0; cj < k; cj++) {
+                for (let cj = 0; cj < k; cj++) {
                     cux.push(cj * 2.5);
                     cuy.push(100 * cg[cj]);
                 }
                 cux.push(tauPct);
                 cuy.push(100 * cg[k - 1]);
             }
-            var ccx = [], ccy = [], cHover = [];
-            for (var cm = k; cm < 40; cm++) {
-                var th = cm * 2.5;
-                var val = 100 * cg[cm];
+            const ccx = [];
+            const ccy = [];
+            const cHover = [];
+            for (let cm = k; cm < 40; cm++) {
+                const th = cm * 2.5;
+                const val = 100 * cg[cm];
                 ccx.push(th);
                 ccy.push(val);
-                cHover.push('<b>' + compNameEsc + '</b><br>Threshold θ = ' + trim1(th) + '% · peer standing ' + trim1(val) + '%');
+                cHover.push(`<b>${compNameEsc}</b><br>Threshold θ = ${trim1(th)}% · peer standing ${trim1(val)}%`);
             }
             ccx.push(100);
             ccy.push(100 * cg[39]);
-            cHover.push('<b>' + compNameEsc + '</b><br>Threshold θ = 100% · peer standing ' + trim1(100 * cg[39]) + '%');
+            cHover.push(`<b>${compNameEsc}</b><br>Threshold θ = 100% · peer standing ${trim1(100 * cg[39])}%`);
 
             traces.push(
                 {
@@ -888,8 +906,8 @@
         }
 
         return {
-            data: traces.concat(this._standingDotTraces(this.papers, k), [this._ringTrace()]),
-            layout: layout
+            data: [...traces, ...this._standingDotTraces(this.papers, k), this._ringTrace()],
+            layout
         };
     };
 
@@ -897,14 +915,15 @@
     // works in percentile order, work k held at its percentile from the previous work's x to its own,
     // starting at (0, first work's percentile). Drawn with line shape 'vh'.
     PaperExplorer.prototype._curve = function () {
-        var xs = [0], ys = [this.papers.length ? this.papers[0].pct : 0];
-        this.papers.forEach(function (p) { xs.push(p.x); ys.push(p.pct); });
+        const xs = [0];
+        const ys = [this.papers.length ? this.papers[0].pct : 0];
+        this.papers.forEach((p) => { xs.push(p.x); ys.push(p.pct); });
         return { x: xs, y: ys };
     };
 
     // Height of the step curve at x: the first work whose x is at or past it.
     PaperExplorer.prototype._curveYAt = function (curve, x) {
-        for (var i = 1; i < curve.x.length; i++) {
+        for (let i = 1; i < curve.x.length; i++) {
             if (curve.x[i] >= x) return curve.y[i];
         }
         return curve.y[curve.y.length - 1];
@@ -912,21 +931,21 @@
 
     // The first work at or past the cohort median (x = 50), if the curve gets there.
     PaperExplorer.prototype._medianWork = function () {
-        for (var i = 0; i < this.papers.length; i++) {
+        for (let i = 0; i < this.papers.length; i++) {
             if (this.papers[i].x >= 50) return this.papers[i];
         }
         return null;
     };
 
     PaperExplorer.prototype._pipFigure = function () {
-        var papers = this.papers;
-        var curve = this._curve();
-        var last = papers[papers.length - 1];
-        var xEnd = last ? last.x : 0;
-        var narrow = this.narrow;
-        var aucScore = this._aucScoreValue();
+        const papers = this.papers;
+        const curve = this._curve();
+        const last = papers[papers.length - 1];
+        const xEnd = last ? last.x : 0;
+        const narrow = this.narrow;
+        const aucScore = this._aucScoreValue();
 
-        var layout = this._baseLayout();
+        const layout = this._baseLayout();
         layout.xaxis = {
             title: {
                 text: narrow ? 'Cited-publication percentile'
@@ -943,7 +962,7 @@
         };
         layout.yaxis = this._yAxis();
 
-        var area = {
+        const area = {
             type: 'scatter', mode: 'lines', x: curve.x, y: curve.y,
             fill: 'tozeroy', fillcolor: COLOR.areaFill,
             line: { color: COLOR.accent, width: 2, shape: 'vh' },
@@ -965,16 +984,16 @@
                 showarrow: true, arrowhead: 0, arrowwidth: 1, arrowcolor: COLOR.inkMuted,
                 ax: xEnd > 72 ? -48 : 44, ay: -44,
                 xanchor: xEnd > 72 ? 'right' : 'left', align: 'left',
-                text: 'Ends at ' + trim1(xEnd) + '<br>' + plural(papers.length, 'cited publication', 'cited publications'),
+                text: `Ends at ${trim1(xEnd)}<br>${plural(papers.length, 'cited publication', 'cited publications')}`,
                 font: { size: 11, color: COLOR.ink },
                 bgcolor: 'rgba(255,255,255,0.85)'
             });
         }
 
         // Halfway across: the median peer's count, and this author's work at that rank.
-        var median = this._medianWork();
+        const median = this._medianWork();
         if (median && xEnd >= 50) {
-            var about = Math.abs(median.x - 50) < 0.5 ? '' : 'about ';
+            const about = Math.abs(median.x - 50) < 0.5 ? '' : 'about ';
             layout.shapes.push({
                 type: 'line', xref: 'x', x0: 50, x1: 50, yref: 'y', y0: 0, y1: median.pct,
                 line: { color: COLOR.reference, width: 1, dash: 'dot' }
@@ -984,8 +1003,7 @@
                 xref: 'x', x: median.x, yref: 'y', y: median.pct,
                 showarrow: true, arrowhead: 0, arrowwidth: 1, arrowcolor: COLOR.inkMuted,
                 ax: 36, ay: -86, xanchor: 'left', align: 'left',
-                text: 'Median peer: ' + about + median.rank + ' cited publications<br>Work #' + median.rank +
-                      ' here: ' + ordinal(median.pct) + ' percentile for its year',
+                text: `Median peer: ${about}${median.rank} cited publications<br>Work #${median.rank} here: ${ordinal(median.pct)} percentile for its year`,
                 font: { size: 11, color: COLOR.ink },
                 bgcolor: 'rgba(255,255,255,0.85)'
             });
@@ -993,10 +1011,10 @@
 
         // Label the shaded area: inside it when there is room, else just right of the end line.
         if (aucScore !== null && last) {
-            var scoreText = aucScore.toFixed(4);
-            var label = (narrow ? 'Area = ' : 'Shaded area = PiP-AUC ') + scoreText;
+            const scoreText = aucScore.toFixed(4);
+            const label = (narrow ? 'Area = ' : 'Shaded area = PiP-AUC ') + scoreText;
             if (xEnd >= 45) {
-                var midY = this._curveYAt(curve, xEnd / 2);
+                const midY = this._curveYAt(curve, xEnd / 2);
                 layout.annotations.push({
                     xref: 'x', x: xEnd * (narrow ? 0.32 : 0.5), yref: 'y',
                     y: narrow ? 10 : Math.max(6, midY * 0.4), showarrow: false, text: label,
@@ -1005,21 +1023,21 @@
             } else {
                 layout.annotations.push({
                     xref: 'x', x: xEnd, xanchor: 'left', xshift: narrow ? 28 : 8, yref: 'y', y: 6,
-                    showarrow: false, text: '\u2190 ' + label,
+                    showarrow: false, text: `\u2190 ${label}`,
                     font: { size: narrow ? 11 : 12, color: COLOR.reference }
                 });
             }
         }
 
         return {
-            data: [area].concat(this._tierTraces(papers), [this._ringTrace()]),
-            layout: layout
+            data: [area, ...this._tierTraces(papers), this._ringTrace()],
+            layout
         };
     };
 
     PaperExplorer.prototype.renderChart = function () {
-        var fig;
-        var ariaLabel;
+        let fig;
+        let ariaLabel;
         if (this.state.view === 'standing' && this.hasStanding) {
             fig = this._standingFigure();
             ariaLabel = 'Standing curve: peer standing across paper citation-percentile thresholds, shaded above cutoff tau';
@@ -1030,7 +1048,7 @@
             fig = this._pipFigure();
             ariaLabel = 'PiP-AUC curve: works in percentile order against cited-publication count percentile, with the area shaded';
         }
-        var config = {
+        const config = {
             responsive: true,
             displaylogo: false,
             displayModeBar: this.touch ? false : 'hover',
@@ -1043,29 +1061,26 @@
 
     PaperExplorer.prototype._renderFinding = function () {
         if (!this.finding) return;
-        var papers = this.papers;
-        var n = papers.length;
-        this.finding.textContent = '';
+        const papers = this.papers;
+        const n = papers.length;
+        clearChildren(this.finding);
         if (this.state.view === 'standing' && this.hasStanding) {
-            var stdScore = this._pipAtTau(20);
-            var counted50 = this.countsByClass[20];
+            const stdScore = this._pipAtTau(20);
+            const counted50 = this.countsByClass[20];
             if (stdScore !== null) {
                 this.finding.appendChild(el('strong', null,
-                    'Official PiP (at τ = 0.50) is ' + stdScore.toFixed(4) + '.'));
+                    `Official PiP (at τ = 0.50) is ${stdScore.toFixed(4)}.`));
                 // The score in words: it is the curve's mean height over the top half of the thresholds.
-                var careerYear = Number(this.opts.startYear);
-                var peers = isFinite(careerYear) && careerYear > 0
-                    ? 'active peers who started publishing in ' + careerYear
+                const careerYear = Number(this.opts.startYear);
+                const peers = Number.isFinite(careerYear) && careerYear > 0
+                    ? `active peers who started publishing in ${careerYear}`
                     : 'active peers with the same career start';
                 this.finding.appendChild(document.createTextNode(
-                    ' It is the average height of the curve from the 50th percentile up: there, ' +
-                    (this.opts.authorName || 'this author') + ' has more works above each threshold than ' +
-                    trim1(100 * stdScore) + '% of ' + peers + ', on average. '));
+                    ` It is the average height of the curve from the 50th percentile up: there, ${this.opts.authorName || 'this author'} has more works above each threshold than ${trim1(100 * stdScore)}% of ${peers}, on average. `));
             }
             this.finding.appendChild(document.createTextNode(
-                fmtInt(counted50) + ' of ' + fmtInt(n) + ' cited works reach the 50th percentile for their year' +
-                ' and count toward the score.'));
-            var formal =
+                `${fmtInt(counted50)} of ${fmtInt(n)} cited works reach the 50th percentile for their year and count toward the score.`));
+            const formal =
                 'At each threshold θ, the curve shows the share of career-stage peers with fewer works' +
                 ' at or above θ, counting a peer with the same number as half;' +
                 ' between works it rises as peers drop out, and at each work’s threshold it steps down.' +
@@ -1074,74 +1089,65 @@
             if (this.findingDetail) {
                 this.findingDetail.textContent = formal;
             } else {
-                this.finding.appendChild(document.createTextNode(' ' + formal));
+                this.finding.appendChild(document.createTextNode(` ${formal}`));
             }
         } else if (this.state.view === 'year') {
-            var lead = el('strong', null, countAtLeast(papers, TIERS[0].min) + ' of ' + n +
-                ' scored works reached the ' + ordinal(TIERS[0].min) + ' percentile for their publication year.');
+            const lead = el('strong', null, `${countAtLeast(papers, TIERS[0].min)} of ${n} scored works reached the ${ordinal(TIERS[0].min)} percentile for their publication year.`);
             this.finding.appendChild(lead);
             this.finding.appendChild(document.createTextNode(
-                ' ' + countAtLeast(papers, TIERS[1].min) + ' reached the ' + ordinal(TIERS[1].min) + ' and ' +
-                countAtLeast(papers, TIERS[2].min) + ' the ' + ordinal(TIERS[2].min) + '.' +
-                ' Each dot is one work, placed by when it appeared and by how its citations compare' +
-                ' with other cited works from that year; darker dots rank higher.'));
+                ` ${countAtLeast(papers, TIERS[1].min)} reached the ${ordinal(TIERS[1].min)} and ${countAtLeast(papers, TIERS[2].min)} the ${ordinal(TIERS[2].min)}. Each dot is one work, placed by when it appeared and by how its citations compare with other cited works from that year; darker dots rank higher.`));
             if (this.earlierCount) {
                 this.finding.appendChild(document.createTextNode(
-                    ' The chart starts at ' + this.startYear + ', the career start used for the comparison;' +
-                    ' ' + plural(this.earlierCount, 'work', 'works') + ' dated earlier ' +
-                    (this.earlierCount === 1 ? 'is' : 'are') + ' left off this view but ' +
-                    (this.earlierCount === 1 ? 'stays' : 'stay') + ' in the list below.'));
+                    ` The chart starts at ${this.startYear}, the career start used for the comparison; ${plural(this.earlierCount, 'work', 'works')} dated earlier ${this.earlierCount === 1 ? 'is' : 'are'} left off this view but ${this.earlierCount === 1 ? 'stays' : 'stay'} in the list below.`));
             }
         } else {
-            var last = papers[n - 1];
-            var score = this._aucScoreValue();
+            const last = papers[n - 1];
+            const score = this._aucScoreValue();
             if (score !== null) {
-                this.finding.appendChild(el('strong', null, 'The shaded area is the PiP-AUC score, ' + Number(score).toFixed(4) + '.'));
+                this.finding.appendChild(el('strong', null, `The shaded area is the PiP-AUC score, ${Number(score).toFixed(4)}.`));
                 this.finding.appendChild(document.createTextNode(' '));
             }
-            var text = 'Works run left to right from highest to lowest percentile for their year.';
+            let text = 'Works run left to right from highest to lowest percentile for their year.';
             if (last) {
-                text += ' The curve stops at ' + trim1(last.x) + ', where ' +
-                    plural(n, 'cited publication places ', 'cited publications place ') +
-                    this.opts.authorName + ' among peers.';
+                text += ` The curve stops at ${trim1(last.x)}, where ${plural(n, 'cited publication places ', 'cited publications place ')}${this.opts.authorName} among peers.`;
             }
-            var median = this._medianWork();
+            const median = this._medianWork();
             if (this.narrow && median && last && last.x >= 50) {
-                text += ' Halfway across, the median peer has ' + (Math.abs(median.x - 50) < 0.5 ? '' : 'about ') +
-                    plural(median.rank, 'cited publication', 'cited publications') + '; work #' + median.rank +
-                    ' here sits at the ' + ordinal(median.pct) + ' percentile for its year.';
+                text += ` Halfway across, the median peer has ${Math.abs(median.x - 50) < 0.5 ? '' : 'about '}${plural(median.rank, 'cited publication', 'cited publications')}; work #${median.rank} here sits at the ${ordinal(median.pct)} percentile for its year.`;
             }
             this.finding.appendChild(document.createTextNode(text));
         }
     };
 
     PaperExplorer.prototype._overlapping = function (id) {
-        var target = this.byId[id];
+        const target = this.byId[id];
         if (!target) return [id];
-        var self = this;
-        var full = this.chart._fullLayout;
-        var c0 = this._coords(target);
-        var drawn = this.papers.filter(function (p) { return self._onChart(p); });
+        const full = this.chart._fullLayout;
+        const c0 = this._coords(target);
+        const drawn = this.papers.filter((p) => this._onChart(p));
         try {
-            var xa = full.xaxis, ya = full.yaxis;
-            var px = xa.l2p(c0.x), py = ya.l2p(c0.y);
-            return drawn.filter(function (p) {
-                var c = self._coords(p);
-                var dx = xa.l2p(c.x) - px, dy = ya.l2p(c.y) - py;
+            const xa = full.xaxis;
+            const ya = full.yaxis;
+            const px = xa.l2p(c0.x);
+            const py = ya.l2p(c0.y);
+            return drawn.filter((p) => {
+                const c = this._coords(p);
+                const dx = xa.l2p(c.x) - px;
+                const dy = ya.l2p(c.y) - py;
                 return dx * dx + dy * dy <= OVERLAP_PX * OVERLAP_PX;
-            }).map(function (p) { return p.id; });
+            }).map((p) => p.id);
         } catch (e) {
-            return drawn.filter(function (p) {
-                var c = self._coords(p);
+            return drawn.filter((p) => {
+                const c = this._coords(p);
                 return c.x === c0.x && c.y === c0.y;
-            }).map(function (p) { return p.id; });
+            }).map((p) => p.id);
         }
     };
 
     PaperExplorer.prototype._onChartClick = function (ev) {
-        var pt = ev && ev.points && ev.points[0];
+        const pt = ev && ev.points && ev.points[0];
         if (!pt || pt.customdata === undefined) return;
-        var ids = this._overlapping(pt.customdata);
+        const ids = this._overlapping(pt.customdata);
         if (ids.length > 1) {
             this.state.group = ids;
             this.state.selectedId = null;
@@ -1151,7 +1157,7 @@
         } else {
             this.select(pt.customdata);
         }
-        if (this.panel.scrollIntoView) this.panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        if (this.panel.scrollIntoView) this.panel.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() });
     };
 
     // ------------------------------------------------------------------
@@ -1162,13 +1168,13 @@
     // move it to the matching control in the new content (same data-focus-key),
     // else to the work's title, else to the panel, so keyboard users keep their place.
     PaperExplorer.prototype.renderPanel = function () {
-        var active = document.activeElement;
-        var hadFocus = active && active !== this.panel && this.panel.contains(active);
-        var key = this._focusKeyOverride || (hadFocus ? active.getAttribute('data-focus-key') : null);
+        const active = document.activeElement;
+        const hadFocus = active && active !== this.panel && this.panel.contains(active);
+        const key = this._focusKeyOverride || (hadFocus ? active.getAttribute('data-focus-key') : null);
         this._focusKeyOverride = null;
 
         this._panelCutoffVal = null;
-        this.panel.textContent = '';
+        clearChildren(this.panel);
         if (this.state.selectedId && this.byId[this.state.selectedId]) {
             this._panelPaper(this.byId[this.state.selectedId]);
         } else if (this.state.group && this.state.group.length) {
@@ -1180,20 +1186,18 @@
     };
 
     PaperExplorer.prototype._panelHeader = function (label) {
-        var self = this;
-        var head = el('div', 'paper-panel-head');
+        const head = el('div', 'paper-panel-head');
         head.appendChild(el('span', 'paper-panel-eyebrow', label));
-        var close = el('button', 'paper-panel-close', '×');
+        const close = el('button', 'paper-panel-close', '×');
         close.type = 'button';
         close.setAttribute('aria-label', 'Clear selection');
         close.setAttribute('data-focus-key', 'close');
-        close.addEventListener('click', function () { self.clearSelection(); });
+        close.addEventListener('click', () => { this.clearSelection(); });
         head.appendChild(close);
         this.panel.appendChild(head);
     };
 
     PaperExplorer.prototype._panelEmpty = function () {
-        var self = this;
         this.panel.appendChild(el('span', 'paper-panel-eyebrow', 'Explore the works'));
         this.panel.appendChild(el('p', 'paper-panel-hint', (this.touch
             ? 'Tap a dot to open a work here, or pick one from the list below. '
@@ -1201,18 +1205,18 @@
             'It stays selected when you switch views.'));
         if (!this.papers.length) return;
 
-        var bestPct = this.papers[0];
-        var mostCited = this.papers.reduce(function (a, b) { return b.citations > a.citations ? b : a; });
-        var picks = el('div', 'paper-panel-picks');
-        var add = function (label, p) {
-            var btn = el('button', 'paper-pick');
+        const bestPct = this.papers[0];
+        const mostCited = this.papers.reduce((a, b) => (b.citations > a.citations ? b : a));
+        const picks = el('div', 'paper-panel-picks');
+        const add = (label, p) => {
+            const btn = el('button', 'paper-pick');
             btn.type = 'button';
             btn.appendChild(el('span', 'paper-pick-label', label));
             btn.appendChild(el('span', 'paper-pick-title', shortTitle(p.title, 80)));
             btn.appendChild(el('span', 'paper-pick-meta',
-                p.year + ' · ' + plural(p.citations, 'citation', 'citations') + ' · ' + ordinal(p.pct) + ' percentile'));
-            btn.setAttribute('data-focus-key', 'pick-' + p.id);
-            btn.addEventListener('click', function () { self.select(p.id); });
+                `${p.year} · ${plural(p.citations, 'citation', 'citations')} · ${ordinal(p.pct)} percentile`));
+            btn.setAttribute('data-focus-key', `pick-${p.id}`);
+            btn.addEventListener('click', () => { this.select(p.id); });
             picks.appendChild(btn);
         };
         add('Highest for its year', bestPct);
@@ -1221,136 +1225,130 @@
     };
 
     PaperExplorer.prototype._panelPaper = function (p) {
-        var self = this;
         this._panelHeader('Selected work');
 
         if (this.state.group && this.state.group.length > 1) {
-            var back = el('button', 'paper-panel-back', '← ' + this.state.group.length + ' works at this spot');
+            const back = el('button', 'paper-panel-back', `← ${this.state.group.length} works at this spot`);
             back.type = 'button';
             back.setAttribute('data-focus-key', 'back');
-            back.addEventListener('click', function () {
+            back.addEventListener('click', () => {
                 // Land back on the work that was open.
-                self._focusKeyOverride = 'pick-' + self.state.selectedId;
-                self.state.selectedId = null;
-                self.renderChart();
-                self.renderPanel();
-                self.renderList();
+                this._focusKeyOverride = `pick-${this.state.selectedId}`;
+                this.state.selectedId = null;
+                this.renderChart();
+                this.renderPanel();
+                this.renderList();
             });
             this.panel.appendChild(back);
         }
 
-        var title = el('h4', 'paper-panel-title', p.title);
+        const title = el('h4', 'paper-panel-title', p.title);
         title.setAttribute('tabindex', '-1');
         title.setAttribute('data-focus-fallback', '');
         this.panel.appendChild(title);
         if (p.venue) this.panel.appendChild(el('p', 'paper-panel-venue', p.venue));
 
-        var stat = el('p', 'paper-panel-stat');
+        const stat = el('p', 'paper-panel-stat');
         stat.appendChild(el('strong', null, plural(p.citations, 'citation', 'citations')));
-        stat.appendChild(document.createTextNode(' · ' + standingForYear(p.pct, p.year) + '.'));
+        stat.appendChild(document.createTextNode(` · ${standingForYear(p.pct, p.year)}.`));
         this.panel.appendChild(stat);
 
-        var dl = el('dl', 'paper-panel-facts');
-        var fact = function (k, v) {
+        const dl = el('dl', 'paper-panel-facts');
+        const fact = (k, v) => {
             dl.appendChild(el('dt', null, k));
             dl.appendChild(el('dd', null, v));
         };
         fact('Percentile for its year', ordinal(p.pct));
-        fact('Rank among scored works', '#' + p.rank + ' of ' + this.papers.length);
+        fact('Rank among scored works', `#${p.rank} of ${this.papers.length}`);
         if (this.hasStanding) {
-            var b = p.pipClass;
-            var k = this._tauClass();
-            var nAt = this.countsByClass[b];
+            const b = p.pipClass;
+            const k = this._tauClass();
+            const nAt = this.countsByClass[b];
             fact('Standing at its threshold',
-                plural(nAt, 'work', 'works') + ' ≥ ' + trim1(b * 2.5) + 'th pct · ahead of ' +
-                trim1(100 * this.standingCurve[b]) + '% of peers (ties count half)');
+                `${plural(nAt, 'work', 'works')} ≥ ${trim1(b * 2.5)}th pct · ahead of ${trim1(100 * this.standingCurve[b])}% of peers (ties count half)`);
             dl.appendChild(el('dt', null, 'Current cutoff'));
-            var cutoffDd = el('dd');
-            var cutoffSlot = el('span', 'tau-slot');
+            const cutoffDd = el('dd');
+            const cutoffSlot = el('span', 'tau-slot');
             cutoffSlot.setAttribute('data-sizer', 'Not counted');
-            var cutoffVal = el('span', 'tau-slot-val', b >= k ? 'Counted' : 'Not counted');
+            const cutoffVal = el('span', 'tau-slot-val', b >= k ? 'Counted' : 'Not counted');
             cutoffSlot.appendChild(cutoffVal);
             cutoffDd.appendChild(cutoffSlot);
             dl.appendChild(cutoffDd);
             this._panelCutoffVal = cutoffVal;
         }
         if (this.state.view === 'pip' || !this.hasStanding) {
-            fact('Place on PiP-AUC curve', 'x = ' + trim1(p.x) + ', y = ' + trim1(p.pct));
+            fact('Place on PiP-AUC curve', `x = ${trim1(p.x)}, y = ${trim1(p.pct)}`);
         }
         this.panel.appendChild(dl);
 
-        var earlier = this._isEarlier(p);
+        const earlier = this._isEarlier(p);
         if (earlier && this.state.view === 'year') {
             this.panel.appendChild(el('p', 'paper-panel-hint',
-                'Dated before ' + this.startYear + ', the career start used for the comparison,' +
-                ' so it is not plotted by year.'));
+                `Dated before ${this.startYear}, the career start used for the comparison, so it is not plotted by year.`));
         }
 
-        var actions = el('div', 'paper-panel-actions');
-        var nextView = this.hasStanding
+        const actions = el('div', 'paper-panel-actions');
+        let nextView = this.hasStanding
             ? (this.state.view === 'standing' ? 'year' : 'standing')
             : (this.state.view === 'year' ? 'pip' : 'year');
         if (earlier && nextView === 'year') {
             nextView = 'pip';
         }
         if (nextView !== this.state.view) {
-            var swapLabel = nextView === 'standing'
+            const swapLabel = nextView === 'standing'
                 ? 'Show it on the standing curve'
                 : (nextView === 'year' ? 'Show it by publication year' : 'Show it on the PiP-AUC curve');
-            var swap = el('button', 'btn btn-sm btn-outline-violet', swapLabel);
+            const swap = el('button', 'btn btn-sm btn-outline-violet', swapLabel);
             swap.type = 'button';
             swap.setAttribute('data-focus-key', 'swap');
-            swap.addEventListener('click', function () { self.setView(nextView); });
+            swap.addEventListener('click', () => { this.setView(nextView); });
             actions.appendChild(swap);
         }
 
-        var link = this._paperLink(p);
+        const link = this._paperLink(p);
         if (link) actions.appendChild(link);
         this.panel.appendChild(actions);
     };
 
     PaperExplorer.prototype._paperLink = function (p) {
         if (!p.pubId) return null;
-        var a = el('a', 'paper-panel-link');
+        const a = el('a', 'paper-panel-link');
         if (this.opts.dataSource === 'gs') {
-            if (p.pubId.indexOf(':') < 0) return null;
-            a.href = 'https://scholar.google.com/citations?view_op=view_citation&hl=en&citation_for_view=' +
-                encodeURIComponent(p.pubId);
+            if (!p.pubId.includes(':')) return null;
+            a.href = `https://scholar.google.com/citations?view_op=view_citation&hl=en&citation_for_view=${encodeURIComponent(p.pubId)}`;
             a.target = '_blank';
             a.rel = 'noopener';
             a.textContent = 'Authors and full record on Google Scholar ↗';
         } else {
-            a.href = '/publication/' + encodeURIComponent(this.opts.authorId) + '/' + encodeURIComponent(p.pubId);
+            a.href = `/publication/${encodeURIComponent(this.opts.authorId)}/${encodeURIComponent(p.pubId)}`;
             a.textContent = 'Citation history';
         }
         return a;
     };
 
     PaperExplorer.prototype._panelGroup = function (ids) {
-        var self = this;
-        var papers = ids.map(function (id) { return self.byId[id]; }).filter(Boolean);
-        this._panelHeader(papers.length + ' works at this spot');
-        var first = papers[0];
-        var where;
+        const papers = ids.map((id) => this.byId[id]).filter(Boolean);
+        this._panelHeader(`${papers.length} works at this spot`);
+        const first = papers[0];
+        let where;
         if (this.state.view === 'year') {
-            where = first.year + ', near the ' + ordinal(first.pct) + ' percentile';
+            where = `${first.year}, near the ${ordinal(first.pct)} percentile`;
         } else if (this.state.view === 'standing' && this.hasStanding) {
-            where = 'near θ = ' + trim1(first.pct) + ', peer standing ' +
-                trim1(100 * this.standingCurve[first.pipClass]) + '%';
+            where = `near θ = ${trim1(first.pct)}, peer standing ${trim1(100 * this.standingCurve[first.pipClass])}%`;
         } else {
-            where = 'near x = ' + trim1(first.x) + ', ' + ordinal(first.pct) + ' percentile';
+            where = `near x = ${trim1(first.x)}, ${ordinal(first.pct)} percentile`;
         }
-        this.panel.appendChild(el('p', 'paper-panel-hint', 'These works overlap ' + where + '. Pick one:'));
-        var ul = el('ul', 'paper-panel-group');
-        papers.forEach(function (p) {
-            var li = el('li');
-            var btn = el('button', 'paper-pick');
+        this.panel.appendChild(el('p', 'paper-panel-hint', `These works overlap ${where}. Pick one:`));
+        const ul = el('ul', 'paper-panel-group');
+        papers.forEach((p) => {
+            const li = el('li');
+            const btn = el('button', 'paper-pick');
             btn.type = 'button';
             btn.appendChild(el('span', 'paper-pick-title', shortTitle(p.title, 90)));
             btn.appendChild(el('span', 'paper-pick-meta',
-                p.year + ' · ' + plural(p.citations, 'citation', 'citations') + ' · ' + ordinal(p.pct)));
-            btn.setAttribute('data-focus-key', 'pick-' + p.id);
-            btn.addEventListener('click', function () { self.select(p.id, true); });
+                `${p.year} · ${plural(p.citations, 'citation', 'citations')} · ${ordinal(p.pct)}`));
+            btn.setAttribute('data-focus-key', `pick-${p.id}`);
+            btn.addEventListener('click', () => { this.select(p.id, true); });
             li.appendChild(btn);
             ul.appendChild(li);
         });
@@ -1362,96 +1360,89 @@
     // ------------------------------------------------------------------
 
     PaperExplorer.prototype._sorted = function () {
-        var papers = this.papers.slice();
-        var sort = this.state.sort;
-        papers.sort(function (a, b) {
+        const sort = this.state.sort;
+        return this.papers.toSorted((a, b) => {
             if (sort === 'citations') return (b.citations - a.citations) || (a.rank - b.rank);
             if (sort === 'year') return (b.year - a.year) || (a.rank - b.rank);
             return a.rank - b.rank;
         });
-        return papers;
     };
 
     PaperExplorer.prototype._renderListNote = function () {
         if (!this.listNote) return;
         this.listNote.hidden = true;
-        this.listNote.textContent = '';
+        clearChildren(this.listNote);
         if (this.state.sort !== 'citations' || this.papers.length < 2) return;
-        var best = this.papers[0];
-        var most = this.papers.reduce(function (a, b) { return b.citations > a.citations ? b : a; });
+        const best = this.papers[0];
+        const most = this.papers.reduce((a, b) => (b.citations > a.citations ? b : a));
         if (most.id === best.id || best.citations >= most.citations || best.pct <= most.pct) return;
         this.listNote.appendChild(el('strong', null, 'Why percentiles: '));
         this.listNote.appendChild(document.createTextNode(
-            '“' + shortTitle(best.title, 60) + '” (' + best.year + ') has fewer citations than “' +
-            shortTitle(most.title, 60) + '” (' + most.year + '), ' + fmtInt(best.citations) + ' vs ' +
-            fmtInt(most.citations) + ', yet ranks higher for its year (' + ordinal(best.pct) + ' vs ' +
-            ordinal(most.pct) + ' percentile). Older work has had longer to collect citations, so each' +
-            ' work is compared only with works published the same year.'));
+            `“${shortTitle(best.title, 60)}” (${best.year}) has fewer citations than “${shortTitle(most.title, 60)}” (${most.year}), ${fmtInt(best.citations)} vs ${fmtInt(most.citations)}, yet ranks higher for its year (${ordinal(best.pct)} vs ${ordinal(most.pct)} percentile). Older work has had longer to collect citations, so each work is compared only with works published the same year.`));
         this.listNote.hidden = false;
     };
 
     PaperExplorer.prototype.renderList = function () {
         if (!this.list) return;
-        var self = this;
-        var sorted = this._sorted();
-        var shown = this.state.expanded ? sorted : sorted.slice(0, LIST_PREVIEW);
-        var highlight = {};
+        const sorted = this._sorted();
+        const shown = this.state.expanded ? sorted : sorted.slice(0, LIST_PREVIEW);
+        const highlight = {};
         if (this.state.selectedId) highlight[this.state.selectedId] = true;
-        (this.state.group || []).forEach(function (id) { highlight[id] = true; });
+        (this.state.group || []).forEach((id) => { highlight[id] = true; });
 
-        var active = document.activeElement;
-        var focusId = active && this.list.contains(active) ? active.getAttribute('data-paper-id') : null;
+        const active = document.activeElement;
+        const focusId = active && this.list.contains(active) ? active.getAttribute('data-paper-id') : null;
 
-        this.list.textContent = '';
-        shown.forEach(function (p) {
-            var li = el('li');
-            var btn = el('button', 'paper-row' + (highlight[p.id] ? ' is-selected' : ''));
+        clearChildren(this.list);
+        shown.forEach((p) => {
+            const li = el('li');
+            const btn = el('button', `paper-row${highlight[p.id] ? ' is-selected' : ''}`);
             btn.type = 'button';
-            btn.setAttribute('aria-pressed', p.id === self.state.selectedId ? 'true' : 'false');
+            btn.setAttribute('aria-pressed', p.id === this.state.selectedId ? 'true' : 'false');
             btn.setAttribute('data-paper-id', p.id);
 
-            var pct = el('span', 'paper-row-pct');
+            const pct = el('span', 'paper-row-pct');
             pct.appendChild(el('span', 'paper-row-pct-value', percentileValue(p.pct).toFixed(1)));
-            var bar = el('span', 'paper-row-bar');
-            var tier = tierIndex(p.pct);
-            var fill = el('span', 'paper-row-bar-fill' + (tier >= 0 ? ' ' + TIERS[tier].barClass : ''));
-            fill.style.width = Math.max(0, Math.min(100, p.pct)) + '%';
+            const bar = el('span', 'paper-row-bar');
+            const tier = tierIndex(p.pct);
+            const fill = el('span', `paper-row-bar-fill${tier >= 0 ? ` ${TIERS[tier].barClass}` : ''}`);
+            fill.style.width = `${Math.max(0, Math.min(100, p.pct))}%`;
             bar.appendChild(fill);
             pct.appendChild(bar);
 
-            var main = el('span', 'paper-row-main');
+            const main = el('span', 'paper-row-main');
             main.appendChild(el('span', 'paper-row-title', p.title));
-            main.appendChild(el('span', 'paper-row-meta', (p.venue ? p.venue + ' · ' : '') + p.year));
+            main.appendChild(el('span', 'paper-row-meta', `${p.venue ? `${p.venue} · ` : ''}${p.year}`));
 
-            var cites = el('span', 'paper-row-cites');
+            const cites = el('span', 'paper-row-cites');
             cites.appendChild(el('span', 'paper-row-cites-value', fmtInt(p.citations)));
             cites.appendChild(el('span', 'paper-row-cites-label', p.citations === 1 ? 'citation' : 'citations'));
 
             btn.appendChild(pct);
             btn.appendChild(main);
             btn.appendChild(cites);
-            btn.addEventListener('click', function () {
-                self.select(p.id);
-                if (self.panel.scrollIntoView) self.panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            btn.addEventListener('click', () => {
+                this.select(p.id);
+                if (this.panel.scrollIntoView) this.panel.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() });
             });
             li.appendChild(btn);
-            self.list.appendChild(li);
+            this.list.appendChild(li);
         });
 
         if (this.listMore) {
-            var hidden = sorted.length - LIST_PREVIEW;
+            const hidden = sorted.length - LIST_PREVIEW;
             this.listMore.hidden = hidden <= 0;
             this.listMore.textContent = this.state.expanded
-                ? 'Show the first ' + LIST_PREVIEW
-                : 'Show all ' + fmtInt(sorted.length) + ' works';
+                ? `Show the first ${LIST_PREVIEW}`
+                : `Show all ${fmtInt(sorted.length)} works`;
         }
         this._renderListNote();
         if (focusId) focusWithin(this.list, 'data-paper-id', focusId, null);
     };
 
-    window.initPaperExplorer = function (papers, opts) {
+    window.initPaperExplorer = (papers, opts) => {
         if (!papers || !papers.length || typeof Plotly === 'undefined') return null;
-        var explorer = new PaperExplorer(papers, opts);
+        const explorer = new PaperExplorer(papers, opts);
         if (!explorer.chart || !explorer.panel) return null;
         explorer.init();
         return explorer;

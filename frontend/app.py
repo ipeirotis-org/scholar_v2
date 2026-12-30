@@ -4,9 +4,10 @@ import datetime
 import hashlib
 import logging
 import os
+import secrets
 from urllib.parse import urlsplit
 
-from flask import Flask, jsonify, redirect, request
+from flask import Flask, g, jsonify, redirect, request
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from frontend.config import Config
@@ -14,6 +15,15 @@ from frontend.config import Config
 logger = logging.getLogger(__name__)
 
 _OLD_DOMAINS = frozenset({"scholar-analytics.org", "www.scholar-analytics.org"})
+
+
+def _get_csp_nonce():
+    """Return the per-request cryptographic CSP nonce, generating it once per request."""
+    nonce = getattr(g, "csp_nonce", None)
+    if nonce is None:
+        nonce = secrets.token_urlsafe(16)
+        g.csp_nonce = nonce
+    return nonce
 
 
 def _s2_search_fallback():
@@ -40,6 +50,11 @@ def create_app(config=None):
 
     # Trust Cloud Run's reverse proxy for scheme (HTTPS) and host headers.
     app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
+
+    @app.before_request
+    def init_csp_nonce():
+        """Generate a fresh per-request CSP nonce stored on flask.g."""
+        _get_csp_nonce()
 
     @app.before_request
     def redirect_old_domain():
@@ -69,13 +84,27 @@ def create_app(config=None):
 
     @app.after_request
     def set_security_headers(response):
+        nonce = _get_csp_nonce()
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["Permissions-Policy"] = "geolocation=(), camera=(), microphone=()"
+        response.headers["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"
+        response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
         response.headers["Content-Security-Policy"] = (
-            "frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+            "frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
         )
+        response.headers["Content-Security-Policy-Report-Only"] = (
+            f"script-src 'nonce-{nonce}' 'strict-dynamic' 'report-sample'; "
+            "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+        )
+        response.vary.update(("Sec-Fetch-Dest", "Sec-Fetch-Mode", "Sec-Fetch-Site"))
+        if (
+            request.endpoint == "static"
+            and request.args.get("v")
+            and response.status_code in (200, 304)
+        ):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         if request.is_secure:
             response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         return response
@@ -88,6 +117,7 @@ def create_app(config=None):
             "data_source": Config.DATA_SOURCE,
             "s2_search_fallback": _s2_search_fallback(),
             "gs_live_search": _gs_live_search(),
+            "csp_nonce": _get_csp_nonce(),
         }
 
     static_hashes = {}

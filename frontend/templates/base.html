@@ -7,13 +7,15 @@
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@4.3.1/dist/css/bootstrap.min.css"
           integrity="sha384-ggOyR0iXCbMQv3Xipma34MD+dH/1fQ784/j6cY/iJTQUOhcWr7x9JvoRxT2MZw1T"
-          crossorigin="anonymous">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.7.2/font/bootstrap-icons.css">
+          crossorigin="anonymous"
+          referrerpolicy="no-referrer">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;700&family=Montserrat:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@700&family=Montserrat:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     {% if ga_tracking_id %}
-    <script async src="https://www.googletagmanager.com/gtag/js?id={{ ga_tracking_id }}"></script>
-    <script>
+    <script async src="https://www.googletagmanager.com/gtag/js?id={{ ga_tracking_id }}" nonce="{{ csp_nonce }}"></script>
+    <script nonce="{{ csp_nonce }}">
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
       gtag('js', new Date());
@@ -23,47 +25,46 @@
     {% block head %}{% endblock %}
 </head>
 <body>
-    <div class="wrapper">
+    <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
     <header>
-        <nav class="navbar navbar-expand-lg navbar-dark" role="navigation" aria-label="Main navigation">
+        <nav class="navbar navbar-expand-lg navbar-dark" aria-label="Primary">
             <a class="navbar-brand" href="{{ url_for('index') }}">
                 PiP Score
                 <span class="brand-subtitle">by NYU Stern</span>
             </a>
-            <button class="navbar-toggler" type="button" data-toggle="collapse"
-                    data-target="#navbarNav" aria-controls="navbarNav"
-                    aria-expanded="false" aria-label="Toggle navigation">
+            <button class="navbar-toggler" type="button" data-nav-toggle="navbarNav"
+                    aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
                 <span class="navbar-toggler-icon"></span>
             </button>
             <div class="collapse navbar-collapse" id="navbarNav">
                 <ul class="navbar-nav">
                     <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('index') }}">Home</a>
+                        <a class="nav-link" href="{{ url_for('index') }}"{% if request.endpoint == 'index' %} aria-current="page"{% endif %}>Home</a>
                     </li>
                     {% if data_source == "gs" %}
                     <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('featured') }}">Featured</a>
+                        <a class="nav-link" href="{{ url_for('featured') }}"{% if request.endpoint == 'featured' %} aria-current="page"{% endif %}>Featured</a>
                     </li>
                     {% endif %}
                     <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('data') }}">Data</a>
+                        <a class="nav-link" href="{{ url_for('data') }}"{% if request.endpoint == 'data' %} aria-current="page"{% endif %}>Data</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('help_page') }}">Help</a>
+                        <a class="nav-link" href="{{ url_for('help_page') }}"{% if request.endpoint == 'help_page' %} aria-current="page"{% endif %}>Help</a>
                     </li>
                 </ul>
             </div>
         </nav>
     </header>
 
-    <main role="main">
+    <main id="main-content" tabindex="-1">
         {% with messages = get_flashed_messages() %}
         {% if messages %}
         <div class="container mt-3">
             {% for message in messages %}
             <div class="alert alert-warning alert-dismissible fade show" role="alert">
                 {{ message }}
-                <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                <button type="button" class="close" data-alert-dismiss aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
@@ -75,9 +76,7 @@
         {% block content %}{% endblock %}
     </main>
 
-    <div class="push"></div>
-    </div>
-    <footer role="contentinfo">
+    <footer>
         <p>
             <a href="https://github.com/ipeirotis-org/scholar_v2">Code</a> and
             <a href="https://arxiv.org/abs/2103.16025">Paper</a>. For any issues, please contact
@@ -92,15 +91,7 @@
         </p>
     </footer>
 
-    <script src="https://code.jquery.com/jquery-3.3.1.slim.min.js"
-            integrity="sha384-q8i/X+965DzO0rT7abK41JStQIAqVgRVzpbzo5smXKp4YfRvH+8abtTE1Pi6jizo"
-            crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/popper.js@1.14.7/dist/umd/popper.min.js"
-            integrity="sha384-UO2eT0CpHqdSJQ6hJty5KVphtPhzWj9WO1clHTMGa3JDZwrnQq4sF86dIHNDz0W1"
-            crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.3.1/dist/js/bootstrap.min.js"
-            integrity="sha384-JjSmVgyd0p3pXB1rRibZUAYoIIy6OrQ6VrjIEaFf/nJGzIxFDsf4x0xIM+B07jRM"
-            crossorigin="anonymous"></script>
+    <script src="{{ url_for('static', filename='js/ui_shell.js') }}" nonce="{{ csp_nonce }}" defer></script>
     {% block scripts %}{% endblock %}
 </body>
 </html>

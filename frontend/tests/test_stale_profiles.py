@@ -423,7 +423,7 @@ def test_compare_picker_dropdown_and_enter_key_in_node(site):
 
     html = client.get(f"/results?author_id={AUTHOR}").get_data(as_text=True)
     # Extract the inline script block that initializes PaperExplorer and the compare picker.
-    scripts = re.findall(r"<script>([\s\S]*?)</script>", html)
+    scripts = re.findall(r"<script\b[^>]*>([\s\S]*?)</script>", html)
     compare_script = next((s for s in scripts if "compareInput" in s), None)
     assert compare_script is not None
 

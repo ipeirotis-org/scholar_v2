@@ -3,8 +3,8 @@
    the results page as soon as the profile is stored: a profile already in BigQuery takes
    a few seconds, a first crawl of a Google Scholar profile about a minute. After
    `give_up_s` it stops and shows #waitSlow, whose link starts the request again. #}
-{% macro wait_for_author(author_id, give_up_s=180) %}
-<script>
+{% macro wait_for_author(author_id, give_up_s=180, nonce=None) %}
+<script nonce="{{ nonce if nonce is not none else csp_nonce }}">
 (function () {
     var authorId = {{ author_id | tojson }};
     var target = "/results?author_id=" + encodeURIComponent(authorId);

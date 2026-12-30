@@ -12,14 +12,14 @@
 
     <div class="data-header">
         <div>
-            <h2>Google Scholar Dataset</h2>
+            <h1 class="h2">Google Scholar Dataset</h1>
             <p class="data-subtitle">
                 Live coverage, profile freshness, and benchmark statistics for the Google Scholar dataset powering PiP Score.
             </p>
         </div>
         <div class="data-header-actions">
             {% if dataset_stats.generated_at %}
-            <span class="data-updated-badge">Updated {{ dataset_stats.generated_at[:16].replace('T', ' ') }} UTC</span>
+            <span class="data-updated-badge">Updated <time datetime="{{ dataset_stats.generated_at }}">{{ dataset_stats.generated_at[:16].replace('T', ' ') }} UTC</time></span>
             {% endif %}
             <a href="#export" class="btn btn-sm btn-outline-violet">CSV Export &darr;</a>
         </div>
@@ -92,7 +92,7 @@
     <!-- Freshness & Crawl Activity -->
     <section id="freshness" class="stats-section" aria-labelledby="freshnessHeading">
         <div class="stats-section-head">
-            <h3 id="freshnessHeading">Author Freshness &amp; Crawl Activity</h3>
+            <h2 class="h3" id="freshnessHeading">Author Freshness &amp; Crawl Activity</h2>
             <p class="text-muted small mb-0">
                 Reference percentiles include only profiles fetched within the last 12 months so stale peers never skew scores.
                 {% if fr.oldest_fetch and fr.newest_fetch %}
@@ -117,9 +117,7 @@
                     <span class="freshness-pill-label">{{ label }}</span>
                     <span class="freshness-pill-pct">{{ "%.1f"|format(pct) }}%</span>
                 </div>
-                <div class="freshness-bar" role="progressbar" aria-valuenow="{{ "%.1f"|format(pct) }}" aria-valuemin="0" aria-valuemax="100">
-                    <div class="freshness-bar-fill" style="width: {{ "%.1f"|format(pct) }}%"></div>
-                </div>
+                <progress class="freshness-bar" value="{{ "%.1f"|format(pct) }}" max="100" aria-label="{{ label }} freshness: {{ "%.1f"|format(pct) }}%"></progress>
                 <span class="freshness-pill-count">{{ "{:,}".format(count) }} authors</span>
             </div>
             {% endfor %}
@@ -159,7 +157,7 @@
     <!-- Fields & Career Cohorts -->
     <section id="fields" class="stats-section" aria-labelledby="fieldsHeading">
         <div class="stats-section-head">
-            <h3 id="fieldsHeading">Academic Fields &amp; Career Cohorts</h3>
+            <h2 class="h3" id="fieldsHeading">Academic Fields &amp; Career Cohorts</h2>
             <p class="text-muted small mb-0">
                 PiP and conventional metric percentiles compare each researcher against active peers with the same career-start year.
                 Field-specific comparisons on each author&rsquo;s page use the 11 field groups below (inferred from Google Scholar interests, then co-authors).
@@ -210,7 +208,7 @@
     <!-- Metric Distributions & Top Institutions -->
     <section id="distributions" class="stats-section" aria-labelledby="distributionsHeading">
         <div class="stats-section-head">
-            <h3 id="distributionsHeading">Metric Distributions &amp; Top Institutional Domains</h3>
+            <h2 class="h3" id="distributionsHeading">Metric Distributions &amp; Top Institutional Domains</h2>
             <p class="text-muted small mb-0">
                 Pooled quantiles across all active authors (h-index &ge; 3 and &ge; 3 publications) and the most represented verified institutional email domains.
             </p>
@@ -304,9 +302,9 @@
 
     <section id="export" aria-labelledby="exportHeading">
         {% if dataset_stats %}
-        <h3 id="exportHeading">Data Export</h3>
+        <h2 class="h3" id="exportHeading">Data Export</h2>
         {% else %}
-        <h2 id="exportHeading">Data Export</h2>
+        <h1 class="h2" id="exportHeading">Data Export</h1>
         {% endif %}
         <p>
             One row per author with a Google Scholar profile on PiP Score: the profile's citation metrics, each
@@ -338,7 +336,11 @@
             author's publication list, use <em>Download CSV</em> at the bottom of that author's page.
         </p>
 
-        <h3>Columns</h3>
+        {% if dataset_stats %}
+        <h3 class="h4">Columns</h3>
+        {% else %}
+        <h2 class="h3">Columns</h2>
+        {% endif %}
         <table class="table table-sm data-dictionary" aria-label="Columns of the export file">
             <thead>
                 <tr><th scope="col">Column</th><th scope="col">Meaning</th></tr>
@@ -360,7 +362,11 @@
             </tbody>
         </table>
 
-        <h3>How to cite</h3>
+        {% if dataset_stats %}
+        <h3 class="h4">How to cite</h3>
+        {% else %}
+        <h2 class="h3">How to cite</h2>
+        {% endif %}
         {% include "_cite.html" %}
     </section>
 </div>
@@ -368,12 +374,16 @@
 
 {% block scripts %}
 {% if dataset_stats %}
-<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
-<script src="{{ url_for('static', filename='js/dataset_dashboard.js') }}"></script>
-<script>
+<script src="https://cdn.plot.ly/plotly-basic-2.35.2.min.js"
+        integrity="sha384-wQ3lfCxuvLfhHGiSdHF5+e3NZ1zNwEMd8/nII+K7VKChF9llO/OwOcn/aVRkB7az"
+        crossorigin="anonymous" referrerpolicy="no-referrer" nonce="{{ csp_nonce }}" defer></script>
+<script src="{{ url_for('static', filename='js/dataset_dashboard.js') }}" nonce="{{ csp_nonce }}" defer></script>
+<script nonce="{{ csp_nonce }}">
+document.addEventListener("DOMContentLoaded", function () {
     if (window.initDatasetDashboard) {
         window.initDatasetDashboard({{ dataset_stats | tojson }});
     }
+});
 </script>
 {% endif %}
 {% endblock %}

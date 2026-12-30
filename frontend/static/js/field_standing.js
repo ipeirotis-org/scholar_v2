@@ -7,10 +7,10 @@
  * all-field standing curve when available so readers can see how field
  * normalization shifts the standing curve.
  */
-(function (window, document) {
+((window, document) => {
     'use strict';
 
-    var COLOR = {
+    const COLOR = {
         accent: '#57068c',
         areaFill: 'rgba(87, 6, 140, 0.12)',
         uncountedLine: '#9e97a8',
@@ -32,14 +32,14 @@
 
     function clampCurve(raw) {
         if (!Array.isArray(raw) || raw.length !== 40) { return null; }
-        return raw.map(function (v) { return Math.max(0, Math.min(1, Number(v) || 0)); });
+        return raw.map((v) => Math.max(0, Math.min(1, Number(v) || 0)));
     }
 
     function scoreAtTau(curve, jStart) {
         if (!curve) { return null; }
-        var sum = 0;
-        var count = 0;
-        for (var j = jStart; j < 40; j++) {
+        let sum = 0;
+        let count = 0;
+        for (let j = jStart; j < 40; j++) {
             sum += curve[j];
             count += 1;
         }
@@ -47,11 +47,11 @@
     }
 
     function buildStepPoints(curve, startIdx, endIdx) {
-        var xs = [];
-        var ys = [];
-        for (var j = startIdx; j < endIdx; j++) {
-            var x0 = j / 40;
-            var x1 = (j + 1) / 40;
+        const xs = [];
+        const ys = [];
+        for (let j = startIdx; j < endIdx; j++) {
+            const x0 = j / 40;
+            const x1 = (j + 1) / 40;
             xs.push(x0, x1);
             ys.push(curve[j], curve[j]);
         }
@@ -59,50 +59,50 @@
     }
 
     function initFieldStanding(opts) {
-        var chartEl = document.getElementById(opts.chartId);
-        var fieldCurve = clampCurve(opts.fieldCurve);
+        const chartEl = document.getElementById(opts.chartId);
+        const fieldCurve = clampCurve(opts.fieldCurve);
         if (!chartEl || !fieldCurve || !window.Plotly) { return null; }
 
-        var overallCurve = clampCurve(opts.overallCurve);
-        var fieldName = opts.fieldName || 'this field';
-        var slider = opts.tauSliderId ? document.getElementById(opts.tauSliderId) : null;
-        var tauReadout = opts.tauReadoutId ? document.getElementById(opts.tauReadoutId) : null;
-        var scoreReadout = opts.tauScoreReadoutId ? document.getElementById(opts.tauScoreReadoutId) : null;
-        var presetButtons = document.querySelectorAll('[data-field-tau-preset]');
+        const overallCurve = clampCurve(opts.overallCurve);
+        const fieldName = opts.fieldName || 'this field';
+        const slider = opts.tauSliderId ? document.getElementById(opts.tauSliderId) : null;
+        const tauReadout = opts.tauReadoutId ? document.getElementById(opts.tauReadoutId) : null;
+        const scoreReadout = opts.tauScoreReadoutId ? document.getElementById(opts.tauScoreReadoutId) : null;
+        const presetButtons = document.querySelectorAll('[data-field-tau-preset]');
 
-        var state = { tau: 0.5 };
+        const state = { tau: 0.5 };
 
         function updateReadout(jStart, tau) {
-            var fieldScore = scoreAtTau(fieldCurve, jStart);
-            var overallScore = scoreAtTau(overallCurve, jStart);
+            const fieldScore = scoreAtTau(fieldCurve, jStart);
+            const overallScore = scoreAtTau(overallCurve, jStart);
             if (tauReadout) {
                 tauReadout.textContent = fmtTau(tau);
             }
             if (scoreReadout) {
-                var parts = ['Field PiP(' + fmtTau(tau) + ') = ' + fieldScore.toFixed(4)];
+                const parts = [`Field PiP(${fmtTau(tau)}) = ${fieldScore.toFixed(4)}`];
                 if (overallScore !== null) {
-                    parts.push('All-field PiP(' + fmtTau(tau) + ') = ' + overallScore.toFixed(4));
+                    parts.push(`All-field PiP(${fmtTau(tau)}) = ${overallScore.toFixed(4)}`);
                 }
                 scoreReadout.textContent = parts.join(' · ');
             }
-            Array.prototype.forEach.call(presetButtons, function (btn) {
-                var v = parseFloat(btn.getAttribute('data-field-tau-preset'));
-                var active = Math.abs(v - tau) < 1e-6;
+            presetButtons.forEach((btn) => {
+                const v = Number.parseFloat(btn.getAttribute('data-field-tau-preset'));
+                const active = Math.abs(v - tau) < 1e-6;
                 btn.classList.toggle('is-active', active);
                 btn.setAttribute('aria-pressed', active ? 'true' : 'false');
             });
         }
 
         function render() {
-            var jStart = Math.min(39, Math.max(0, Math.round(state.tau * 40)));
-            var tau = jStart / 40;
+            const jStart = Math.min(39, Math.max(0, Math.round(state.tau * 40)));
+            const tau = jStart / 40;
             updateReadout(jStart, tau);
 
-            var traces = [];
-            var safeField = escapeHtml(fieldName);
+            const traces = [];
+            const safeField = escapeHtml(fieldName);
 
             if (jStart > 0) {
-                var left = buildStepPoints(fieldCurve, 0, jStart);
+                const left = buildStepPoints(fieldCurve, 0, jStart);
                 traces.push({
                     x: left.x,
                     y: left.y,
@@ -113,25 +113,25 @@
                     fill: 'tozeroy',
                     fillcolor: COLOR.uncountedFill,
                     line: { color: COLOR.uncountedLine, width: 2 },
-                    hovertemplate: 'Within ' + safeField + '<br>Threshold \u03b8 = %{x:.3f}<br>Peer standing = %{y:.3f}<extra></extra>'
+                    hovertemplate: `Within ${safeField}<br>Threshold \u03b8 = %{x:.3f}<br>Peer standing = %{y:.3f}<extra></extra>`
                 });
             }
 
-            var right = buildStepPoints(fieldCurve, jStart, 40);
+            const right = buildStepPoints(fieldCurve, jStart, 40);
             traces.push({
                 x: right.x,
                 y: right.y,
                 type: 'scatter',
                 mode: 'lines',
-                name: 'Within ' + fieldName,
+                name: `Within ${fieldName}`,
                 fill: 'tozeroy',
                 fillcolor: COLOR.areaFill,
                 line: { color: COLOR.accent, width: 2.6 },
-                hovertemplate: 'Within ' + safeField + '<br>Threshold \u03b8 = %{x:.3f}<br>Peer standing = %{y:.3f}<extra></extra>'
+                hovertemplate: `Within ${safeField}<br>Threshold \u03b8 = %{x:.3f}<br>Peer standing = %{y:.3f}<extra></extra>`
             });
 
             if (overallCurve) {
-                var allPts = buildStepPoints(overallCurve, 0, 40);
+                const allPts = buildStepPoints(overallCurve, 0, 40);
                 traces.push({
                     x: allPts.x,
                     y: allPts.y,
@@ -143,8 +143,8 @@
                 });
             }
 
-            var narrow = (chartEl.clientWidth || window.innerWidth || 800) < 520;
-            var layout = {
+            const narrow = (chartEl.clientWidth || window.innerWidth || 800) < 520;
+            const layout = {
                 margin: narrow
                     ? { t: 28, r: 14, b: 56, l: 60 }
                     : { t: 28, r: 22, b: 56, l: 76 },
@@ -206,25 +206,25 @@
         }
 
         function setTau(nextTau) {
-            var clamped = Math.min(0.95, Math.max(0, Number(nextTau) || 0));
+            const clamped = Math.min(0.95, Math.max(0, Number(nextTau) || 0));
             state.tau = Math.round(clamped * 40) / 40;
             if (slider) { slider.value = String(state.tau); }
             render();
         }
 
         if (slider) {
-            slider.addEventListener('input', function () {
-                setTau(parseFloat(slider.value));
+            slider.addEventListener('input', () => {
+                setTau(Number.parseFloat(slider.value));
             });
         }
-        Array.prototype.forEach.call(presetButtons, function (btn) {
-            btn.addEventListener('click', function () {
-                setTau(parseFloat(btn.getAttribute('data-field-tau-preset')));
+        presetButtons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                setTau(Number.parseFloat(btn.getAttribute('data-field-tau-preset')));
             });
         });
 
         render();
-        return { setTau: setTau, render: render, scoreAtTau: function (t) { return scoreAtTau(fieldCurve, Math.round(t * 40)); } };
+        return { setTau, render, scoreAtTau: (t) => scoreAtTau(fieldCurve, Math.round(t * 40)) };
     }
 
     window.initFieldStanding = initFieldStanding;

@@ -4,10 +4,10 @@
 
 {% block content %}
 <div class="container mt-4">
-    <h2>Help</h2>
+    <h1 class="h2">Help</h1>
 
     {% if data_source == "gs" %}
-    <h4>What is PiP?</h4>
+    <h2 class="h4">What is PiP?</h2>
     <p>
         <strong>PiP (Percentile-in-Percentile)</strong> measures research impact on a 0-to-1 scale by
         comparing like with like at both the paper level and the author level:
@@ -43,7 +43,7 @@
         <strong>PiP-AUC curve</strong> view for comparison.
     </p>
     {% else %}
-    <h4>What is PiP-AUC?</h4>
+    <h2 class="h4">What is PiP-AUC?</h2>
     <p>
         PiP-AUC (Percentile-in-Percentile Area Under Curve) combines citation quality with
         publication productivity into a single 0-to-1 score. Each paper is ranked against
@@ -52,7 +52,7 @@
     </p>
     {% endif %}
 
-    <h4>How are percentiles calculated?</h4>
+    <h2 class="h4">How are percentiles calculated?</h2>
     <p>
         All metrics ({% if data_source == "gs" %}PiP{% else %}PiP-AUC{% endif %}, h-index, citations, i10-index, cited publication count) are percentile-ranked
         {% if data_source == "gs" %}
@@ -65,7 +65,7 @@
         prevents bias toward senior researchers.
     </p>
     {% if data_source == "gs" %}
-    <h4>How does the field comparison work?</h4>
+    <h2 class="h4">How does the field comparison work?</h2>
     <p>
         Fields differ in how much people publish and how often they cite, so each author also has a
         field page, linked from the results page, that ranks the PiP score and the four
@@ -80,7 +80,7 @@
     </p>
     {% endif %}
 
-    <h4>How often is data updated?</h4>
+    <h2 class="h4">How often is data updated?</h2>
     <p>
         {% if data_source == "gs" %}
         Author and publication data comes from public
@@ -96,10 +96,10 @@
         {% endif %}
     </p>
 
-    <h4>How do I cite PiP?</h4>
+    <h2 class="h4">How do I cite PiP?</h2>
     {% include "_cite.html" %}
 
-    <h4>Contact</h4>
+    <h2 class="h4">Contact</h2>
     <p>
         For questions or issues, contact
         <a href="mailto:panos@nyu.edu">Panos Ipeirotis</a> or open an issue on

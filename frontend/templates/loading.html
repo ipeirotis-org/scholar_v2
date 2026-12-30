@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_wait_for_author.html" import wait_for_author %}
+{% from "_wait_for_author.html" import wait_for_author with context %}
 
 {% block title %}Computing Statistics -- PiP Score{% endblock %}
 
@@ -10,12 +10,10 @@
 
 {% block content %}
 <div class="container mt-5 text-center wait-page">
-    <h2>Computing Research Statistics</h2>
+    <h1 class="h2">Computing Research Statistics</h1>
     <div id="waitBusy">
         <div class="mt-4 mb-4">
-            <div class="spinner-border text-primary" role="status" style="width: 3rem; height: 3rem;">
-                <span class="sr-only">Loading...</span>
-            </div>
+            <progress class="loading-spinner" aria-label="Loading"></progress>
         </div>
         {% if cache_enqueued %}
             <p>Statistics for author <strong>{{ author_id }}</strong> are being calculated.</p>
