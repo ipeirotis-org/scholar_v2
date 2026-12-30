@@ -465,8 +465,10 @@ class TestFailures:
 
 
 class TestNewAuthorBudgetEnforced:
-    def test_new_authors_cannot_exceed_their_share(self):
+    def test_started_new_author_finishes_within_run_budget_then_stops_new_starts(self):
         # Each new profile needs 8 searches; the share is 6 of a 20-search run.
+        # NEW1 starts while new_searches < 6 and finishes within the run budget (8 <= 20)
+        # instead of discarding 6 paid searches; NEW2 is then skipped because 8 >= 6.
         calls = []
 
         def fake_crawl(sid, max_searches):
@@ -475,6 +477,7 @@ class TestNewAuthorBudgetEnforced:
                 used = min(8, max_searches)
                 if used < 8:
                     return CrawlResult(sid, searches=used, error=f"search limit {used} reached at start=100")
+                return CrawlResult(sid, pages=[make_page(3, author_id=sid)], searches=8)
             return CrawlResult(sid, pages=[make_page(3, author_id=sid)], searches=1)
 
         with patch.object(main, "crawl_author", side_effect=fake_crawl), \
@@ -484,10 +487,46 @@ class TestNewAuthorBudgetEnforced:
              patch.object(main.cache_invalidate, "invalidate_authors"):
             summary = main.crawl_and_store(["NEW1AAAAAAAJ", "NEW2AAAAAAAJ", "OLD1AAAAAAAJ"], budget=20,
                                            new_ids=["NEW1AAAAAAAJ", "NEW2AAAAAAAJ"], new_budget=6)
-        assert calls == [("NEW1AAAAAAAJ", 6), ("OLD1AAAAAAAJ", 14)]  # NEW2 skipped: share used up
-        assert summary["new_searches"] == 6 and summary["searches"] == 7
-        # Too large for the share: cooled down instead of retried daily.
-        assert [f["scholar_id"] for f in rec.call_args[0][0]] == ["NEW1AAAAAAAJ"]
+        assert calls == [("NEW1AAAAAAAJ", 20), ("OLD1AAAAAAAJ", 12)]  # NEW2 skipped: share reached
+        assert summary["crawled"] == 2 and summary["failed"] == 0 and summary["skipped"] == 1
+        assert summary["new_searches"] == 8 and summary["searches"] == 9
+        assert rec.call_args[0][0] == []
+
+    def test_zero_new_budget_skips_all_new_authors(self):
+        calls = []
+
+        def fake_crawl(sid, max_searches):
+            calls.append((sid, max_searches))
+            return CrawlResult(sid, pages=[make_page(3, author_id=sid)], searches=1)
+
+        with patch.object(main, "crawl_author", side_effect=fake_crawl), \
+             patch.object(main.writer, "write_raw_pages"), \
+             patch.object(main.writer, "load_snapshots"), \
+             patch.object(main.writer, "record_failures"), \
+             patch.object(main.cache_invalidate, "invalidate_authors"):
+            summary = main.crawl_and_store(["NEW1AAAAAAAJ", "OLD1AAAAAAAJ"], budget=10,
+                                           new_ids=["NEW1AAAAAAAJ"], new_budget=0)
+        assert calls == [("OLD1AAAAAAAJ", 10)]
+        assert summary["crawled"] == 1 and summary["skipped"] == 1 and summary["new_searches"] == 0
+
+    def test_profile_exceeding_max_pages_per_author_cools_down(self):
+        cap = main.Config.MAX_PAGES_PER_AUTHOR
+        too_big = CrawlResult("HUGEAAAAAAAJ", searches=cap, error=f"search limit {cap} reached at start=4000")
+        small_run = CrawlResult("TRUNCAAAAAAJ", searches=5, error="search limit 5 reached at start=500")
+        with patch.object(main, "crawl_author", side_effect=[too_big]), \
+             patch.object(main.writer, "load_snapshots"), \
+             patch.object(main.writer, "record_failures") as rec, \
+             patch.object(main.cache_invalidate, "invalidate_authors"):
+            main.crawl_and_store(["HUGEAAAAAAAJ"], budget=cap + 10, new_ids=["HUGEAAAAAAAJ"], new_budget=10)
+        assert [f["scholar_id"] for f in rec.call_args[0][0]] == ["HUGEAAAAAAAJ"]
+
+        # Hitting a small remaining run budget (< MAX_PAGES_PER_AUTHOR) should not trigger 30-day cooldown.
+        with patch.object(main, "crawl_author", side_effect=[small_run]), \
+             patch.object(main.writer, "load_snapshots"), \
+             patch.object(main.writer, "record_failures") as rec2, \
+             patch.object(main.cache_invalidate, "invalidate_authors"):
+            main.crawl_and_store(["TRUNCAAAAAAJ"], budget=5, new_ids=["TRUNCAAAAAAJ"], new_budget=5)
+        assert rec2.call_args[0][0] == []
 
     def test_run_refresh_passes_new_authors_and_share(self):
         with patch.object(main, "searches_left", return_value=2000), \

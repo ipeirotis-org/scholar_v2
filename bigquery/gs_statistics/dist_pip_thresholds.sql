@@ -31,6 +31,8 @@ WITH
     WHERE hindex >= 3
       AND total_publications_with_citations >= 3
       AND year_of_first_pub IS NOT NULL
+      -- Restrict reference population to profiles crawled in the last 12 months.
+      AND last_updated >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 365 DAY)
   ),
   Buckets AS (
     SELECT

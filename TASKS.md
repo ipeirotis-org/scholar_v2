@@ -100,22 +100,26 @@ via a managed scraping API instead of `scholarly`. Vendor evaluation: [docs/goog
       to 256,265 (2026-12-07) and would have dropped to ~225K; the co-author crawl pool (listed by 3+) fell from
       20,758 to 7,034. The index and the scheduler's co-author pool now read the lists of every snapshot of a
       profiled author (`author_snapshots`), newest name and affiliation first: ~307K names, 191,097 co-authors
-    - Leak, small: a never-crawled Wikidata author larger than what is left of a run's new-author share is
-      discarded after its searches are paid for, then retried after the 30-day cooldown (21 such, 106
-      searches, 2026-12-03 to 12)
+    - [x] Leak, small (fixed 2026-12-29): a never-crawled author larger than what was left of a run's
+      new-author share used to abort mid-profile after its searches were paid for and wait out the 30-day
+      cooldown (21 such, 106 searches, 2026-12-03 to 12). `crawl_and_store` now checks `new_searches >= new_budget`
+      before starting a new author and lets an already-started profile finish within the run's remaining total
+      budget; only profiles hitting `MAX_PAGES_PER_AUTHOR` cool down
     - [x] A run no longer loses its profiles to one failure (2026-11-23): the 2026-11-19 22:17 UTC run ended on a
       dropped connection during a raw-page upload and discarded ~115 searches' worth. Snapshots are now loaded
       every 25 profiles and when a run ends in an error; raw uploads are retried, then only logged; an
       unparseable profile is recorded as a failure
-  - [ ] After the catch-up: move to Production (15,000 a month), set `MAX_SEARCHES_PER_RUN` to ~450 with one run a
-    day and `NEW_AUTHOR_SHARE` back to 0.25
-  - [ ] After the catch-up: turn on co-author ingestion by setting `COAUTHOR_NEW_SHARE` to 0.5 in
-    `deploy-gs-crawler.yml` (built 2026-11-23, off until then). Half the new-author budget then goes to
+  - [x] After the catch-up: crawler set for Production (15,000 a month): `MAX_SEARCHES_PER_RUN=450`, one run a
+    day (`17 4 * * *` UTC), and `NEW_AUTHOR_SHARE=0.25` in `deploy-gs-crawler.yml` (2026-12-29)
+    - [ ] Switch SerpApi billing subscription from Big Data (30,000/mo) to Production (15,000/mo) before reset (~2027-01-02)
+  - [x] After the catch-up: turn on co-author ingestion by setting `COAUTHOR_NEW_SHARE` to 0.5 in
+    `deploy-gs-crawler.yml` (built 2026-11-23, enabled 2026-12-29). Half the new-author budget then goes to
     never-crawled co-authors listed by at least 3 profiled authors, most-listed first (20,758 people, ~60,000
     searches); the other half stays with Wikidata, which only reaches the well known (median h-index 50 among
     the 102 it added on 2026-11-21 to 23). On Production that is ~400 co-authors and ~400 Wikidata authors a month
-  - [ ] After the catch-up: restrict the reference population (the `dist_*` tables and paper percentiles) to
-    profiles crawled in the last 12 months, so a stalled refresh cannot bring the bias back
+  - [x] After the catch-up: restrict the reference population (the `dist_*` tables and paper percentiles) to
+    profiles crawled in the last 12 months (`INTERVAL 365 DAY` in all six `bigquery/gs_statistics/dist_*.sql`),
+    so a stalled refresh cannot bring the bias back (2026-12-29)
   - Considered and dropped: an age-aligned benchmark (papers ranked among papers of the same age when observed,
     authors among authors of the same career age when observed). A test removed the bias (the 415 re-crawled
     authors moved by -0.9 PiP points instead of +12.6), but it resolves crawl dates only to the year, so it
@@ -139,14 +143,14 @@ via a managed scraping API instead of `scholarly`. Vendor evaluation: [docs/goog
   - Better than GS's own churn in past years (noise floor 2.3%, h exact 55%); stale histograms: 6.7%, h exact 27%
   - Single-year author totals are not exact (median 9% off); show those from the GS author chart directly
   - Only cited new papers need `view_citation` (35% of new papers); untested for gaps >2 calendar years
-- [ ] **Phase A: profiles only** — [architecture](docs/architecture-gs-crawler.md)
+- [x] **Phase A: profiles only** — [architecture](docs/architecture-gs-crawler.md)
   - [x] `gs_crawler/` job: SerpApi profile client with response validation, raw pages to GCS, snapshots to `gs_data`, budgeted daily refresh, on-demand mode
   - [x] `gs_data` seeded from legacy `scholar_raw_data` (16,206 authors, 3.48M publications; no searches)
   - [x] `gs_statistics`: GS versions of the non-temporal analytics views (deployed; validated on pilot authors)
   - [x] Cache layer, frontend and author search behind `DATA_SOURCE` (default `s2`); GS mode crawls unknown authors on demand, accepts pasted GS profile URLs/IDs, disables the legacy purge
   - [x] End-to-end crawl of 2 authors (3 searches)
   - [x] Grant `secretAccessor` on `serpapi-key` to the cache layer's runtime account (approved and applied 2026-11-02)
-  - [ ] Deploy `gs-crawler` job + schedulers (merge triggers *Deploy Google Scholar Crawler*)
+  - [x] Deploy `gs-crawler` job + schedulers (deployed via *Deploy Google Scholar Crawler*)
   - [x] Percentile reference population: keep the profiled GS authors (decided 2026-11-02); guidance updated (~0.40 top 25%, ~0.58 top 10%)
   - [x] No daily cap on on-demand crawls (decided 2026-11-02); the 1,000-search reserve and the 25-search floor still apply
   - [x] Switch to GS (2026-11-03): `deploy-frontend.yml` defaults to `DATA_SOURCE=gs`; roll back with repo variable `DATA_SOURCE=s2`
@@ -416,13 +420,11 @@ Findings from a full codebase audit, ordered by priority. See `docs/codebase-rev
   - `frontend/cache.py` — `record_recent_author` now wraps the read-modify-write in a `@firestore.transactional` block. The transactional read uses `doc_ref.get(transaction=...)` and the write goes through `transaction.set(doc_ref, ...)`, so concurrent requests cannot clobber each other.
   - **Tests:** `frontend/tests/test_cache.py` — 7 tests cover the transactional path (empty doc, existing list, move-to-front, truncation, corrupted non-list data, exception handling, one transaction per call).
 
-- [ ] **Clean up stale author-search index chunks on rebuild** _(audit §7)_
-  - `author_search/search_service.py:54-61` writes new `chunk_N` docs but never deletes old ones. If the author count shrinks, leftover chunks past the new count remain in Firestore, and `_load_index_from_firestore` iterates past the new end until it hits a gap — surfacing stale/deleted records.
-  - **Fix:** Write a manifest doc with exact `chunk_count` and load by manifest (or, during save, enumerate existing chunks and delete any beyond the new count).
+- [x] **Clean up stale author-search index chunks on rebuild** _(audit §7)_
+  - Resolved by the packed index format (`author_search/search_service.py`): publishes a versioned `meta` manifest + `pack_<version>_<n>` parts, then deletes the previous version's parts and any legacy `chunk_N` documents after publishing.
 
-- [ ] **Add OIDC token to ingestion cache-invalidation tasks** _(audit §2/§13)_
-  - `ingestion/cache_enqueuer.py:81-88` creates Cloud Tasks with no `oidc_token`, unlike `frontend/queue_client.py` and `cache_layer/cache_service.py`. In an authenticated Cache Layer environment this results in silent delivery failures and stale caches.
-  - **Fix:** Add `oidc_token` to every task using the same service-account/audience pattern as `frontend/queue_client.py`. Update `ingestion/tests/test_cache_enqueuer.py` to assert the OIDC payload is present.
+- [x] **Add OIDC token to ingestion cache-invalidation tasks** _(audit §2/§13)_
+  - `ingestion/cache_enqueuer.py` now attaches `oidc_token` (`service_account_email` via `CLOUD_TASKS_SA_EMAIL`, `audience` = `CACHE_LAYER_URL` without trailing slash), matching `frontend/queue_client.py`; verified in `ingestion/tests/test_cache_enqueuer.py` (2026-12-29).
 
 ### P2 — Medium (Maintainability / Performance / Security)
 
@@ -466,9 +468,8 @@ Findings from a full codebase audit, ordered by priority. See `docs/codebase-rev
   - Most functions lack return type annotations
   - Start with: `frontend/routes.py`, `frontend/cache.py`, `cache_layer/bigquery_client.py`
 
-- [ ] **Add linting configuration and pre-commit hooks** _(review §7.3)_
-  - No `.pre-commit-config.yaml` or linting config; style enforced by convention only
-  - **Fix:** Add `ruff` config and pre-commit hook
+- [x] **Add linting configuration and CI enforcement** _(review §7.3)_
+  - Added `pyproject.toml` (`ruff` config) and `.github/workflows/ci.yml` running `ruff check` + 6-package `pytest` matrix on PRs and pushes (PR #219)
 
 - [ ] **Test concurrent access to `search_service._ensure_index_loaded`** _(review §6.2)_
   - The double-checked locking pattern is untested under concurrent callers. Thread-safety bugs would only surface under load.

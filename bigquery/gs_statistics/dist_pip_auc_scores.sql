@@ -23,6 +23,8 @@ WITH
     SELECT scholar_id
     FROM `scholar-version2.gs_statistics.stats_author_current`
     WHERE hindex >= 3 AND total_publications >= 3
+      -- Restrict reference population to profiles crawled in the last 12 months.
+      AND last_updated >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 365 DAY)
   )
 SELECT
   'active_authors' AS benchmark,

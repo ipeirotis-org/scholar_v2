@@ -60,10 +60,13 @@ def archive_raw_pages(scholar_id, fetched_at, pages, attempts=3):
 def crawl_and_store(author_ids, budget, new_ids=(), new_budget=None):
     """Crawl authors in order until `budget` searches are used. Returns a summary dict.
 
-    Authors in `new_ids` (never crawled, from Wikidata) share `new_budget` searches:
-    each is capped at what is left of it, so a large profile cannot eat into the
-    refreshes. One that does not fit is recorded as a failure and waits out the
-    cooldown rather than being retried (and paid for) every day.
+    Authors in `new_ids` (never crawled, from Wikidata or co-author lists) share
+    `new_budget` searches: no new author is started once `new_budget` has been
+    reached, but a profile already started may finish within the run's remaining
+    total `budget` (up to MAX_PAGES_PER_AUTHOR) instead of aborting mid-profile
+    and discarding paid searches. Any profile that exceeds MAX_PAGES_PER_AUTHOR
+    is recorded as a failure and waits out the cooldown rather than being retried
+    (and paid for) every run.
 
     No profile is started after RUN_TIME_LIMIT_SECONDS, so the run ends before the
     job's task timeout. Snapshots are loaded every STORE_EVERY_AUTHORS profiles and
@@ -103,9 +106,10 @@ def crawl_and_store(author_ids, budget, new_ids=(), new_budget=None):
     try:
         for scholar_id in author_ids:
             is_new = scholar_id in new_ids
+            if is_new and new_budget is not None and summary["new_searches"] >= new_budget:
+                summary["skipped"] += 1
+                continue
             cap = budget - summary["searches"]
-            if is_new and new_budget is not None:
-                cap = min(cap, new_budget - summary["new_searches"])
             if cap <= 0 or time.monotonic() >= deadline:
                 summary["skipped"] += 1
                 continue
@@ -115,10 +119,13 @@ def crawl_and_store(author_ids, budget, new_ids=(), new_budget=None):
                 summary["new_searches"] += result.searches
             if not result.ok:
                 summary["failed"] += 1
-                too_large = is_new and (result.error or "").startswith("search limit")
+                hit_page_cap = (
+                    (result.error or "").startswith("search limit")
+                    and cap >= Config.MAX_PAGES_PER_AUTHOR
+                )
                 if result.permanent and serpapi_client.is_missing_profile(result.error):
                     gone_ids.append(scholar_id)
-                if result.permanent or too_large:
+                if result.permanent or hit_page_cap:
                     failures.append(failure(scholar_id, result.error))
                 continue
             fetched_at = datetime.now(timezone.utc).isoformat(timespec="seconds")

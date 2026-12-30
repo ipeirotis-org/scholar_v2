@@ -28,6 +28,8 @@ WITH
     JOIN `scholar-version2.gs_statistics.author_fields` f USING (scholar_id)
     WHERE s.hindex >= 3 AND s.total_publications >= 3
       AND p.year_of_first_pub IS NOT NULL AND p.pip_score IS NOT NULL
+      -- Restrict reference population to profiles crawled in the last 12 months.
+      AND s.last_updated >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 365 DAY)
   ),
   -- Every career-start year any scored author has, for every group, so authors
   -- outside the benchmark (and years with no peers) still find their row.
