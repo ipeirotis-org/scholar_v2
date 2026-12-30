@@ -12,7 +12,6 @@ from shared.constants import DATASET_STATS_COLLECTION, DATASET_STATS_DOC_ID
 
 OVERVIEW_ROW = {
     "total_authors": 17864,
-    "active_authors": 17806,
     "total_publications": 4640418,
     "total_citations": 441026747,
     "verified_domains": 3028,
@@ -50,6 +49,7 @@ DOMAIN_ROWS = [
 ]
 
 ANALYTICS_ROW = {
+    "active_authors": 17805,
     "fields_json": json.dumps([
         {
             "field_group": "Computer Science",
@@ -100,9 +100,11 @@ def _db_with_index_count(count=307412):
 
 
 def test_queries_reference_gs_tables_and_views():
-    assert "`scholar-version2.gs_data.authors_latest`" in dataset_stats.overview_freshness_query()
-    assert "`scholar-version2.gs_data.retired_profiles`" in dataset_stats.overview_freshness_query()
-    assert "`scholar-version2.gs_data.wikidata_authors`" in dataset_stats.overview_freshness_query()
+    ov_sql = dataset_stats.overview_freshness_query()
+    assert "`scholar-version2.gs_data.authors_latest`" in ov_sql
+    assert "`scholar-version2.gs_data.retired_profiles`" in ov_sql
+    assert "`scholar-version2.gs_data.wikidata_authors`" in ov_sql
+    assert "active_authors" not in ov_sql  # must use analytics total_publications, not raw num_publications
     assert "`scholar-version2.gs_data.authors_latest`" in dataset_stats.freshness_buckets_query()
     assert "s.source = 'serpapi'" in dataset_stats.daily_crawls_query()
     assert "`scholar-version2.gs_data.authors_latest`" in dataset_stats.top_domains_query()
@@ -110,6 +112,7 @@ def test_queries_reference_gs_tables_and_views():
     assert "`scholar-version2.gs_statistics.stats_author_current`" in an_sql
     assert "`scholar-version2.gs_statistics.stats_author_pip_scores_current`" in an_sql
     assert "`scholar-version2.gs_statistics.author_fields`" in an_sql
+    assert "(SELECT COUNTIF(is_active) FROM base) AS active_authors" in an_sql
 
 
 def test_collect_stats_builds_complete_payload_with_zero_filled_buckets():
@@ -119,6 +122,7 @@ def test_collect_stats_builds_complete_payload_with_zero_filled_buckets():
     stats = dataset_stats.collect_stats(bq=bq, db=db)
 
     assert stats["overview"]["total_authors"] == 17864
+    assert stats["overview"]["active_authors"] == 17805
     assert stats["overview"]["searchable_authors"] == 307412
     assert stats["discovery"]["wikidata_eligible"] == 109731
     assert stats["discovery"]["coauthors_eligible"] == 24353

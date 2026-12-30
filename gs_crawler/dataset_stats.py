@@ -67,7 +67,6 @@ def overview_freshness_query():
         author_summary AS (
           SELECT
             COUNT(*) AS total_authors,
-            COUNTIF(hindex >= 3 AND num_publications >= 3) AS active_authors,
             COALESCE(SUM(num_publications), 0) AS total_publications,
             COALESCE(SUM(citedby), 0) AS total_citations,
             COUNT(DISTINCT IF(email_domain IS NOT NULL AND TRIM(email_domain) != '',
@@ -267,6 +266,7 @@ def analytics_summary_query():
           FROM active
         )
         SELECT
+          (SELECT COUNTIF(is_active) FROM base) AS active_authors,
           (SELECT TO_JSON_STRING(ARRAY_AGG(f ORDER BY authors DESC, field_group)) FROM fields_agg f)
             AS fields_json,
           (SELECT TO_JSON_STRING(ARRAY_AGG(c ORDER BY start_year)) FROM cohorts_agg c)
@@ -376,7 +376,7 @@ def collect_stats(bq=None, db=None):
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "overview": {
             "total_authors": total_authors,
-            "active_authors": _int(ov.get("active_authors")),
+            "active_authors": _int(an.get("active_authors")),
             "total_publications": _int(ov.get("total_publications")),
             "total_citations": _int(ov.get("total_citations")),
             "total_snapshots": _int(ov.get("total_snapshots")),
