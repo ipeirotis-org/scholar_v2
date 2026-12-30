@@ -11,7 +11,7 @@
     {% set admin_tab = 'health' %}
     {% include "_admin_nav.html" %}
 
-    <h2>System Health</h2>
+    <h1 class="h2">System Health</h1>
     <p class="text-muted">
         Internal operational telemetry for Cloud Tasks queues, pipeline rebuild timestamps, and cache failures.
         For public dataset coverage and crawl statistics, see <a href="{{ url_for('data') }}">Dataset &amp; Export</a>.
@@ -29,11 +29,11 @@
                     <table class="table table-sm mb-0">
                         <thead>
                             <tr>
-                                <th>Queue</th>
-                                <th>State</th>
-                                <th class="text-right">Tasks (approx)</th>
-                                <th class="text-right">Max Dispatches/sec</th>
-                                <th class="text-right">Max Concurrent</th>
+                                <th scope="col">Queue</th>
+                                <th scope="col">State</th>
+                                <th scope="col" class="text-right">Tasks (approx)</th>
+                                <th scope="col" class="text-right">Max Dispatches/sec</th>
+                                <th scope="col" class="text-right">Max Concurrent</th>
                             </tr>
                         </thead>
                         <tbody>

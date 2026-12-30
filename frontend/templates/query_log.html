@@ -11,7 +11,7 @@
     {% set admin_tab = 'query_log' %}
     {% include "_admin_nav.html" %}
 
-    <h2>Query Log</h2>
+    <h1 class="h2">Query Log</h1>
     <p class="text-muted">
         Recent search queries and profile views.
         <a href="{{ url_for('api_query_log') }}">JSON API</a>
@@ -28,14 +28,14 @@
     <table class="table table-sm">
         <thead>
             <tr>
-                <th>Timestamp</th>
-                <th>Type</th>
-                <th>Query</th>
-                <th>Author ID</th>
-                <th class="text-right">Results</th>
-                <th>Match</th>
-                <th>Scholar</th>
-                <th>Bot</th>
+                <th scope="col">Timestamp</th>
+                <th scope="col">Type</th>
+                <th scope="col">Query</th>
+                <th scope="col">Author ID</th>
+                <th scope="col" class="text-right">Results</th>
+                <th scope="col">Match</th>
+                <th scope="col">Scholar</th>
+                <th scope="col">Bot</th>
             </tr>
         </thead>
         <tbody>

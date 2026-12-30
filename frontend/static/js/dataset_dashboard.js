@@ -5,10 +5,10 @@
  * JSON payload (cached in Firestore by gs_crawler/dataset_stats.py).
  */
 
-(function () {
+(() => {
     'use strict';
 
-    var COLORS = {
+    const COLORS = {
         violet: '#57068c',
         violetMid: '#7b5aa6',
         violetLight: '#ab82c5',
@@ -21,7 +21,7 @@
         muted: '#5f6770'
     };
 
-    var BASE_LAYOUT = {
+    const BASE_LAYOUT = {
         font: { family: 'Montserrat, Verdana, Arial, sans-serif', size: 12, color: COLORS.ink },
         paper_bgcolor: 'rgba(0,0,0,0)',
         plot_bgcolor: 'rgba(0,0,0,0)',
@@ -32,32 +32,32 @@
         }
     };
 
-    var BASE_CONFIG = {
+    const BASE_CONFIG = {
         responsive: true,
         displayModeBar: false,
         displaylogo: false
     };
 
     function fmtInt(n) {
-        return typeof n === 'number' && isFinite(n) ? Math.round(n).toLocaleString('en-US') : '—';
+        return typeof n === 'number' && Number.isFinite(n) ? Math.round(n).toLocaleString('en-US') : '—';
     }
 
     function renderAgeBuckets(elId, freshness, totalAuthors) {
-        var el = document.getElementById(elId);
+        const el = document.getElementById(elId);
         if (!el || !freshness || !Array.isArray(freshness.buckets) || !freshness.buckets.length) {
             return;
         }
-        var labels = freshness.buckets.map(function (b) { return b.label; });
-        var counts = freshness.buckets.map(function (b) { return b.authors || 0; });
-        var total = totalAuthors || counts.reduce(function (a, b) { return a + b; }, 0) || 1;
-        var pcts = counts.map(function (c) { return (100 * c / total).toFixed(1) + '%'; });
-        var barColors = labels.map(function (lbl) {
+        const labels = freshness.buckets.map((b) => b.label);
+        const counts = freshness.buckets.map((b) => b.authors || 0);
+        const total = totalAuthors || counts.reduce((a, b) => a + b, 0) || 1;
+        const pcts = counts.map((c) => `${(100 * c / total).toFixed(1)}%`);
+        const barColors = labels.map((lbl) => {
             if (lbl === '365d+') return COLORS.coral;
             if (lbl === '90–179d' || lbl === '180–364d') return COLORS.violetMid;
             return COLORS.teal;
         });
 
-        var trace = {
+        const trace = {
             x: labels,
             y: counts,
             type: 'bar',
@@ -66,7 +66,8 @@
             hovertemplate: '<b>%{x}</b><br>%{y:,} authors (%{customdata})<extra></extra>'
         };
 
-        var layout = Object.assign({}, BASE_LAYOUT, {
+        const layout = {
+            ...BASE_LAYOUT,
             margin: { t: 16, r: 16, b: 48, l: 56 },
             height: 290,
             xaxis: {
@@ -82,21 +83,21 @@
                 fixedrange: true
             },
             bargap: 0.25
-        });
+        };
 
         Plotly.newPlot(el, [trace], layout, BASE_CONFIG);
     }
 
     function renderDailyCrawls(elId, freshness) {
-        var el = document.getElementById(elId);
+        const el = document.getElementById(elId);
         if (!el || !freshness || !Array.isArray(freshness.daily_crawls) || !freshness.daily_crawls.length) {
             return;
         }
-        var dates = freshness.daily_crawls.map(function (d) { return d.date; });
-        var refreshed = freshness.daily_crawls.map(function (d) { return d.refreshed_authors || 0; });
-        var added = freshness.daily_crawls.map(function (d) { return d.new_authors || 0; });
+        const dates = freshness.daily_crawls.map((d) => d.date);
+        const refreshed = freshness.daily_crawls.map((d) => d.refreshed_authors || 0);
+        const added = freshness.daily_crawls.map((d) => d.new_authors || 0);
 
-        var traceRefreshed = {
+        const traceRefreshed = {
             x: dates,
             y: refreshed,
             type: 'bar',
@@ -104,7 +105,7 @@
             marker: { color: COLORS.violet },
             hovertemplate: '%{x}<br>Refreshed: <b>%{y:,}</b><extra></extra>'
         };
-        var traceNew = {
+        const traceNew = {
             x: dates,
             y: added,
             type: 'bar',
@@ -113,7 +114,8 @@
             hovertemplate: '%{x}<br>New authors: <b>%{y:,}</b><extra></extra>'
         };
 
-        var layout = Object.assign({}, BASE_LAYOUT, {
+        const layout = {
+            ...BASE_LAYOUT,
             barmode: 'stack',
             margin: { t: 16, r: 16, b: 48, l: 56 },
             height: 290,
@@ -135,23 +137,21 @@
                 rangemode: 'tozero',
                 fixedrange: true
             }
-        });
+        };
 
         Plotly.newPlot(el, [traceRefreshed, traceNew], layout, BASE_CONFIG);
     }
 
     function renderCohorts(elId, cohorts) {
-        var el = document.getElementById(elId);
+        const el = document.getElementById(elId);
         if (!el || !Array.isArray(cohorts) || !cohorts.length) {
             return;
         }
-        var years = cohorts.map(function (c) { return c.start_year; });
-        var active = cohorts.map(function (c) { return c.active_authors || 0; });
-        var other = cohorts.map(function (c) {
-            return Math.max(0, (c.authors || 0) - (c.active_authors || 0));
-        });
+        const years = cohorts.map((c) => c.start_year);
+        const active = cohorts.map((c) => c.active_authors || 0);
+        const other = cohorts.map((c) => Math.max(0, (c.authors || 0) - (c.active_authors || 0)));
 
-        var traceActive = {
+        const traceActive = {
             x: years,
             y: active,
             type: 'bar',
@@ -159,8 +159,8 @@
             marker: { color: COLORS.violet },
             hovertemplate: 'Cohort %{x}<br>Active authors: <b>%{y:,}</b><extra></extra>'
         };
-        var traces = [traceActive];
-        if (other.some(function (v) { return v > 0; })) {
+        const traces = [traceActive];
+        if (other.some((v) => v > 0)) {
             traces.push({
                 x: years,
                 y: other,
@@ -171,10 +171,11 @@
             });
         }
 
-        var minYear = Math.min.apply(null, years);
-        var maxYear = Math.max.apply(null, years);
+        const minYear = Math.min(...years);
+        const maxYear = Math.max(...years);
 
-        var layout = Object.assign({}, BASE_LAYOUT, {
+        const layout = {
+            ...BASE_LAYOUT,
             barmode: 'stack',
             margin: { t: 16, r: 16, b: 46, l: 60 },
             height: 270,
@@ -199,27 +200,27 @@
                 fixedrange: true
             },
             bargap: 0.15
-        });
+        };
 
         Plotly.newPlot(el, traces, layout, BASE_CONFIG);
     }
 
     function renderTopDomains(elId, domains) {
-        var el = document.getElementById(elId);
+        const el = document.getElementById(elId);
         if (!el || !Array.isArray(domains) || !domains.length) {
             return;
         }
-        var ordered = domains.slice().reverse();
-        var names = ordered.map(function (d) { return d.domain; });
-        var counts = ordered.map(function (d) { return d.authors || 0; });
-        var hover = ordered.map(function (d) {
-            return '<b>' + d.domain + '</b><br>' +
-                fmtInt(d.authors) + ' authors<br>' +
-                'Median h-index: ' + fmtInt(d.median_hindex) + '<br>' +
-                'Total citations: ' + fmtInt(d.total_citations);
-        });
+        const ordered = domains.toReversed();
+        const names = ordered.map((d) => d.domain);
+        const counts = ordered.map((d) => d.authors || 0);
+        const hover = ordered.map((d) => (
+            `<b>${d.domain}</b><br>` +
+            `${fmtInt(d.authors)} authors<br>` +
+            `Median h-index: ${fmtInt(d.median_hindex)}<br>` +
+            `Total citations: ${fmtInt(d.total_citations)}`
+        ));
 
-        var trace = {
+        const trace = {
             y: names,
             x: counts,
             type: 'bar',
@@ -229,7 +230,8 @@
             hoverinfo: 'text'
         };
 
-        var layout = Object.assign({}, BASE_LAYOUT, {
+        const layout = {
+            ...BASE_LAYOUT,
             margin: { t: 8, r: 24, b: 40, l: 132 },
             height: Math.max(280, ordered.length * 24 + 48),
             xaxis: {
@@ -245,16 +247,16 @@
                 fixedrange: true
             },
             bargap: 0.25
-        });
+        };
 
         Plotly.newPlot(el, [trace], layout, BASE_CONFIG);
     }
 
-    window.initDatasetDashboard = function (stats) {
+    window.initDatasetDashboard = (stats) => {
         if (!stats || typeof Plotly === 'undefined') {
             return;
         }
-        var total = stats.overview ? stats.overview.total_authors : 0;
+        const total = stats.overview ? stats.overview.total_authors : 0;
         renderAgeBuckets('freshnessAgeChart', stats.freshness, total);
         renderDailyCrawls('dailyCrawlsChart', stats.freshness);
         renderCohorts('cohortsChart', stats.cohorts);

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_wait_for_author.html" import wait_for_author %}
+{% from "_wait_for_author.html" import wait_for_author with context %}
 
 {% block title %}{% if status == "retired" %}Profile removed{% elif status == "not_found" %}Author not found{% else %}Processing{% endif %} -- PiP Score{% endblock %}
 
@@ -11,13 +11,13 @@
 {% block content %}
 <div class="container mt-5 text-center wait-page">
     {% if status == "retired" %}
-    <h2>Profile no longer on Google Scholar</h2>
+    <h1 class="h2">Profile no longer on Google Scholar</h1>
     <p class="mt-4">Google Scholar no longer shows profile <strong>{{ author_id }}</strong>: its owner
         removed it or made it private, so PiP Score no longer includes it.</p>
     <p class="text-muted">If the author has a new Google Scholar profile, paste its URL in the
         <a href="{{ url_for('index') }}">search box</a>.</p>
     {% elif status == "not_found" %}
-    <h2>Author not found</h2>
+    <h1 class="h2">Author not found</h1>
     <p class="mt-4">Author <strong>{{ author_id }}</strong> was not found in our database.</p>
     {% if data_source == "gs" %}
     <p class="text-muted">This Google Scholar profile could not be fetched. Please check the profile ID (the <code>user=</code> value in the profile URL) and try again.</p>
@@ -26,12 +26,10 @@
     {% endif %}
     {% else %}
     {# status == "unknown": nothing stored for this author yet #}
-    <h2>Preparing this profile</h2>
+    <h1 class="h2">Preparing this profile</h1>
     <div id="waitBusy">
         <div class="mt-4 mb-4">
-            <div class="spinner-border text-primary" role="status" style="width: 3rem; height: 3rem;">
-                <span class="sr-only">Loading...</span>
-            </div>
+            <progress class="loading-spinner" aria-label="Loading"></progress>
         </div>
         {% if cache_enqueued %}
         <p>Computing the statistics for author <strong>{{ author_id }}</strong>.</p>

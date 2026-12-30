@@ -94,7 +94,7 @@
     {% set cur = fc.current %}
     <section class="explore card" aria-labelledby="fieldStandingHeading">
         <div class="explore-head">
-            <h3 id="fieldStandingHeading">Field-normalized standing curve ({{ cur.name }})</h3>
+            <h2 class="h3" id="fieldStandingHeading">Field-normalized standing curve ({{ cur.name }})</h2>
         </div>
         <p class="explore-finding">
             At each within-field citation percentile threshold (&theta;), the purple curve shows the share
@@ -133,12 +133,14 @@
 
 {% block scripts %}
 {% if fc.current and fc.current.standing_curve %}
-<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
-<script src="{{ url_for('static', filename='js/field_standing.js') }}"></script>
+<script src="https://cdn.plot.ly/plotly-basic-2.35.2.min.js"
+        integrity="sha384-wQ3lfCxuvLfhHGiSdHF5+e3NZ1zNwEMd8/nII+K7VKChF9llO/OwOcn/aVRkB7az"
+        crossorigin="anonymous" referrerpolicy="no-referrer" nonce="{{ csp_nonce }}" defer></script>
+<script src="{{ url_for('static', filename='js/field_standing.js') }}" nonce="{{ csp_nonce }}" defer></script>
 {% endif %}
-<script>
+<script nonce="{{ csp_nonce }}">
 // Choosing a field loads its page; the form is a plain GET so it also works without JavaScript.
-(function () {
+document.addEventListener("DOMContentLoaded", function () {
     var form = document.querySelector('[data-field-picker]');
     if (form) {
         form.querySelector('select').addEventListener('change', function () { form.submit(); });
@@ -156,6 +158,6 @@
         });
     }
     {% endif %}
-})();
+});
 </script>
 {% endblock %}

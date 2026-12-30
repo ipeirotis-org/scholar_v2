@@ -6,7 +6,7 @@
 <div class="container mt-4">
     <section aria-label="Publication details">
         {% if pub_stats %}
-        <h2>{{ pub_stats[0].get('title', 'Publication') if pub_stats else 'Publication' }}</h2>
+        <h1 class="h2">{{ pub_stats[0].get('title', 'Publication') if pub_stats else 'Publication' }}</h1>
 
         <div class="row mb-4">
             <div class="col-md-10 mx-auto">
@@ -43,6 +43,7 @@
             </table>
         </div>
         {% else %}
+        <h1 class="h2">Publication Details</h1>
         <p>No publication data available.</p>
         {% endif %}
 
@@ -52,12 +53,16 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
-<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
-<script>
-var pubStats = {{ pub_stats | tojson }};
-if (pubStats && pubStats.length > 0) {
-    renderCitationPlot('citationPlot', pubStats);
-}
+<script src="https://cdn.plot.ly/plotly-basic-2.35.2.min.js"
+        integrity="sha384-wQ3lfCxuvLfhHGiSdHF5+e3NZ1zNwEMd8/nII+K7VKChF9llO/OwOcn/aVRkB7az"
+        crossorigin="anonymous" referrerpolicy="no-referrer" nonce="{{ csp_nonce }}" defer></script>
+<script src="{{ url_for('static', filename='js/charts.js') }}" nonce="{{ csp_nonce }}" defer></script>
+<script nonce="{{ csp_nonce }}">
+document.addEventListener("DOMContentLoaded", function () {
+    var pubStats = {{ pub_stats | tojson }};
+    if (pubStats && pubStats.length > 0 && window.renderCitationPlot) {
+        renderCitationPlot('citationPlot', pubStats);
+    }
+});
 </script>
 {% endblock %}

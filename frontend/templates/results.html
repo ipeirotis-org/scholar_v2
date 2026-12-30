@@ -65,7 +65,7 @@
     {% if pub_chart_data %}
     <section id="explore" class="explore" aria-labelledby="exploreTitle">
         <div class="explore-head">
-            <h3 id="exploreTitle">Which works explain this standing</h3>
+            <h2 class="h3" id="exploreTitle">Which works explain this standing</h2>
             <div class="btn-group btn-group-sm view-toggle" role="group" aria-label="Chart view">
                 {% if standing.standing_curve %}
                 <button type="button" class="btn btn-outline-violet active" data-explorer-view="standing"
@@ -108,18 +108,19 @@
                 </div>
             </div>
         </details>
-        <div class="compare-bar" id="compareBar" role="region" aria-label="Compare with another scholar">
-            <div class="compare-search-row">
+        <div class="compare-bar" id="compareBar">
+            <search class="compare-search-row" aria-label="Compare with another scholar">
                 <label class="compare-label" for="compareInput">Compare with another scholar</label>
                 <div class="compare-field">
-                    <input type="text" id="compareInput" class="form-control form-control-sm"
-                           placeholder="Type a scholar's name..." autocomplete="off"
+                    <input type="search" id="compareInput" class="form-control form-control-sm"
+                           placeholder="Type a scholar's name..." autocomplete="off" enterkeyhint="search"
+                           role="combobox" aria-autocomplete="list"
                            aria-controls="compareDropdown" aria-expanded="false">
                     <div class="autocomplete-dropdown" id="compareDropdown"
                          role="listbox" aria-label="Scholar comparison suggestions"></div>
                 </div>
                 <span class="compare-status text-muted small" id="compareStatus" role="status" aria-live="polite"></span>
-            </div>
+            </search>
             <div class="compare-active" id="compareActive" hidden></div>
         </div>
         {% endif %}
@@ -159,7 +160,7 @@
 
     {% if temporal_chart_data %}
     <section aria-label="Metric evolution over time">
-        <h3>Metric Evolution Over Time</h3>
+        <h2 class="h3">Metric Evolution Over Time</h2>
         <div class="row mb-4">
             <div class="col-md-6 mb-3">
                 <div id="hIndexPlot" style="width:100%;height:400px;"></div>
@@ -189,10 +190,11 @@
                     data-copy-done="Citation copied">Copy citation</button>
             {% endif %}
         </p>
+        <span class="visually-hidden" id="copyStatus" role="status"></span>
         <p class="text-muted small">
             Author ID {{ author_id }}.
             {% if stats_cached_at %}
-            Statistics calculated {{ stats_cached_at.strftime('%Y-%m-%d %H:%M') }} UTC.
+            Statistics calculated <time datetime="{{ stats_cached_at.strftime('%Y-%m-%dT%H:%M:%SZ') }}">{{ stats_cached_at.strftime('%Y-%m-%d %H:%M') }} UTC</time>.
             <button type="button" class="btn btn-link btn-inline" id="rebuildStatsButton"
                     data-author-id="{{ author_id }}">Recalculate</button>.
             {% endif %}
@@ -203,9 +205,11 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
-<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
-<script>
+<script src="https://cdn.plot.ly/plotly-basic-2.35.2.min.js"
+        integrity="sha384-wQ3lfCxuvLfhHGiSdHF5+e3NZ1zNwEMd8/nII+K7VKChF9llO/OwOcn/aVRkB7az"
+        crossorigin="anonymous" referrerpolicy="no-referrer" nonce="{{ csp_nonce }}" defer></script>
+<script src="{{ url_for('static', filename='js/charts.js') }}" nonce="{{ csp_nonce }}" defer></script>
+<script nonce="{{ csp_nonce }}">
 // Tell the server once this page has been visible for a few seconds, so the author enters the
 // homepage's recent list. Crawlers fetch the page and leave; time in a background tab does not count.
 (function () {
@@ -218,8 +222,7 @@
         sent = true;
         fetch("/api/recent_author", {
             method: "POST",
-            headers: {"Content-Type": "application/x-www-form-urlencoded"},
-            body: "author_id=" + encodeURIComponent({{ author_id | tojson }}) + "&token=" + encodeURIComponent(token),
+            body: new URLSearchParams({ author_id: {{ author_id | tojson }}, token: token }),
             keepalive: true,
         }).catch(function () {});
     }
@@ -240,12 +243,8 @@
     resume();
 })();
 </script>
-<script src="{{ url_for('static', filename='js/paper_explorer.js') }}"></script>
-<script>
-$(document).ready(function(){
-    $('[data-toggle="tooltip"]').tooltip();
-});
-
+<script src="{{ url_for('static', filename='js/paper_explorer.js') }}" nonce="{{ csp_nonce }}" defer></script>
+<script nonce="{{ csp_nonce }}">
 // Recalculate: asks the cache layer for a new copy of this profile. A POST from a button, so
 // crawlers following links never trigger it; the server also limits how often it runs.
 var rebuildStatsBtn = document.getElementById("rebuildStatsButton");
@@ -256,8 +255,7 @@ if (rebuildStatsBtn) {
         button.disabled = true;
         fetch("/api/rebuild_statistics", {
             method: "POST",
-            headers: {"Content-Type": "application/x-www-form-urlencoded"},
-            body: "scholar_ids=" + encodeURIComponent(button.getAttribute("data-author-id")),
+            body: new URLSearchParams({ scholar_ids: button.getAttribute("data-author-id") }),
         })
             .then(function(r) { if (!r.ok) { throw new Error(r.status); } return r.json(); })
             .then(function() { button.textContent = "Queued; reload in a few seconds"; })
@@ -272,6 +270,7 @@ if (rebuildStatsBtn) {
 (function () {
     var baseUrl = window.location.origin + {{ url_for('results', author_id=author_id) | tojson }};
     var citation = {{ citation | tojson }};
+    var copyStatus = document.getElementById("copyStatus");
     function currentShareUrl() {
         try {
             var cmp = new URLSearchParams(window.location.search).get("compare");
@@ -289,7 +288,12 @@ if (rebuildStatsBtn) {
             var text = typeof getText === "function" ? getText() : getText;
             var label = button.textContent;
             function done(ok) {
-                button.textContent = ok ? button.getAttribute("data-copy-done") : "Press Ctrl+C to copy";
+                var doneLabel = button.getAttribute("data-copy-done") || "Copied";
+                button.textContent = ok ? doneLabel : "Press Ctrl+C to copy";
+                if (copyStatus) {
+                    copyStatus.textContent = "";
+                    copyStatus.textContent = ok ? doneLabel : "Could not copy automatically. Press Ctrl+C to copy.";
+                }
                 setTimeout(function () { button.textContent = label; }, 2500);
             }
             if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -334,281 +338,304 @@ if (rebuildStatsBtn) {
 })();
 {% endif %}
 
-// Render charts from server-provided JSON data
-var pubChartData = {{ pub_chart_data | tojson }};
-var temporalChartData = {{ temporal_chart_data | tojson }};
+// Render charts from server-provided JSON data once deferred scripts have loaded.
+function initResultsCharts() {
+    var pubChartData = {{ pub_chart_data | tojson }};
+    var temporalChartData = {{ temporal_chart_data | tojson }};
 
-if (pubChartData && pubChartData.length > 0) {
-    var currentAuthorId = {{ author_id | tojson }};
-    var initialCompare = {{ compare_author | tojson }};
-    var initialCompareId = {{ compare_id | tojson }};
+    if (pubChartData && pubChartData.length > 0) {
+        var currentAuthorId = {{ author_id | tojson }};
+        var initialCompare = {{ compare_author | tojson }};
+        var initialCompareId = {{ compare_id | tojson }};
 
-    function syncCompareUrl(otherId) {
-        if (!window.history || !window.history.replaceState) { return; }
-        try {
-            var u = new URL(window.location.href);
-            if (otherId) { u.searchParams.set("compare", otherId); }
-            else { u.searchParams.delete("compare"); }
-            window.history.replaceState(null, "", u.toString());
-        } catch (e) {}
+        function syncCompareUrl(otherId) {
+            if (!window.history || !window.history.replaceState) { return; }
+            try {
+                var u = new URL(window.location.href);
+                if (otherId) { u.searchParams.set("compare", otherId); }
+                else { u.searchParams.delete("compare"); }
+                window.history.replaceState(null, "", u.toString());
+            } catch (e) {}
+        }
+
+        var cancelComparisonLoad = null;
+
+        var paperExplorer = initPaperExplorer(pubChartData, {
+            sectionId: 'explore',
+            chartId: 'paperChart',
+            panelId: 'paperPanel',
+            listId: 'paperList',
+            listMoreId: 'paperListMore',
+            listNoteId: 'paperListNote',
+            findingId: 'exploreFinding',
+            findingDetailId: 'exploreFormal',
+            tauControlsId: 'tauControls',
+            compareBarId: 'compareBar',
+            compareActiveId: 'compareActive',
+            initialComparison: initialCompare,
+            onComparisonChange: function (comp) {
+                if (!comp && typeof cancelComparisonLoad === "function") {
+                    cancelComparisonLoad();
+                }
+                syncCompareUrl(comp ? comp.authorId : null);
+                var st = document.getElementById("compareStatus");
+                if (st && !comp) { st.textContent = ""; }
+            },
+            authorId: currentAuthorId,
+            authorName: {{ standing.name | tojson }},
+            pipScore: {{ standing.pip_score | tojson }},
+            pipAucScore: {{ standing.pip_auc_score | tojson }},
+            standingCurve: {{ standing.standing_curve | tojson }},
+            startYear: {{ stats.get('year_of_first_pub') | tojson }},
+            dataSource: {{ data_source | tojson }}
+        });
+
+        (function () {
+            var input = document.getElementById("compareInput");
+            var dropdown = document.getElementById("compareDropdown");
+            var statusEl = document.getElementById("compareStatus");
+            if (!paperExplorer || !input || !dropdown || !window.fetch) { return; }
+
+            var debounceTimer = null;
+            var searchAbort = null;
+            var searchSeq = 0;
+            var loadSeq = 0;
+            var activeIdx = -1;
+            var currentMatches = [];
+            var lastRenderedQuery = "";
+            cancelComparisonLoad = function () { loadSeq += 1; };
+
+            function setStatus(msg) {
+                if (statusEl) { statusEl.textContent = msg || ""; }
+            }
+
+            function cancelSearch() {
+                clearTimeout(debounceTimer);
+                if (searchAbort) { searchAbort.abort(); searchAbort = null; }
+            }
+
+            function clearActiveDescendant() {
+                if (input.removeAttribute) { input.removeAttribute("aria-activedescendant"); }
+            }
+
+            function closeDropdown() {
+                dropdown.style.display = "none";
+                dropdown.classList.remove("show");
+                dropdown.textContent = "";
+                input.setAttribute("aria-expanded", "false");
+                clearActiveDescendant();
+                activeIdx = -1;
+                currentMatches = [];
+                lastRenderedQuery = "";
+            }
+
+            function openDropdown() {
+                dropdown.style.display = "block";
+                dropdown.classList.add("show");
+                input.setAttribute("aria-expanded", "true");
+            }
+
+            function highlight(idx) {
+                var items = dropdown.querySelectorAll(".author-option:not(.search-status)");
+                Array.prototype.forEach.call(items, function (el, i) {
+                    var selected = i === idx;
+                    el.classList.toggle("focused", selected);
+                    el.setAttribute("aria-selected", selected ? "true" : "false");
+                });
+                if (items[idx] && items[idx].id) {
+                    input.setAttribute("aria-activedescendant", items[idx].id);
+                } else {
+                    clearActiveDescendant();
+                }
+                activeIdx = idx;
+            }
+
+            function loadComparison(scholarId, label, triesLeft, seq) {
+                if (seq !== loadSeq) { return; }
+                fetch("/api/author/" + encodeURIComponent(scholarId) + "/standing", { cache: "no-store" })
+                    .then(function (r) { return r.json().then(function (d) { return { status: r.status, data: d }; }); })
+                    .then(function (res) {
+                        if (seq !== loadSeq) { return; }
+                        var d = res.data || {};
+                        if (res.status === 200 && d.status === "ready") {
+                            paperExplorer.setComparison(d);
+                            syncCompareUrl(scholarId);
+                            setStatus("");
+                            input.value = "";
+                        } else if (res.status === 202 && d.status === "loading" && triesLeft > 0) {
+                            setStatus("Computing statistics for " + (label || scholarId) + "…");
+                            setTimeout(function () {
+                                loadComparison(scholarId, label, triesLeft - 1, seq);
+                            }, 2500);
+                        } else if (d.status === "unavailable") {
+                            setStatus("Standing curve is not available for " + (d.name || label || scholarId) + ".");
+                        } else if (d.status === "loading") {
+                            setStatus("Still computing statistics for " + (label || scholarId) + ". Try again in a moment.");
+                        } else {
+                            setStatus("Could not load profile for comparison.");
+                        }
+                    })
+                    .catch(function () {
+                        if (seq === loadSeq) { setStatus("Could not load comparison right now."); }
+                    });
+            }
+
+            function pickAuthor(author) {
+                cancelSearch();
+                searchSeq += 1;
+                closeDropdown();
+                if (!author || !author.scholar_id) { return; }
+                loadSeq += 1;
+                setStatus("Loading " + (author.name || author.scholar_id) + "…");
+                loadComparison(author.scholar_id, author.name, 8, loadSeq);
+            }
+
+            function renderDropdown(matches, query) {
+                dropdown.textContent = "";
+                clearActiveDescendant();
+                currentMatches = matches;
+                lastRenderedQuery = query || "";
+                activeIdx = -1;
+                if (!matches.length) {
+                    var empty = document.createElement("div");
+                    empty.className = "author-option search-status text-muted";
+                    empty.textContent = "No matching scholar found.";
+                    dropdown.appendChild(empty);
+                    openDropdown();
+                    return;
+                }
+                matches.forEach(function (author, idx) {
+                    var item = document.createElement("div");
+                    item.id = "compare-option-" + idx;
+                    item.className = "author-option";
+                    item.setAttribute("role", "option");
+                    item.setAttribute("aria-selected", "false");
+                    var nameEl = document.createElement("div");
+                    nameEl.className = "author-option-name";
+                    nameEl.textContent = author.name || author.scholar_id;
+                    item.appendChild(nameEl);
+                    var meta = [];
+                    if (author.affiliation) { meta.push(author.affiliation); }
+                    if (author.citedby) { meta.push(Number(author.citedby).toLocaleString("en-US") + " citations"); }
+                    if (meta.length) {
+                        var subEl = document.createElement("div");
+                        subEl.className = "author-option-detail";
+                        subEl.textContent = meta.join(" · ");
+                        item.appendChild(subEl);
+                    }
+                    item.addEventListener("mousedown", function (e) {
+                        e.preventDefault();
+                        pickAuthor(author);
+                    });
+                    item.addEventListener("mouseenter", function () { highlight(idx); });
+                    dropdown.appendChild(item);
+                });
+                openDropdown();
+            }
+
+            function runSearch(q, seq, autoPickFirst) {
+                searchAbort = window.AbortController ? new AbortController() : null;
+                fetch(
+                    "/get_similar_authors?author_name=" + encodeURIComponent(q) + "&typeahead=true",
+                    searchAbort ? { signal: searchAbort.signal } : undefined
+                )
+                    .then(function (r) {
+                        if (!r.ok) { throw new Error("HTTP " + r.status); }
+                        return r.json();
+                    })
+                    .then(function (list) {
+                        if (seq !== searchSeq || !Array.isArray(list)) { return; }
+                        var filtered = list.filter(function (a) {
+                            return a && a.scholar_id && a.scholar_id !== currentAuthorId;
+                        }).slice(0, 8);
+                        if (autoPickFirst) {
+                            if (filtered.length > 0) {
+                                pickAuthor(filtered[0]);
+                            } else {
+                                closeDropdown();
+                                setStatus("No matching scholar found for “" + q + "”.");
+                            }
+                            return;
+                        }
+                        renderDropdown(filtered, q);
+                    })
+                    .catch(function (err) {
+                        if (err && err.name === "AbortError") { return; }
+                        if (seq === searchSeq) {
+                            closeDropdown();
+                            if (autoPickFirst) { setStatus("Could not search right now."); }
+                        }
+                    });
+            }
+
+            input.addEventListener("input", function () {
+                cancelSearch();
+                var seq = ++searchSeq;
+                var q = input.value.trim();
+                if (q.length < 2) {
+                    closeDropdown();
+                    return;
+                }
+                debounceTimer = setTimeout(function () {
+                    runSearch(q, seq, false);
+                }, 150);
+            });
+
+            input.addEventListener("keydown", function (e) {
+                if (e.key === "ArrowDown" && currentMatches.length) {
+                    e.preventDefault();
+                    highlight((activeIdx + 1) % currentMatches.length);
+                } else if (e.key === "ArrowUp" && currentMatches.length) {
+                    e.preventDefault();
+                    highlight((activeIdx - 1 + currentMatches.length) % currentMatches.length);
+                } else if (e.key === "Enter") {
+                    e.preventDefault();
+                    var q = input.value.trim();
+                    if (currentMatches.length > 0 && lastRenderedQuery === q) {
+                        pickAuthor(currentMatches[activeIdx >= 0 ? activeIdx : 0]);
+                    } else if (q.length >= 2) {
+                        cancelSearch();
+                        var seq = ++searchSeq;
+                        setStatus("Searching…");
+                        runSearch(q, seq, true);
+                    }
+                } else if (e.key === "Escape") {
+                    closeDropdown();
+                }
+            });
+
+            document.addEventListener("click", function (e) {
+                if (!input.contains(e.target) && !dropdown.contains(e.target)) {
+                    closeDropdown();
+                }
+            });
+
+            // If ?compare=<id> was in the URL and wasn't cached yet, fetch it now.
+            if (initialCompareId && !initialCompare) {
+                loadSeq += 1;
+                setStatus("Loading comparison…");
+                loadComparison(initialCompareId, initialCompareId, 8, loadSeq);
+            }
+        })();
     }
 
-    var cancelComparisonLoad = null;
-
-    var paperExplorer = initPaperExplorer(pubChartData, {
-        sectionId: 'explore',
-        chartId: 'paperChart',
-        panelId: 'paperPanel',
-        listId: 'paperList',
-        listMoreId: 'paperListMore',
-        listNoteId: 'paperListNote',
-        findingId: 'exploreFinding',
-        findingDetailId: 'exploreFormal',
-        tauControlsId: 'tauControls',
-        compareBarId: 'compareBar',
-        compareActiveId: 'compareActive',
-        initialComparison: initialCompare,
-        onComparisonChange: function (comp) {
-            if (!comp && typeof cancelComparisonLoad === "function") {
-                cancelComparisonLoad();
-            }
-            syncCompareUrl(comp ? comp.authorId : null);
-            var st = document.getElementById("compareStatus");
-            if (st && !comp) { st.textContent = ""; }
-        },
-        authorId: currentAuthorId,
-        authorName: {{ standing.name | tojson }},
-        pipScore: {{ standing.pip_score | tojson }},
-        pipAucScore: {{ standing.pip_auc_score | tojson }},
-        standingCurve: {{ standing.standing_curve | tojson }},
-        startYear: {{ stats.get('year_of_first_pub') | tojson }},
-        dataSource: {{ data_source | tojson }}
-    });
-
-    (function () {
-        var input = document.getElementById("compareInput");
-        var dropdown = document.getElementById("compareDropdown");
-        var statusEl = document.getElementById("compareStatus");
-        if (!paperExplorer || !input || !dropdown || !window.fetch) { return; }
-
-        var debounceTimer = null;
-        var searchAbort = null;
-        var searchSeq = 0;
-        var loadSeq = 0;
-        var activeIdx = -1;
-        var currentMatches = [];
-        var lastRenderedQuery = "";
-        cancelComparisonLoad = function () { loadSeq += 1; };
-
-        function setStatus(msg) {
-            if (statusEl) { statusEl.textContent = msg || ""; }
-        }
-
-        function cancelSearch() {
-            clearTimeout(debounceTimer);
-            if (searchAbort) { searchAbort.abort(); searchAbort = null; }
-        }
-
-        function closeDropdown() {
-            dropdown.style.display = "none";
-            dropdown.classList.remove("show");
-            dropdown.textContent = "";
-            input.setAttribute("aria-expanded", "false");
-            activeIdx = -1;
-            currentMatches = [];
-            lastRenderedQuery = "";
-        }
-
-        function openDropdown() {
-            dropdown.style.display = "block";
-            dropdown.classList.add("show");
-            input.setAttribute("aria-expanded", "true");
-        }
-
-        function highlight(idx) {
-            var items = dropdown.querySelectorAll(".author-option:not(.search-status)");
-            Array.prototype.forEach.call(items, function (el, i) {
-                el.classList.toggle("focused", i === idx);
-            });
-            activeIdx = idx;
-        }
-
-        function loadComparison(scholarId, label, triesLeft, seq) {
-            if (seq !== loadSeq) { return; }
-            fetch("/api/author/" + encodeURIComponent(scholarId) + "/standing", { cache: "no-store" })
-                .then(function (r) { return r.json().then(function (d) { return { status: r.status, data: d }; }); })
-                .then(function (res) {
-                    if (seq !== loadSeq) { return; }
-                    var d = res.data || {};
-                    if (res.status === 200 && d.status === "ready") {
-                        paperExplorer.setComparison(d);
-                        syncCompareUrl(scholarId);
-                        setStatus("");
-                        input.value = "";
-                    } else if (res.status === 202 && d.status === "loading" && triesLeft > 0) {
-                        setStatus("Computing statistics for " + (label || scholarId) + "…");
-                        setTimeout(function () {
-                            loadComparison(scholarId, label, triesLeft - 1, seq);
-                        }, 2500);
-                    } else if (d.status === "unavailable") {
-                        setStatus("Standing curve is not available for " + (d.name || label || scholarId) + ".");
-                    } else if (d.status === "loading") {
-                        setStatus("Still computing statistics for " + (label || scholarId) + ". Try again in a moment.");
-                    } else {
-                        setStatus("Could not load profile for comparison.");
-                    }
-                })
-                .catch(function () {
-                    if (seq === loadSeq) { setStatus("Could not load comparison right now."); }
-                });
-        }
-
-        function pickAuthor(author) {
-            cancelSearch();
-            searchSeq += 1;
-            closeDropdown();
-            if (!author || !author.scholar_id) { return; }
-            loadSeq += 1;
-            setStatus("Loading " + (author.name || author.scholar_id) + "…");
-            loadComparison(author.scholar_id, author.name, 8, loadSeq);
-        }
-
-        function renderDropdown(matches, query) {
-            dropdown.textContent = "";
-            currentMatches = matches;
-            lastRenderedQuery = query || "";
-            activeIdx = -1;
-            if (!matches.length) {
-                var empty = document.createElement("div");
-                empty.className = "author-option search-status text-muted";
-                empty.textContent = "No matching scholar found.";
-                dropdown.appendChild(empty);
-                openDropdown();
-                return;
-            }
-            matches.forEach(function (author, idx) {
-                var item = document.createElement("div");
-                item.className = "author-option";
-                item.setAttribute("role", "option");
-                var nameEl = document.createElement("div");
-                nameEl.className = "author-option-name";
-                nameEl.textContent = author.name || author.scholar_id;
-                item.appendChild(nameEl);
-                var meta = [];
-                if (author.affiliation) { meta.push(author.affiliation); }
-                if (author.citedby) { meta.push(Number(author.citedby).toLocaleString("en-US") + " citations"); }
-                if (meta.length) {
-                    var subEl = document.createElement("div");
-                    subEl.className = "author-option-detail";
-                    subEl.textContent = meta.join(" · ");
-                    item.appendChild(subEl);
-                }
-                item.addEventListener("mousedown", function (e) {
-                    e.preventDefault();
-                    pickAuthor(author);
-                });
-                item.addEventListener("mouseenter", function () { highlight(idx); });
-                dropdown.appendChild(item);
-            });
-            openDropdown();
-        }
-
-        function runSearch(q, seq, autoPickFirst) {
-            searchAbort = window.AbortController ? new AbortController() : null;
-            fetch(
-                "/get_similar_authors?author_name=" + encodeURIComponent(q) + "&typeahead=true",
-                searchAbort ? { signal: searchAbort.signal } : undefined
-            )
-                .then(function (r) {
-                    if (!r.ok) { throw new Error("HTTP " + r.status); }
-                    return r.json();
-                })
-                .then(function (list) {
-                    if (seq !== searchSeq || !Array.isArray(list)) { return; }
-                    var filtered = list.filter(function (a) {
-                        return a && a.scholar_id && a.scholar_id !== currentAuthorId;
-                    }).slice(0, 8);
-                    if (autoPickFirst) {
-                        if (filtered.length > 0) {
-                            pickAuthor(filtered[0]);
-                        } else {
-                            closeDropdown();
-                            setStatus("No matching scholar found for “" + q + "”.");
-                        }
-                        return;
-                    }
-                    renderDropdown(filtered, q);
-                })
-                .catch(function (err) {
-                    if (err && err.name === "AbortError") { return; }
-                    if (seq === searchSeq) {
-                        closeDropdown();
-                        if (autoPickFirst) { setStatus("Could not search right now."); }
-                    }
-                });
-        }
-
-        input.addEventListener("input", function () {
-            cancelSearch();
-            var seq = ++searchSeq;
-            var q = input.value.trim();
-            if (q.length < 2) {
-                closeDropdown();
-                return;
-            }
-            debounceTimer = setTimeout(function () {
-                runSearch(q, seq, false);
-            }, 150);
-        });
-
-        input.addEventListener("keydown", function (e) {
-            if (e.key === "ArrowDown" && currentMatches.length) {
-                e.preventDefault();
-                highlight((activeIdx + 1) % currentMatches.length);
-            } else if (e.key === "ArrowUp" && currentMatches.length) {
-                e.preventDefault();
-                highlight((activeIdx - 1 + currentMatches.length) % currentMatches.length);
-            } else if (e.key === "Enter") {
-                e.preventDefault();
-                var q = input.value.trim();
-                if (currentMatches.length > 0 && lastRenderedQuery === q) {
-                    pickAuthor(currentMatches[activeIdx >= 0 ? activeIdx : 0]);
-                } else if (q.length >= 2) {
-                    cancelSearch();
-                    var seq = ++searchSeq;
-                    setStatus("Searching…");
-                    runSearch(q, seq, true);
-                }
-            } else if (e.key === "Escape") {
-                closeDropdown();
-            }
-        });
-
-        document.addEventListener("click", function (e) {
-            if (!input.contains(e.target) && !dropdown.contains(e.target)) {
-                closeDropdown();
-            }
-        });
-
-        // If ?compare=<id> was in the URL and wasn't cached yet, fetch it now.
-        if (initialCompareId && !initialCompare) {
-            loadSeq += 1;
-            setStatus("Loading comparison…");
-            loadComparison(initialCompareId, initialCompareId, 8, loadSeq);
-        }
-    })();
+    if (temporalChartData && temporalChartData.length > 0) {
+        renderTemporalPlot('hIndexPlot', temporalChartData,
+            'h_index', 'h_index_percentile',
+            'H-Index Evolution Over Time', 'H-Index Value');
+        renderTemporalPlot('totalCitationsPlot', temporalChartData,
+            'total_citations', 'total_citations_percentile',
+            'Total Citations Evolution Over Time', 'Total Citations');
+        renderTemporalPlot('i10IndexPlot', temporalChartData,
+            'i10_index', 'i10_index_percentile',
+            'i10-Index Evolution Over Time', 'i10-Index Value');
+    }
 }
 
-if (temporalChartData && temporalChartData.length > 0) {
-    renderTemporalPlot('hIndexPlot', temporalChartData,
-        'h_index', 'h_index_percentile',
-        'H-Index Evolution Over Time', 'H-Index Value');
-    renderTemporalPlot('totalCitationsPlot', temporalChartData,
-        'total_citations', 'total_citations_percentile',
-        'Total Citations Evolution Over Time', 'Total Citations');
-    renderTemporalPlot('i10IndexPlot', temporalChartData,
-        'i10_index', 'i10_index_percentile',
-        'i10-Index Evolution Over Time', 'i10-Index Value');
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initResultsCharts);
+} else {
+    initResultsCharts();
 }
 </script>
 {% endblock %}
