@@ -16,7 +16,16 @@
     {% endif %}
 
     <section class="standing card" aria-labelledby="standingHeadline">
-        <p class="eyebrow">Where this author stands</p>
+        <div class="standing-head-row">
+            <p class="eyebrow">Where this author stands</p>
+            {% if confidence and standing.has_pip %}
+            <a href="#confidenceDetails" class="confidence-badge confidence-{{ confidence.level }}"
+               data-open-confidence aria-label="{{ confidence.label }}: {{ confidence.summary }}">
+                <span class="confidence-dot" aria-hidden="true"></span>
+                {{ confidence.label }}
+            </a>
+            {% endif %}
+        </div>
         {% if standing.has_pip %}
         <h2 class="standing-headline" id="standingHeadline">
             {{ standing.name }} ranks <span class="standing-share">{{ standing.phrase }}</span>
@@ -60,6 +69,9 @@
             {% endif %}
         </p>
         {% endif %}
+
+        {% set field_mode = false %}
+        {% include "_confidence_panel.html" %}
     </section>
 
     {% if pub_chart_data %}
@@ -609,6 +621,13 @@ if (temporalChartData && temporalChartData.length > 0) {
     renderTemporalPlot('i10IndexPlot', temporalChartData,
         'i10_index', 'i10_index_percentile',
         'i10-Index Evolution Over Time', 'i10-Index Value');
+}
+if (typeof document.querySelector === 'function') {
+    var confBadge = document.querySelector('[data-open-confidence]');
+    var confDetails = document.getElementById('confidenceDetails');
+    if (confBadge && confDetails) {
+        confBadge.addEventListener('click', function () { confDetails.open = true; });
+    }
 }
 </script>
 {% endblock %}

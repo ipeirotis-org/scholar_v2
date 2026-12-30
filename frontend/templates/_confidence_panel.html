@@ -1,0 +1,49 @@
+{# Collapsible "How this score is computed & data caveats" panel shared by /results and /field. #}
+{% if confidence %}
+<details class="confidence-details" id="confidenceDetails">
+    <summary>
+        <span>How this score is computed &amp; data caveats</span>
+        <span class="confidence-summary-meta">{{ confidence.label }} &middot; {{ confidence.summary }}</span>
+    </summary>
+    <div class="confidence-grid">
+        <div class="confidence-col">
+            <h4>How PiP is computed</h4>
+            <ul class="confidence-method-list">
+                <li>
+                    <strong>Paper citation percentiles:</strong> every cited work is ranked against
+                    same-year cited works{% if field_mode and fc and fc.current %} in {{ fc.current.name }}{% endif %}
+                    to get a citation percentile &theta; &isin; (0, 1].
+                </li>
+                <li>
+                    <strong>40-threshold peer standing:</strong> at each threshold &theta; = 0, 0.025, &hellip;, 0.975,
+                    we count how many of the author's works clear &theta; and compute the share of
+                    same-cohort active peers with fewer works (ties split 50/50).
+                </li>
+                <li>
+                    <strong>PiP score (&tau; = 0.50):</strong> the average peer standing across the top half
+                    of thresholds (&theta; &ge; 0.50), so the average active scholar scores near 0.5000.
+                </li>
+                <li>
+                    <strong>Benchmarks &amp; caveats:</strong> active peers have h-index &ge; 3 and &ge; 3 cited works
+                    in the same career-start cohort. See <a href="{{ url_for('help_page') }}">Help</a> for full details.
+                </li>
+            </ul>
+        </div>
+        <div class="confidence-col">
+            <h4>Profile data quality</h4>
+            <ul class="confidence-signals" aria-label="Profile data quality checks">
+                {% for sig in confidence.signals %}
+                <li class="confidence-signal is-{{ sig.status }}">
+                    <span class="confidence-signal-icon" aria-hidden="true">
+                        {%- if sig.status == 'good' %}&#10003;{% elif sig.status == 'warn' %}!{% else %}&bull;{% endif -%}
+                    </span>
+                    <div>
+                        <strong>{{ sig.label }}:</strong> {{ sig.detail }}
+                    </div>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+</details>
+{% endif %}
