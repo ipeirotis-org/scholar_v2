@@ -7,6 +7,28 @@
     </summary>
     <div class="confidence-grid">
         <div class="confidence-col">
+            {% if standing and standing.score_label == 'PiP-AUC' %}
+            <h4>How PiP-AUC is computed</h4>
+            <ul class="confidence-method-list">
+                <li>
+                    <strong>Paper citation percentiles:</strong> every cited work is ranked against
+                    same-year cited works to get its citation percentile <em>y</em> &isin; (0, 1].
+                </li>
+                <li>
+                    <strong>Publication-count axis:</strong> works are ordered from highest to lowest
+                    citation percentile and plotted against the author's cited-publication count
+                    percentile <em>x</em> among same-cohort active peers.
+                </li>
+                <li>
+                    <strong>PiP-AUC score:</strong> the step-curve area &Sigma; <em>y<sub>k</sub></em>(<em>x<sub>k</sub></em> &minus; <em>x<sub>k&minus;1</sub></em>)
+                    under the author's curve, combining publication volume and per-paper citation impact.
+                </li>
+                <li>
+                    <strong>Benchmarks &amp; caveats:</strong> active peers have h-index &ge; 3 and &ge; 3 cited works
+                    in the same career-start cohort. See <a href="{{ url_for('help_page') }}">Help</a> for full details.
+                </li>
+            </ul>
+            {% else %}
             <h4>How PiP is computed</h4>
             <ul class="confidence-method-list">
                 <li>
@@ -28,6 +50,7 @@
                     in the same career-start cohort. See <a href="{{ url_for('help_page') }}">Help</a> for full details.
                 </li>
             </ul>
+            {% endif %}
         </div>
         <div class="confidence-col">
             <h4>Profile data quality</h4>

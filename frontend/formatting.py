@@ -8,6 +8,7 @@ form everywhere: percentiles with one decimal, always ("77.1st percentile",
 
 from datetime import datetime, timezone
 import math
+import re
 
 from jinja2 import Undefined
 
@@ -363,8 +364,9 @@ def build_confidence(stats, pub_stats=None, data_source="gs", now=None, selected
                 "status": "note",
                 "label": "Career-start cohort",
                 "detail": (
-                    f"Career start estimated as {start_int} ({earlier_works} older {noun} "
-                    "dated earlier excluded as likely misdated or namesake entries)."
+                    f"Career start estimated as {start_int} ({earlier_works} earlier {noun} "
+                    "ignored when estimating career start as likely misdated or namesake entries, "
+                    "though they remain in the publication list and score)."
                 ),
             })
         else:
@@ -427,6 +429,21 @@ def build_confidence(stats, pub_stats=None, data_source="gs", now=None, selected
             })
 
     # 5. Publication title & venue completeness (when pub_stats provided)
+    # Cached rows from cache_layer store the venue inside "citation" (GS: venue or
+    # bare pub_year; S2: "venue, year" or bare year) rather than a separate "venue" key.
+    def _pub_venue(pub):
+        explicit = _text(pub.get("venue"))
+        if explicit:
+            return explicit
+        citation = _text(pub.get("citation"))
+        if not citation:
+            return None
+        py = _number(pub.get("pub_year"))
+        if py is not None:
+            stripped = re.sub(rf"[,\s]*\b{int(py)}\s*$", "", citation).strip()
+            return stripped or None
+        return citation
+
     if valid_pubs:
         total_p = len(valid_pubs)
         untitled = 0
@@ -435,7 +452,7 @@ def build_confidence(stats, pub_stats=None, data_source="gs", now=None, selected
             title = _text(p.get("title"))
             if not title or title.lower() == "untitled":
                 untitled += 1
-            if not _text(p.get("venue")):
+            if not _pub_venue(p):
                 missing_venue += 1
         untitled_share = untitled / total_p
         if untitled > 0 and untitled_share >= 0.10:

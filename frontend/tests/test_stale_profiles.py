@@ -818,6 +818,13 @@ def test_results_and_field_render_confidence_badge_and_methodology_panel(site):
     assert "How this score is computed &amp; data caveats" in field_html
     assert "in Economics &amp; Business" in field_html
 
+    # Legacy pre-PiP cache entry displaying PiP-AUC explains PiP-AUC rather than 40-threshold PiP.
+    legacy_stats = {k: v for k, v in STATS.items() if k not in ("pip_score", "pip_score_percentile")}
+    docs[("v3_author_stats", AUTHOR)] = legacy_stats
+    auc_html = client.get(f"/results?author_id={AUTHOR}").get_data(as_text=True)
+    assert "How PiP-AUC is computed" in auc_html
+    assert "40-threshold peer standing" not in auc_html
+
 
 
 
