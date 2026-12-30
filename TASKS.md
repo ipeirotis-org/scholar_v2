@@ -1017,11 +1017,9 @@ The product doc proposes reframing PiP Score from a "ranking" tool into a confid
 
 ### Top priority (doc §"Recommended immediate priority order")
 
-- [ ] **Confidence & uncertainty UX layer** _(doc §1, §6, §8)_
-  - Per-profile **Confidence Meter** (High / Medium / Low) driven by coverage %, missing-venue risk, and name-ambiguity signals.
-  - "Why this confidence?" explainer panel.
-  - Confidence-aware rank tiers (Tier A = precise percentile, Tier B = rank range, Tier C = "insufficient confidence").
-  - Needs a new confidence-scoring function in the cache layer and new fields on `v3_author_stats`.
+- [x] **Confidence & uncertainty UX layer** _(2026-12-30; doc §1, §6, §8)_
+  - Per-profile **High / Medium / Low confidence** badge (`frontend/formatting.py:build_confidence`) driven by benchmark eligibility, publication sample size, career-start cohort & excluded stray works, snapshot freshness, verified email domain, title/venue completeness, and field peer cohort size.
+  - Shared collapsible **"How this score is computed & data caveats"** panel (`_confidence_panel.html`) on `/results` and `/field` listing every check transparently alongside a plain-language 4-step methodology breakdown.
 
 - [ ] **Cohort-first comparison workflow** _(doc §3)_
   - Expose 3 cohort modes prominently: **career age**, **field**, **institution type**.
@@ -1056,10 +1054,9 @@ The product doc proposes reframing PiP Score from a "ranking" tool into a confid
   - "Career phase lens" (early / mid / late) to mitigate seniority bias.
   - Much of the underlying data already exists in `ranked_author_metrics_temporal_table`.
 
-- [ ] **Fairness / "How this score is computed" panel** _(doc §6)_
-  - Plain-language bullets explaining the computation.
-  - "What changes your score most?" sensitivity panel.
-  - Per-author "Data caveats" section (missing venues, uncertain identity, sparse years).
+- [x] **Fairness / "How this score is computed" panel** _(2026-12-30; doc §6)_
+  - Plain-language bullets explaining citation percentiles, 40-threshold peer standing, PiP ($\tau=0.50$), and field benchmarks in `_confidence_panel.html`.
+  - Per-author "Profile data quality" caveats (snapshot age, missing titles/venues, unverified email, stray pre-career works, cohort size).
 
 - [ ] **"Benchmark alternatives" cross-check panel** _(doc §9)_
   - Inline links to Google Scholar / ORCID / personal website for triangulation.

@@ -6,7 +6,9 @@ form everywhere: percentiles with one decimal, always ("77.1st percentile",
 (static/js/paper_explorer.js) follows the same rule.
 """
 
+from datetime import datetime, timezone
 import math
+import re
 
 from jinja2 import Undefined
 
@@ -261,4 +263,287 @@ def citation_text(standing, calculated_at=None):
     if calculated_at is not None and hasattr(calculated_at, "strftime"):
         text += f", statistics of {calculated_at.strftime('%Y-%m-%d')}"
     return text + "."
+
+
+def _parse_utc_dt(value):
+    """Parse a datetime or ISO timestamp string into a UTC-aware datetime, or None."""
+    if value is None or isinstance(value, (float, Undefined)):
+        return None
+    if isinstance(value, datetime):
+        return value.astimezone(timezone.utc) if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    text = str(value).strip()
+    if not text:
+        return None
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def build_confidence(stats, pub_stats=None, data_source="gs", now=None, selected_field=None):
+    """Assess profile data quality and return a transparent confidence summary.
+
+    Uses only fields already present on cached author stats and publication rows:
+    active benchmark threshold, publication sample size, career-start cohort (and
+    excluded stray pre-career works), snapshot age, verified email domain, title
+    and venue completeness, and field peer cohort size.
+
+    Returns a dict with:
+      - level: "high" | "medium" | "low"
+      - label: "High confidence" | "Medium confidence" | "Low confidence"
+      - summary: short one-line summary for collapsed UI headers
+      - signals: ordered list of {status: "good"|"note"|"warn", label, detail}
+      - warn_count, note_count, good_count
+    """
+    stats = stats or {}
+    now_dt = _parse_utc_dt(now) or datetime.now(timezone.utc)
+    signals = []
+
+    hindex = _number(stats.get("hindex"))
+    num_cited = _number(stats.get("total_publications_with_citations"))
+    first_year = _number(stats.get("year_of_first_pub"))
+    below_benchmark = (hindex is not None and hindex < 3) or (num_cited is not None and num_cited < 3)
+
+    # 1. Benchmark & publication sample size
+    if below_benchmark:
+        signals.append({
+            "status": "warn",
+            "label": "Benchmark threshold",
+            "detail": (
+                "Below the active-author benchmark (h-index ≥ 3 and ≥ 3 cited works); "
+                "percentiles are indicative only."
+            ),
+        })
+    elif num_cited is not None and num_cited < 5:
+        signals.append({
+            "status": "warn",
+            "label": "Publication sample",
+            "detail": (
+                f"Very small sample ({int(num_cited)} cited works) — "
+                "individual papers have a large effect on percentiles."
+            ),
+        })
+    elif num_cited is not None and num_cited < 10:
+        signals.append({
+            "status": "note",
+            "label": "Publication sample",
+            "detail": (
+                f"Small sample ({int(num_cited)} cited works) — "
+                "individual papers can noticeably shift percentiles."
+            ),
+        })
+    elif num_cited is not None:
+        signals.append({
+            "status": "good",
+            "label": "Publication sample",
+            "detail": f"{int(num_cited):,} cited works scored against same-year peers.",
+        })
+
+    valid_pubs = [p for p in pub_stats if isinstance(p, dict)] if isinstance(pub_stats, list) else []
+
+    # 2. Career-start cohort & stray pre-career works
+    if first_year is None:
+        signals.append({
+            "status": "warn",
+            "label": "Career-start cohort",
+            "detail": "No career-start year available; cannot place into a career-stage cohort.",
+        })
+    else:
+        start_int = int(first_year)
+        earlier_works = 0
+        for p in valid_pubs:
+            py = _number(p.get("pub_year"))
+            if py is not None and int(py) < start_int:
+                earlier_works += 1
+        if earlier_works > 0:
+            noun = "work" if earlier_works == 1 else "works"
+            signals.append({
+                "status": "note",
+                "label": "Career-start cohort",
+                "detail": (
+                    f"Career start estimated as {start_int} ({earlier_works} earlier {noun} "
+                    "ignored when estimating career start as likely misdated or namesake entries, "
+                    "though they remain in the publication list and score)."
+                ),
+            })
+        else:
+            signals.append({
+                "status": "good",
+                "label": "Career-start cohort",
+                "detail": f"Compared with active peers whose career started in {start_int}.",
+            })
+
+    # 3. Profile snapshot freshness
+    crawled_dt = _parse_utc_dt(stats.get("last_updated"))
+    if crawled_dt is not None:
+        age_days = max(0, (now_dt - crawled_dt).days)
+        date_str = crawled_dt.strftime("%Y-%m-%d")
+        if age_days <= 90:
+            day_word = "day" if age_days == 1 else "days"
+            signals.append({
+                "status": "good",
+                "label": "Profile freshness",
+                "detail": f"Recent profile snapshot (crawled {date_str}, {age_days} {day_word} ago).",
+            })
+        elif age_days <= 270:
+            months = max(3, round(age_days / 30))
+            signals.append({
+                "status": "note",
+                "label": "Profile freshness",
+                "detail": (
+                    f"Profile snapshot is ~{months} months old (crawled {date_str}); "
+                    "recent papers or citations may not appear yet."
+                ),
+            })
+        else:
+            months = max(9, round(age_days / 30))
+            signals.append({
+                "status": "warn",
+                "label": "Profile freshness",
+                "detail": (
+                    f"Profile snapshot is ~{months} months old (crawled {date_str}) — "
+                    "over 9 months stale."
+                ),
+            })
+
+    # 4. Identity verification (GS mode)
+    if data_source == "gs":
+        email_domain = _text(stats.get("email_domain"))
+        if email_domain:
+            signals.append({
+                "status": "good",
+                "label": "Profile identity",
+                "detail": f"Verified institutional email domain on Google Scholar ({email_domain}).",
+            })
+        else:
+            signals.append({
+                "status": "note",
+                "label": "Profile identity",
+                "detail": (
+                    "No verified institutional email domain on Google Scholar — "
+                    "confirm authorship if the name is common."
+                ),
+            })
+
+    # 5. Publication title & venue completeness (when pub_stats provided)
+    # Cached rows from cache_layer store the venue inside "citation" (GS: venue or
+    # bare pub_year; S2: "venue, year" or bare year) rather than a separate "venue" key.
+    def _pub_venue(pub):
+        explicit = _text(pub.get("venue"))
+        if explicit:
+            return explicit
+        citation = _text(pub.get("citation"))
+        if not citation:
+            return None
+        py = _number(pub.get("pub_year"))
+        if py is not None:
+            stripped = re.sub(rf"[,\s]*\b{int(py)}\s*$", "", citation).strip()
+            return stripped or None
+        return citation
+
+    if valid_pubs:
+        total_p = len(valid_pubs)
+        untitled = 0
+        missing_venue = 0
+        for p in valid_pubs:
+            title = _text(p.get("title"))
+            if not title or title.lower() == "untitled":
+                untitled += 1
+            if not _pub_venue(p):
+                missing_venue += 1
+        untitled_share = untitled / total_p
+        if untitled > 0 and untitled_share >= 0.10:
+            signals.append({
+                "status": "warn" if untitled_share >= 0.20 else "note",
+                "label": "Publication titles",
+                "detail": (
+                    f"{untitled} of {total_p} scored works lack titles in this snapshot "
+                    "(scores are unaffected, only display labels)."
+                ),
+            })
+        venue_share = missing_venue / total_p
+        if venue_share >= 0.40:
+            signals.append({
+                "status": "note",
+                "label": "Venue metadata",
+                "detail": (
+                    f"{round(100 * venue_share)}% of scored works have no venue listed "
+                    "on Google Scholar."
+                ),
+            })
+
+    # 6. Field classification & peer cohort size (GS mode)
+    field_rows = stats.get("field_percentiles")
+    if data_source == "gs" and isinstance(field_rows, list) and field_rows:
+        own = _text(stats.get("field_group"))
+        target = _text(selected_field) or own
+        target_row = None
+        if target:
+            for row in field_rows:
+                if isinstance(row, dict) and _text(row.get("field_group")) == target:
+                    target_row = row
+                    break
+        if target and target_row:
+            peers = int(_number(target_row.get("peer_count")) or 0)
+            cohort = _career_window(target_row.get("cohort_start"), target_row.get("cohort_end"))
+            src = (
+                " (inferred from co-authors)"
+                if target == own and _text(stats.get("field_source")) == "coauthors"
+                else ""
+            )
+            if peers >= 100:
+                signals.append({
+                    "status": "good",
+                    "label": "Field benchmark",
+                    "detail": f"{peers:,} active peers in {target}{src}{(' ' + cohort) if cohort else ''}.",
+                })
+            elif peers >= 30:
+                signals.append({
+                    "status": "note",
+                    "label": "Field benchmark",
+                    "detail": f"Smaller field cohort ({peers:,} active peers in {target}{src}{(', ' + cohort) if cohort else ''}).",
+                })
+            else:
+                signals.append({
+                    "status": "note",
+                    "label": "Field benchmark",
+                    "detail": f"Too few active peers ({peers}) in {target} near this career start for a field percentile.",
+                })
+        else:
+            signals.append({
+                "status": "note",
+                "label": "Field benchmark",
+                "detail": "No recognized field tags on Google Scholar — select a field manually on the field comparison page.",
+            })
+
+    warn_count = sum(1 for s in signals if s["status"] == "warn")
+    note_count = sum(1 for s in signals if s["status"] == "note")
+    good_count = sum(1 for s in signals if s["status"] == "good")
+
+    if warn_count >= 2 or below_benchmark or first_year is None:
+        level, label = "low", "Low confidence"
+    elif warn_count == 1 or note_count >= 2:
+        level, label = "medium", "Medium confidence"
+    else:
+        level, label = "high", "High confidence"
+
+    parts = []
+    if warn_count:
+        parts.append(f"{warn_count} caveat{'s' if warn_count != 1 else ''}")
+    if note_count:
+        parts.append(f"{note_count} note{'s' if note_count != 1 else ''}")
+    summary = " · ".join(parts) if parts else f"All {good_count} checks strong"
+
+    return {
+        "level": level,
+        "label": label,
+        "summary": summary,
+        "signals": signals,
+        "warn_count": warn_count,
+        "note_count": note_count,
+        "good_count": good_count,
+    }
 
