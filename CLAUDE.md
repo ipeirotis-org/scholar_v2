@@ -280,7 +280,10 @@ Ranked views default to `active_authors` for user-facing percentiles.
 
 ## Codex Reviews
 
-After pushing commits to a PR, wait for Codex to review. If it reacts with 👍, the PR is clean. If 👀 (googly eyes), it's still reviewing. Address any review comments before considering the PR ready to merge.
+After opening or pushing commits to a PR, monitor the PR until CI checks pass and Codex (`chatgpt-codex-connector[bot]`) reacts with 👍 (see also `AGENTS.md`):
+- 👀 (googly eyes) means Codex is still reviewing.
+- Address every review comment and **reply directly to all Codex comments** on the PR.
+- Once CI is green, all Codex comments are replied to/addressed, and Codex gives 👍, merge the PR.
 
 ## GCP
 
