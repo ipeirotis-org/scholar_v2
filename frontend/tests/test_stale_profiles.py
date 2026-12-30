@@ -318,6 +318,8 @@ def test_results_page_renders_compare_bar_and_preloads_compare_param(site):
     html = client.get(f"/results?author_id={AUTHOR}&compare={other}").get_data(as_text=True)
     assert 'id="compareBar"' in html and 'id="compareInput"' in html
     assert "Second Scholar" in html
+    assert "&typeahead=true" in html and "&typeahead=1" not in html
+    assert 'get("compare")' in html
 
 
 def test_health_dashboard_renders_live_metrics(site):

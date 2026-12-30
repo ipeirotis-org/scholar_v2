@@ -268,13 +268,25 @@ if (rebuildStatsBtn) {
     });
 }
 
-// Copy link / Copy citation. The link is the address without tracking or retry parameters.
+// Copy link / Copy citation. Keeps an active ?compare= parameter while dropping tracking or retry parameters.
 (function () {
-    var pageUrl = window.location.origin + {{ url_for('results', author_id=author_id) | tojson }};
+    var baseUrl = window.location.origin + {{ url_for('results', author_id=author_id) | tojson }};
     var citation = {{ citation | tojson }};
-    function copy(button, text) {
+    function currentShareUrl() {
+        try {
+            var cmp = new URLSearchParams(window.location.search).get("compare");
+            if (cmp) {
+                var u = new URL(baseUrl);
+                u.searchParams.set("compare", cmp);
+                return u.toString();
+            }
+        } catch (e) {}
+        return baseUrl;
+    }
+    function copy(button, getText) {
         if (!button) { return; }
         button.addEventListener("click", function () {
+            var text = typeof getText === "function" ? getText() : getText;
             var label = button.textContent;
             function done(ok) {
                 button.textContent = ok ? button.getAttribute("data-copy-done") : "Press Ctrl+C to copy";
@@ -287,8 +299,8 @@ if (rebuildStatsBtn) {
             }
         });
     }
-    copy(document.getElementById("copyLinkButton"), pageUrl);
-    if (citation) { copy(document.getElementById("copyCitationButton"), citation + " " + pageUrl); }
+    copy(document.getElementById("copyLinkButton"), currentShareUrl);
+    if (citation) { copy(document.getElementById("copyCitationButton"), citation + " " + baseUrl); }
 })();
 
 {% if refreshing %}
@@ -489,7 +501,7 @@ if (pubChartData && pubChartData.length > 0) {
             }
             var seq = ++searchSeq;
             debounceTimer = setTimeout(function () {
-                fetch("/get_similar_authors?author_name=" + encodeURIComponent(q) + "&typeahead=1")
+                fetch("/get_similar_authors?author_name=" + encodeURIComponent(q) + "&typeahead=true")
                     .then(function (r) { return r.ok ? r.json() : []; })
                     .then(function (list) {
                         if (seq !== searchSeq || !Array.isArray(list)) { return; }
