@@ -36,24 +36,40 @@
             {%- if cur.cohort %} {{ cur.cohort }}{% endif %}.
         </h2>
         <p class="standing-score">
+            {% if cur.has_field_pip %}
+            <span class="standing-score-value">Field PiP {{ "%.4f"|format(cur.field_pip_score) }}</span>
+            <span class="standing-score-sep" aria-hidden="true">&middot;</span>
+            <a href="{{ url_for('results', author_id=author_id) }}">Across all fields: {{ standing.score_label }} {{ "%.4f"|format(standing.pip_score) }} ({{ standing.pip_ordinal }}
+                percentile{% if stats.year_of_first_pub %}, career start {{ stats.year_of_first_pub }}{% endif %})</a>
+            {% else %}
             <span class="standing-score-value">{{ standing.score_label }} {{ "%.4f"|format(standing.pip_score) }}</span>
             <span class="standing-score-sep" aria-hidden="true">&middot;</span>
             <a href="{{ url_for('results', author_id=author_id) }}">Across all fields: {{ standing.pip_ordinal }}
                 percentile{% if stats.year_of_first_pub %} (career start {{ stats.year_of_first_pub }}){% endif %}</a>
+            {% endif %}
         </p>
 
         {% if cur.metrics %}
         {{ metric_scale(cur.metrics, cur.position,
                         "Conventional metrics as percentiles among the same field peers",
-                        standing.score_label) }}
+                        "Field PiP" if cur.has_field_pip else standing.score_label) }}
         {% endif %}
         <p class="standing-note">
+            {% if cur.has_field_pip %}
+            Fields differ in both publication volume and citation rates. Here, each cited work's
+            citation percentile is measured against same-year works in {{ cur.name }}, and the count
+            of works above each threshold is ranked against tracked active authors in {{ cur.name }}
+            (Google Scholar profiles we crawl with an h-index of at least 3 and at least 3 cited works)
+            whose career started within a few years of theirs; the window widens until it holds at
+            least 100 authors.
+            {% else %}
             Fields differ in how much people publish and how often they cite, so this page compares
             the author only with tracked active authors in {{ cur.name }} (Google Scholar profiles we
             crawl with an h-index of at least 3 and at least 3 publications) whose career started
             within a few years of theirs; the window widens until it holds at least 100 authors.
+            {% endif %}
             {%- if cur.metrics %} Each row places a metric among the same authors; the dashed line is
-            the {{ standing.score_label }} percentile ({{ cur.ordinal }}).{% endif %}
+            the {{ "Field PiP" if cur.has_field_pip else standing.score_label }} percentile ({{ cur.ordinal }}).{% endif %}
             {% if fc.own %}
             {{ fc.own }} is this author's field from
             {% if fc.own_from_coauthors %}the Google Scholar interests of their co-authors{% else %}their
@@ -74,17 +90,72 @@
         {% endif %}
     </section>
 
+    {% if fc.current and fc.current.standing_curve %}
+    {% set cur = fc.current %}
+    <section class="explore card" aria-labelledby="fieldStandingHeading">
+        <div class="explore-head">
+            <h3 id="fieldStandingHeading">Field-normalized standing curve ({{ cur.name }})</h3>
+        </div>
+        <p class="explore-finding">
+            At each within-field citation percentile threshold (&theta;), the purple curve shows the share
+            of {{ cur.name }} peers with fewer works reaching that threshold; Field PiP{% if cur.has_field_pip %} ({{ "%.4f"|format(cur.field_pip_score) }}){% endif %}
+            is its average height above &tau; = 0.50.
+            {% if standing.standing_curve %}
+            The dashed line shows this author's standing curve across all fields for comparison.
+            {% endif %}
+        </p>
+        <div class="tau-controls mb-3" role="region" aria-label="Field citation percentile cutoff selector">
+            <div class="tau-controls-bar">
+                <label class="tau-label" for="fieldTauSlider">
+                    Cutoff &tau; = <strong class="tau-slot tau-readout-slot" data-sizer="0.888"><span class="tau-slot-val" id="fieldTauReadout">0.500</span></strong>
+                </label>
+                <input type="range" class="tau-slider" id="fieldTauSlider"
+                       min="0" max="0.95" step="0.025" value="0.5"
+                       aria-describedby="fieldTauScoreReadout">
+                <div class="tau-presets" role="group" aria-label="Preset cutoff values">
+                    <button type="button" class="tau-chip" data-field-tau-preset="0" aria-pressed="false">0</button>
+                    <button type="button" class="tau-chip" data-field-tau-preset="0.25" aria-pressed="false">0.25</button>
+                    <button type="button" class="tau-chip is-active" data-field-tau-preset="0.5" aria-pressed="true">0.50</button>
+                    <button type="button" class="tau-chip" data-field-tau-preset="0.75" aria-pressed="false">0.75</button>
+                    <button type="button" class="tau-chip" data-field-tau-preset="0.9" aria-pressed="false">0.90</button>
+                </div>
+                <div class="tau-score-readout" id="fieldTauScoreReadout" aria-live="polite" aria-atomic="true"></div>
+            </div>
+        </div>
+        <div id="fieldStandingChart" class="paper-chart" role="img"
+             aria-label="Field-normalized standing curve within {{ cur.name }}"></div>
+    </section>
+    {% endif %}
+
     <p><a href="{{ url_for('results', author_id=author_id) }}">&larr; Back to the full profile</a></p>
 </div>
 {% endblock %}
 
 {% block scripts %}
+{% if fc.current and fc.current.standing_curve %}
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+<script src="{{ url_for('static', filename='js/field_standing.js') }}"></script>
+{% endif %}
 <script>
 // Choosing a field loads its page; the form is a plain GET so it also works without JavaScript.
 (function () {
     var form = document.querySelector('[data-field-picker]');
-    if (!form) { return; }
-    form.querySelector('select').addEventListener('change', function () { form.submit(); });
+    if (form) {
+        form.querySelector('select').addEventListener('change', function () { form.submit(); });
+    }
+    {% if fc.current and fc.current.standing_curve %}
+    if (window.initFieldStanding) {
+        window.initFieldStanding({
+            chartId: "fieldStandingChart",
+            fieldCurve: {{ fc.current.standing_curve | tojson }},
+            overallCurve: {{ standing.standing_curve | tojson }},
+            fieldName: {{ fc.current.name | tojson }},
+            tauSliderId: "fieldTauSlider",
+            tauReadoutId: "fieldTauReadout",
+            tauScoreReadoutId: "fieldTauScoreReadout"
+        });
+    }
+    {% endif %}
 })();
 </script>
 {% endblock %}

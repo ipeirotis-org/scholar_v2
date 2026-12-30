@@ -151,7 +151,8 @@ class BigQueryClient:
         P.* carries pip_score, pip_score_percentile, pip_standing_json, and
         legacy pip_auc_score / pip_auc_score_percentile, plus in GS mode
         the field columns: field_group and field_source (the author's own field)
-        and field_percentiles_json (the PiP percentile among peers in each
+        and field_percentiles_json (the dual-axis field-normalized PiP score,
+        40-class field standing curve, and percentile among peers in each
         of the field groups); S.* carries field_metric_percentiles_json (the
         four metrics among the same peers). Selecting them through S.* and P.*
         keeps the query valid against views deployed before or after new columns

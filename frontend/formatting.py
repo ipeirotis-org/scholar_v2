@@ -148,6 +148,8 @@ def field_comparison(stats, requested=None):
         pct = _number(row.get("percentile"))
         peers = _number(row.get("peer_count"))
         rankable = pct is not None and bool(peers)
+        field_pip_score = _number(row.get("field_pip_score")) if rankable else None
+        field_standing = _standing_curve(row.get("field_pip_standing")) if rankable else None
         choices.append({
             "name": name,
             "rankable": rankable,
@@ -156,6 +158,9 @@ def field_comparison(stats, requested=None):
             "ordinal": ordinal_percentile(pct) if rankable else None,
             "peers": int(peers) if rankable else 0,
             "cohort": _career_window(row.get("cohort_start"), row.get("cohort_end")),
+            "field_pip_score": field_pip_score,
+            "has_field_pip": rankable and field_pip_score is not None,
+            "standing_curve": field_standing,
             "metrics": _metric_rows(stats, row) if rankable else [],
         })
     if not choices:

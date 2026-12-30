@@ -8,9 +8,11 @@ author_interest_fields.sql view
 author_coauthor_fields.sql table
 author_fields.sql view
 dist_publication_citations.sql table
+dist_publication_citations_field.sql table
 dist_author_metrics.sql table
 ranked_publication_current.sql view
 dist_pip_thresholds.sql table
+dist_pip_thresholds_field.sql table
 stats_author_publication_pip_inputs_current.sql view
 stats_author_pip_scores_current.sql view
 dist_pip_scores.sql table
