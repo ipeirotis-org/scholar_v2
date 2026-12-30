@@ -255,7 +255,7 @@ via a managed scraping API instead of `scholarly`. Vendor evaluation: [docs/goog
     - [x] Field percentiles for the four conventional metrics (2026-11-03), on the field page: same peers as the
       field PiP-AUC percentile; `ranked_author_current.field_metric_percentiles_json` (share of peers at or below,
       so ties count as below, as in the overall percentiles), folded into `field_percentiles` by the cache layer
-  - [ ] Then scoring: paper citation percentiles by field and year, publication counts by field and cohort
+  - [x] Then scoring (2026-12-30): dual-axis field-normalized PiP scoring shipped (`dist_publication_citations_field` stores exact 39-cutoff within-field citation classes per `(field_group, pub_year)` with all-field fallback below 30 works; `dist_pip_thresholds_field` builds 40-threshold peer distributions per adaptive field cohort; `dist_pip_auc_scores_field` stores `field_pip_scores`; `ranked_author_pip_scores_current` emits `field_pip_score`, 40-class `field_pip_standing`, and field PiP `percentile` for all 11 fields; `/field` displays Field PiP and an interactive field-normalized vs. all-field standing curve with τ slider). Validated across all 11 fields: mean field PiP aligns to 0.497–0.503 (median 0.485–0.518) vs. 0.300–0.596 overall.
     - Paper count, not citations per paper, drives most of the field gap (2026-11-04; active authors,
       cited papers only). PiP-AUC = curve length (paper-count percentile reached) × average curve height
       (mean within-year citation percentile of the author's papers), so log PiP splits exactly into the two.

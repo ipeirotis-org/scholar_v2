@@ -159,6 +159,9 @@ def test_field_comparison_starts_on_the_authors_field():
         "name": "Computer Science", "rankable": True, "phrase": "at the 65.5th percentile",
         "position": 65.5, "ordinal": "65.5th", "peers": 412,
         "cohort": "whose career started 1988\u20131992",
+        "field_pip_score": None,
+        "has_field_pip": False,
+        "standing_curve": None,
         "metrics": [  # h-index and citations among the same peers; others not in this entry
             {"label": "h-index", "help": "Largest h such that h publications have at least h citations.",
              "value": 90, "position": 73.0, "ordinal": "73.0th"},
@@ -172,6 +175,30 @@ def test_field_comparison_starts_on_the_authors_field():
     assert econ["phrase"] == "at the 95.0th percentile" and econ["cohort"] == "whose career started in 1990"
     assert econ["metrics"] == []  # PiP only for that field
     assert physics["rankable"] is False and physics["phrase"] is None and physics["metrics"] == []
+
+
+def test_field_comparison_parses_field_pip_score_and_standing_curve():
+    curve = [round(0.85 - j * 0.005, 4) for j in range(40)]
+    stats = dict(
+        MILANFAR,
+        field_group="Economics & Business",
+        field_source="interests",
+        field_percentiles=[
+            dict(_row("Economics & Business", 0.903, peers=260),
+                 field_pip_score=0.8835, field_pip_standing=curve),
+            # Unrankable field drops score and curve even if present in payload.
+            dict(_row("Physics & Astronomy", None, peers=12),
+                 field_pip_score=0.4, field_pip_standing=curve),
+        ],
+    )
+    fc = field_comparison(stats)
+    assert fc["current"]["has_field_pip"] is True
+    assert fc["current"]["field_pip_score"] == 0.8835
+    assert fc["current"]["standing_curve"] == curve
+    phys = fc["choices"][1]
+    assert phys["has_field_pip"] is False
+    assert phys["field_pip_score"] is None
+    assert phys["standing_curve"] is None
 
 
 def test_field_comparison_honours_a_requested_field():

@@ -107,6 +107,32 @@ class TestGetAuthorStats:
                       "total_publications_with_citations_percentile": 0.65}
         assert "hindex_percentile" not in eng  # no metric entry for that field: PiP only
 
+    def test_field_pip_score_and_standing_round_trip(self):
+        import json
+        curve = [round(0.9 - j * 0.01, 4) for j in range(40)]
+        payload = json.dumps([
+            {"field_group": "Economics & Business", "cohort_start": 1998, "cohort_end": 2002,
+             "peer_count": 260, "percentile": 0.903, "field_pip_score": 0.8835,
+             "field_pip_standing": curve},
+            {"field_group": "Physics & Astronomy", "cohort_start": 1990, "cohort_end": 2010,
+             "peer_count": 14, "percentile": None, "field_pip_score": None,
+             "field_pip_standing": None},
+        ])
+        client, _ = _make_client([{
+            "scholar_id": "abc123",
+            "field_percentiles_json": payload,
+            "field_metric_percentiles_json": json.dumps([
+                {"field_group": "Economics & Business", "hindex_percentile": 0.92}
+            ]),
+        }])
+        result = client.get_author_stats("abc123")
+        econ, phys = result["field_percentiles"]
+        assert econ["field_pip_score"] == 0.8835
+        assert econ["field_pip_standing"] == curve
+        assert econ["hindex_percentile"] == 0.92
+        assert phys["field_pip_score"] is None
+        assert phys["field_pip_standing"] is None
+
     def test_json_null_reads_as_empty(self):
         client, _ = _make_client([{"scholar_id": "a", "field_percentiles_json": "null",
                                    "field_metric_percentiles_json": "null"}])

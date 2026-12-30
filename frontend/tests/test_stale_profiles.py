@@ -632,3 +632,154 @@ run().catch(err => { console.error(err); process.exit(1); });
     assert proc.returncode == 0, proc.stderr or proc.stdout
 
 
+def test_field_page_renders_field_pip_and_standing_curve_in_node(site):
+    """Verify /field displays Field PiP + standing curve, falls back cleanly, and runs field_standing.js."""
+    import os
+    import shutil
+    import subprocess
+
+    client, _, docs = site
+    field_curve = [round(0.92 - j * 0.002, 4) for j in range(40)]
+    overall_curve = [round(0.76 - j * 0.002, 4) for j in range(40)]
+
+    # 1. With dual-axis field-normalized PiP score & standing curve
+    docs[("v3_author_stats", AUTHOR)] = {
+        **STATS,
+        "pip_standing": overall_curve,
+        "field_group": "Economics & Business",
+        "field_source": "interests",
+        "field_percentiles": [{
+            "field_group": "Economics & Business",
+            "cohort_start": 1998,
+            "cohort_end": 2002,
+            "peer_count": 260,
+            "percentile": 0.903,
+            "field_pip_score": 0.8835,
+            "field_pip_standing": field_curve,
+            "hindex_percentile": 0.91,
+        }],
+    }
+    docs[("v3_author_freshness", AUTHOR)] = {"exists": True}
+
+    html = client.get(f"/field?author_id={AUTHOR}").get_data(as_text=True)
+    assert "Field PiP 0.8835" in html
+    assert "Field-normalized standing curve (Economics &amp; Business)" in html
+    assert 'id="fieldStandingChart"' in html
+    assert "field_standing.js" in html
+
+    # 2. Legacy cache entry without field_pip_score / field_pip_standing falls back gracefully
+    docs[("v3_author_stats", AUTHOR)] = {
+        **STATS,
+        "field_group": "Economics & Business",
+        "field_source": "interests",
+        "field_percentiles": [{
+            "field_group": "Economics & Business",
+            "cohort_start": 1998,
+            "cohort_end": 2002,
+            "peer_count": 260,
+            "percentile": 0.88,
+        }],
+    }
+    legacy_html = client.get(f"/field?author_id={AUTHOR}").get_data(as_text=True)
+    assert "Field PiP" not in legacy_html
+    assert "PiP 0.7287" in legacy_html
+    assert 'id="fieldStandingChart"' not in legacy_html
+
+    # 3. Execute field_standing.js in Node
+    if shutil.which("node") is None:
+        pytest.skip("node not installed")
+
+    js_path = os.path.join(
+        os.path.dirname(__file__), "..", "static", "js", "field_standing.js"
+    )
+    js_src = open(js_path).read()
+
+    harness = r"""
+const assert = require('assert');
+const vm = require('vm');
+
+function makeNode(id, attrs) {
+    const classes = new Set();
+    const listeners = {};
+    const attrMap = Object.assign({}, attrs || {});
+    return {
+        id, value: '0.5', textContent: '', clientWidth: 760,
+        classList: {
+            toggle(c, on) { if (on) classes.add(c); else classes.delete(c); },
+            contains(c) { return classes.has(c); }
+        },
+        setAttribute(k, v) { attrMap[k] = String(v); },
+        getAttribute(k) { return attrMap[k] || null; },
+        addEventListener(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
+        trigger(ev) { (listeners[ev] || []).forEach(fn => fn()); }
+    };
+}
+
+const byId = {
+    fieldStandingChart: makeNode('fieldStandingChart'),
+    fieldTauSlider: makeNode('fieldTauSlider'),
+    fieldTauReadout: makeNode('fieldTauReadout'),
+    fieldTauScoreReadout: makeNode('fieldTauScoreReadout'),
+};
+const presets = [
+    makeNode('p0', { 'data-field-tau-preset': '0' }),
+    makeNode('p50', { 'data-field-tau-preset': '0.5' }),
+    makeNode('p75', { 'data-field-tau-preset': '0.75' }),
+];
+const calls = [];
+const win = {
+    innerWidth: 760,
+    Plotly: { react(el, traces, layout) { calls.push({ el, traces, layout }); } },
+};
+const doc = {
+    getElementById(id) { return byId[id] || null; },
+    querySelectorAll(sel) { return sel === '[data-field-tau-preset]' ? presets : []; },
+};
+win.window = win;
+win.document = doc;
+vm.runInNewContext(process.argv[1], win);
+
+const fieldCurve = Array.from({ length: 40 }, (_, j) => Number((0.92 - j * 0.002).toFixed(4)));
+const overallCurve = Array.from({ length: 40 }, (_, j) => Number((0.76 - j * 0.002).toFixed(4)));
+
+const ctl = win.initFieldStanding({
+    chartId: 'fieldStandingChart',
+    fieldCurve,
+    overallCurve,
+    fieldName: 'Economics & <Business>',
+    tauSliderId: 'fieldTauSlider',
+    tauReadoutId: 'fieldTauReadout',
+    tauScoreReadoutId: 'fieldTauScoreReadout',
+});
+assert(ctl, 'initFieldStanding should return controller');
+assert.strictEqual(calls.length, 1);
+// Left uncounted + right counted + dashed overall = 3 traces at tau = 0.5
+assert.strictEqual(calls[0].traces.length, 3);
+assert.strictEqual(calls[0].traces[2].line.dash, 'dash');
+assert(!calls[0].traces[1].hovertemplate.includes('<Business>'), 'fieldName must be HTML-escaped');
+assert(byId.fieldTauScoreReadout.textContent.includes('Field PiP(0.500)'));
+assert(byId.fieldTauScoreReadout.textContent.includes('All-field PiP(0.500)'));
+
+// Clicking preset 0.75 updates readout & active preset class
+presets[2].trigger('click');
+assert.strictEqual(byId.fieldTauReadout.textContent, '0.750');
+assert(presets[2].classList.contains('is-active'));
+assert(!presets[1].classList.contains('is-active'));
+
+// Mobile width uses narrow left margin so y-axis title is never clipped
+byId.fieldStandingChart.clientWidth = 340;
+ctl.render();
+const lastLayout = calls[calls.length - 1].layout;
+assert.strictEqual(lastLayout.margin.l, 60);
+assert.strictEqual(lastLayout.yaxis.automargin, false);
+"""
+    proc = subprocess.run(
+        ["node", "-e", harness, js_src],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr or proc.stdout
+
+
+
