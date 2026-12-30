@@ -392,28 +392,43 @@ if (pubChartData && pubChartData.length > 0) {
         if (!paperExplorer || !input || !dropdown || !window.fetch) { return; }
 
         var debounceTimer = null;
+        var searchAbort = null;
         var searchSeq = 0;
         var loadSeq = 0;
         var activeIdx = -1;
         var currentMatches = [];
+        var lastRenderedQuery = "";
         cancelComparisonLoad = function () { loadSeq += 1; };
 
         function setStatus(msg) {
             if (statusEl) { statusEl.textContent = msg || ""; }
         }
 
+        function cancelSearch() {
+            clearTimeout(debounceTimer);
+            if (searchAbort) { searchAbort.abort(); searchAbort = null; }
+        }
+
         function closeDropdown() {
+            dropdown.style.display = "none";
             dropdown.classList.remove("show");
             dropdown.textContent = "";
             input.setAttribute("aria-expanded", "false");
             activeIdx = -1;
             currentMatches = [];
+            lastRenderedQuery = "";
+        }
+
+        function openDropdown() {
+            dropdown.style.display = "block";
+            dropdown.classList.add("show");
+            input.setAttribute("aria-expanded", "true");
         }
 
         function highlight(idx) {
-            var items = dropdown.querySelectorAll(".autocomplete-item");
+            var items = dropdown.querySelectorAll(".author-option:not(.search-status)");
             Array.prototype.forEach.call(items, function (el, i) {
-                el.classList.toggle("active", i === idx);
+                el.classList.toggle("focused", i === idx);
             });
             activeIdx = idx;
         }
@@ -449,6 +464,8 @@ if (pubChartData && pubChartData.length > 0) {
         }
 
         function pickAuthor(author) {
+            cancelSearch();
+            searchSeq += 1;
             closeDropdown();
             if (!author || !author.scholar_id) { return; }
             loadSeq += 1;
@@ -456,20 +473,25 @@ if (pubChartData && pubChartData.length > 0) {
             loadComparison(author.scholar_id, author.name, 8, loadSeq);
         }
 
-        function renderDropdown(matches) {
+        function renderDropdown(matches, query) {
             dropdown.textContent = "";
             currentMatches = matches;
+            lastRenderedQuery = query || "";
             activeIdx = -1;
             if (!matches.length) {
-                closeDropdown();
+                var empty = document.createElement("div");
+                empty.className = "author-option search-status text-muted";
+                empty.textContent = "No matching scholar found.";
+                dropdown.appendChild(empty);
+                openDropdown();
                 return;
             }
             matches.forEach(function (author, idx) {
                 var item = document.createElement("div");
-                item.className = "autocomplete-item";
+                item.className = "author-option";
                 item.setAttribute("role", "option");
                 var nameEl = document.createElement("div");
-                nameEl.className = "author-name";
+                nameEl.className = "author-option-name";
                 nameEl.textContent = author.name || author.scholar_id;
                 item.appendChild(nameEl);
                 var meta = [];
@@ -477,7 +499,7 @@ if (pubChartData && pubChartData.length > 0) {
                 if (author.citedby) { meta.push(Number(author.citedby).toLocaleString("en-US") + " citations"); }
                 if (meta.length) {
                     var subEl = document.createElement("div");
-                    subEl.className = "author-affiliation";
+                    subEl.className = "author-option-detail";
                     subEl.textContent = meta.join(" · ");
                     item.appendChild(subEl);
                 }
@@ -488,12 +510,46 @@ if (pubChartData && pubChartData.length > 0) {
                 item.addEventListener("mouseenter", function () { highlight(idx); });
                 dropdown.appendChild(item);
             });
-            dropdown.classList.add("show");
-            input.setAttribute("aria-expanded", "true");
+            openDropdown();
+        }
+
+        function runSearch(q, seq, autoPickFirst) {
+            searchAbort = window.AbortController ? new AbortController() : null;
+            fetch(
+                "/get_similar_authors?author_name=" + encodeURIComponent(q) + "&typeahead=true",
+                searchAbort ? { signal: searchAbort.signal } : undefined
+            )
+                .then(function (r) {
+                    if (!r.ok) { throw new Error("HTTP " + r.status); }
+                    return r.json();
+                })
+                .then(function (list) {
+                    if (seq !== searchSeq || !Array.isArray(list)) { return; }
+                    var filtered = list.filter(function (a) {
+                        return a && a.scholar_id && a.scholar_id !== currentAuthorId;
+                    }).slice(0, 8);
+                    if (autoPickFirst) {
+                        if (filtered.length > 0) {
+                            pickAuthor(filtered[0]);
+                        } else {
+                            closeDropdown();
+                            setStatus("No matching scholar found for “" + q + "”.");
+                        }
+                        return;
+                    }
+                    renderDropdown(filtered, q);
+                })
+                .catch(function (err) {
+                    if (err && err.name === "AbortError") { return; }
+                    if (seq === searchSeq) {
+                        closeDropdown();
+                        if (autoPickFirst) { setStatus("Could not search right now."); }
+                    }
+                });
         }
 
         input.addEventListener("input", function () {
-            clearTimeout(debounceTimer);
+            cancelSearch();
             var seq = ++searchSeq;
             var q = input.value.trim();
             if (q.length < 2) {
@@ -501,30 +557,28 @@ if (pubChartData && pubChartData.length > 0) {
                 return;
             }
             debounceTimer = setTimeout(function () {
-                fetch("/get_similar_authors?author_name=" + encodeURIComponent(q) + "&typeahead=true")
-                    .then(function (r) { return r.ok ? r.json() : []; })
-                    .then(function (list) {
-                        if (seq !== searchSeq || !Array.isArray(list)) { return; }
-                        var filtered = list.filter(function (a) {
-                            return a && a.scholar_id && a.scholar_id !== currentAuthorId;
-                        }).slice(0, 8);
-                        renderDropdown(filtered);
-                    })
-                    .catch(function () { if (seq === searchSeq) { closeDropdown(); } });
-            }, 220);
+                runSearch(q, seq, false);
+            }, 150);
         });
 
         input.addEventListener("keydown", function (e) {
-            if (!currentMatches.length) { return; }
-            if (e.key === "ArrowDown") {
+            if (e.key === "ArrowDown" && currentMatches.length) {
                 e.preventDefault();
                 highlight((activeIdx + 1) % currentMatches.length);
-            } else if (e.key === "ArrowUp") {
+            } else if (e.key === "ArrowUp" && currentMatches.length) {
                 e.preventDefault();
                 highlight((activeIdx - 1 + currentMatches.length) % currentMatches.length);
-            } else if (e.key === "Enter" && activeIdx >= 0) {
+            } else if (e.key === "Enter") {
                 e.preventDefault();
-                pickAuthor(currentMatches[activeIdx]);
+                var q = input.value.trim();
+                if (currentMatches.length > 0 && lastRenderedQuery === q) {
+                    pickAuthor(currentMatches[activeIdx >= 0 ? activeIdx : 0]);
+                } else if (q.length >= 2) {
+                    cancelSearch();
+                    var seq = ++searchSeq;
+                    setStatus("Searching…");
+                    runSearch(q, seq, true);
+                }
             } else if (e.key === "Escape") {
                 closeDropdown();
             }

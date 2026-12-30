@@ -254,6 +254,10 @@ th.sortable:hover {
     text-align: left;
 }
 
+.autocomplete-dropdown.show {
+    display: block;
+}
+
 .author-option {
     padding: 10px 14px;
     cursor: pointer;
@@ -1516,10 +1520,6 @@ th[aria-sort="descending"] .th-sort::after { content: " \2193"; }
     position: relative;
     flex: 0 1 18rem;
     min-width: 12rem;
-}
-
-.compare-field .autocomplete-dropdown {
-    z-index: 30;
 }
 
 .compare-status {
