@@ -184,7 +184,7 @@ via a managed scraping API instead of `scholarly`. Vendor evaluation: [docs/goog
       User agents that do not start like a browser's are now flagged `bot`. Checked in headless Chromium: one
       report after 5 s visible, none for a page closed after 2 s, hidden time not counted
       - [ ] A week after deploy, compare `profile_read` with `profile_view` counts to see how many views are people
-  - [ ] Paper-title lookup
+  - [x] Paper-title lookup (2026-12-29): `_looks_like_scholar_query` admits paper-title queries to live GS search, and `gs_search_client.parse_profiles` falls back to linked authors of title-matching organic results when no matching author profile or surname byline is returned
 - [x] **Untitled works from the legacy seed** (found 2026-11-04 on Kaiming He's page, `DhtAFkwAAAAJ`: all 95 works
   "Untitled"). 16,158 of 16,218 profiles were still legacy snapshots (2024-02 to 2026-03); the seed had no titles
   or venues for 122 of them and for at least 10% of works in 260 more (1,878 more miss under 10%). Scores were
@@ -464,25 +464,23 @@ Findings from a full codebase audit, ordered by priority. See `docs/codebase-rev
 
 - [x] ~~**Add `region_health/` to architecture documentation**~~ _(resolved: region_health removed)_
 
-- [ ] **Add type annotations to public API methods** _(review §7.2)_
-  - Most functions lack return type annotations
-  - Start with: `frontend/routes.py`, `frontend/cache.py`, `cache_layer/bigquery_client.py`
+- [x] **Add type annotations to public API methods** _(review §7.2)_
+  - Annotated public APIs in `frontend/routes.py`, `frontend/cache.py`, `cache_layer/bigquery_client.py`, and `author_search/gs_search_client.py` (2026-12-29)
 
 - [x] **Add linting configuration and CI enforcement** _(review §7.3)_
   - Added `pyproject.toml` (`ruff` config) and `.github/workflows/ci.yml` running `ruff check` + 6-package `pytest` matrix on PRs and pushes (PR #219)
 
-- [ ] **Test concurrent access to `search_service._ensure_index_loaded`** _(review §6.2)_
-  - The double-checked locking pattern is untested under concurrent callers. Thread-safety bugs would only surface under load.
+- [x] **Test concurrent access to `search_service._ensure_index_loaded`** _(review §6.2)_
+  - Added cold-start thundering-herd and single-flight stale-reload concurrency tests in `author_search/tests/test_gs_mode.py` (2026-12-29)
 
-- [ ] **Add SQL validation for BigQuery clients** _(review §6.3)_
-  - All BQ client tests mock `client.query()` entirely — SQL syntax, parameter binding, and `LIMIT` enforcement are never verified. A typo would pass all tests.
-  - **Fix:** Add one integration test per component against a test BQ dataset, or introduce `sqlfluff` linting of `bigquery/**/*.sql`.
+- [x] **Add SQL validation for BigQuery clients** _(review §6.3)_
+  - Added `@param`-binding and balanced-delimiter validation across all `cache_layer/bigquery_client.py` queries (`cache_layer/tests/test_bigquery_client.py`) and all `bigquery/**/*.sql` files (`gs_crawler/tests/test_materialize.py`) (2026-12-29)
 
-- [ ] **Test cache staleness boundary in `author_search/cache.py`** _(review §6.5)_
-  - Tests verify fresh and stale states but never the exact 24h TTL boundary; off-by-one timestamp bugs would go undetected.
+- [x] **Test cache staleness boundary in `author_search/cache.py`** _(review §6.5)_
+  - Added exact 24h and 168h TTL boundary tests for `SearchCache.get` and `get_search_results` in `author_search/tests/test_cache.py` (2026-12-29)
 
-- [ ] **Test concurrent invocations of `ingestion/batch_load.py`** _(review §6.6)_
-  - No test verifies that two simultaneous runs cannot both process the same GCS file → double-load into BigQuery. The new `bq_loaded` metadata marker should make this safe; add a test that proves it.
+- [x] **Test concurrent invocations of `ingestion/batch_load.py`** _(review §6.6)_
+  - Added failed-archive rerun and overlapping-thread `bq_loaded` idempotency tests in `ingestion/tests/test_batch_load.py` plus defensive `_is_already_loaded` re-check in `process_batch` (2026-12-29)
 
 - [x] **Add `.env.example` for local development** _(review §7.1)_
   - Created `.env.example` with all environment variables and their defaults

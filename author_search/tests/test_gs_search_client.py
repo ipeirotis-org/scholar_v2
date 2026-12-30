@@ -71,6 +71,62 @@ class TestParseProfiles:
         data = {"profiles": {"authors": [{"name": f"A {i}", "author_id": f"{i:012d}"} for i in range(30)]}}
         assert len(client.parse_profiles(data, "A")) == 10
 
+    def test_paper_title_fallback_returns_linked_authors(self):
+        data = {
+            "organic_results": [
+                {
+                    "title": "Attention is all you need",
+                    "publication_info": {
+                        "authors": [
+                            {"name": "A Vaswani", "author_id": "oR9sCGYAAAAJ"},
+                            {"name": "N Shazeer", "author_id": "44444444444J"},
+                            {"name": "No Profile"},
+                            {"name": "Bad ID", "author_id": "short"},
+                        ]
+                    },
+                },
+                {
+                    "title": "Unrelated Survey Paper",
+                    "publication_info": {
+                        "authors": [{"name": "X Other", "author_id": "99999999999J"}]
+                    },
+                },
+            ]
+        }
+        results = client.parse_profiles(data, "Attention is all you need")
+        assert [r["scholar_id"] for r in results] == ["oR9sCGYAAAAJ", "44444444444J"]
+        assert results[0]["name"] == "A Vaswani"
+        assert results[0]["affiliation"] == "Author of “Attention is all you need”"
+        assert results[0]["source"] == "gs_live"
+
+    def test_paper_title_partial_word_overlap_matches(self):
+        data = {
+            "organic_results": [
+                {
+                    "title": "Deep Residual Learning for Image Recognition",
+                    "publication_info": {
+                        "authors": [{"name": "K He", "author_id": "DhtAFkwAAAAJ"}]
+                    },
+                }
+            ]
+        }
+        results = client.parse_profiles(data, "Deep Residual Learning Image Recognition")
+        assert [r["scholar_id"] for r in results] == ["DhtAFkwAAAAJ"]
+
+    def test_unmatched_person_name_does_not_trigger_paper_title_fallback(self):
+        data = {
+            "organic_results": [
+                {
+                    "title": "On John and Smith algorithms",
+                    "publication_info": {
+                        "authors": [{"name": "A Researcher", "author_id": "11111111111J"}]
+                    },
+                }
+            ]
+        }
+        assert client.parse_profiles(data, "John Smith") == []
+        assert client.parse_profiles(data, "John Q Smith") == []
+
 
 class TestSearchProfiles:
     @pytest.fixture(autouse=True)

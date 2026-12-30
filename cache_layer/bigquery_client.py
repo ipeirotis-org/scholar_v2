@@ -3,11 +3,14 @@
 All queries use parameterized SQL to prevent injection.
 """
 
+from __future__ import annotations
+
 import json
 import logging
 import math
 import threading
 from datetime import datetime
+from typing import Any
 
 from google.cloud import bigquery
 from google.cloud.bigquery import ScalarQueryParameter
@@ -17,20 +20,20 @@ from cache_layer.config import Config
 logger = logging.getLogger(__name__)
 
 
-def _clean_value(value):
+def _clean_value(value: Any) -> Any:
     """Replace non-finite floats (NaN/Inf) with None so Firestore and JSON stay clean."""
     if isinstance(value, float) and (math.isnan(value) or math.isinf(value)):
         return None
     return value
 
 
-def _row_to_dict(row):
+def _row_to_dict(row: Any) -> dict[str, Any]:
     """Convert a BigQuery Row (or mapping) to a plain dict with clean Python values."""
     items = row.items() if hasattr(row, "items") else dict(row).items()
     return {k: _clean_value(v) for k, v in items}
 
 
-def _json_list(raw):
+def _json_list(raw: Any) -> list[Any]:
     """A JSON array column as a list of dicts; [] for NULL (NaN or None) or JSON null."""
     if not isinstance(raw, str):
         return []
@@ -38,7 +41,7 @@ def _json_list(raw):
     return value if isinstance(value, list) else []
 
 
-def _dedupe_by_pub_id(rows):
+def _dedupe_by_pub_id(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     seen = set()
     out = []
     for row in rows:
@@ -51,16 +54,18 @@ def _dedupe_by_pub_id(rows):
 
 
 class BigQueryClient:
-    def __init__(self, client=None):
+    def __init__(self, client: Any = None) -> None:
         self.client = client or bigquery.Client(project=Config.PROJECT_ID)
         self._state = threading.local()
 
     @property
-    def last_query_failed(self):
+    def last_query_failed(self) -> bool:
         """True if the most recent _query() call on this thread raised an exception."""
         return bool(getattr(self._state, "last_query_failed", False))
 
-    def _query(self, sql, params=None):
+    def _query(
+        self, sql: str, params: list[ScalarQueryParameter] | None = None
+    ) -> list[dict[str, Any]] | None:
         """Execute a parameterized BigQuery query and return a list of row dicts, or None on error."""
         self._state.last_query_failed = False
         job_config = bigquery.QueryJobConfig()
@@ -74,7 +79,7 @@ class BigQueryClient:
             logger.exception("BigQuery query failed")
             return None
 
-    def get_author_pub_stats(self, scholar_id):
+    def get_author_pub_stats(self, scholar_id: str) -> list[dict[str, Any]] | None:
         """Get per-publication PiP inputs with metadata for an author.
 
         Sources paper details (title, year, citations) from S2 papers table
@@ -116,7 +121,7 @@ class BigQueryClient:
         # for an author due to S2 data quality issues).
         return _dedupe_by_pub_id(rows)
 
-    def _get_author_pub_stats_gs(self, scholar_id):
+    def _get_author_pub_stats_gs(self, scholar_id: str) -> list[dict[str, Any]] | None:
         sql = f"""
             SELECT
                 S.author_pub_id,
@@ -140,7 +145,7 @@ class BigQueryClient:
             return None
         return _dedupe_by_pub_id(rows)
 
-    def get_author_stats(self, scholar_id):
+    def get_author_stats(self, scholar_id: str) -> dict[str, Any] | None:
         """Get author metrics with percentiles and PiP score.
 
         P.* carries pip_score, pip_score_percentile, pip_standing_json, and
@@ -178,7 +183,7 @@ class BigQueryClient:
                     row.setdefault(key, value)
         return stats
 
-    def get_publication_stats(self, author_pub_id):
+    def get_publication_stats(self, author_pub_id: str) -> list[dict[str, Any]]:
         """Get temporal citation stats for a publication."""
         if Config.IS_GS:
             return []  # GS profiles-only mode: no per-paper citation histograms yet
@@ -201,7 +206,7 @@ class BigQueryClient:
         rows = self._query(sql, params)
         return rows if rows is not None else []
 
-    def get_author_temporal_stats(self, scholar_id):
+    def get_author_temporal_stats(self, scholar_id: str) -> list[dict[str, Any]]:
         """Get temporal evolution of author metrics."""
         if Config.IS_GS:
             return []  # GS profiles-only mode: temporal metrics not computed yet
@@ -215,7 +220,7 @@ class BigQueryClient:
         rows = self._query(sql, params)
         return rows if rows is not None else []
 
-    def is_retired(self, scholar_id):
+    def is_retired(self, scholar_id: str) -> bool:
         """True when Google Scholar no longer serves this profile (gs_data.retired_profiles).
 
         GS mode only; False when the lookup fails, so a BigQuery hiccup falls back to
@@ -231,7 +236,7 @@ class BigQueryClient:
         rows = self._query(sql, [ScalarQueryParameter("scholar_id", "STRING", scholar_id)])
         return bool(rows)
 
-    def get_author_freshness(self, scholar_id):
+    def get_author_freshness(self, scholar_id: str) -> tuple[bool, datetime | None]:
         """Check author existence and get last_updated timestamp.
 
         Returns (exists: bool, last_updated: datetime|None).
