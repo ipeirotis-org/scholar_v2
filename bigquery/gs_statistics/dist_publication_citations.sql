@@ -17,5 +17,8 @@ SELECT
 FROM (
   SELECT pub_year, num_citations, COUNT(*) AS n
   FROM `scholar-version2.gs_statistics.stats_publication_current`
+  -- Restrict reference distribution to profiles crawled in the last 12 months
+  -- so stale snapshots cannot inflate freshly crawled authors.
+  WHERE last_updated >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 365 DAY)
   GROUP BY pub_year, num_citations
 );

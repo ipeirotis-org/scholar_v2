@@ -7,6 +7,7 @@ Cache Layer to refresh those authors' cached data.
 import json
 import logging
 import os
+import threading
 
 from google.cloud import tasks_v2
 
@@ -15,18 +16,25 @@ from ingestion.normalize import normalize_document_id
 logger = logging.getLogger(__name__)
 
 _client = None
+_client_lock = threading.Lock()
 
 # Config
 _PROJECT_ID = os.environ.get("GCP_PROJECT_ID", "scholar-version2")
 _QUEUE_LOCATION = os.environ.get("QUEUE_LOCATION", "northamerica-northeast1")
 _QUEUE_NAME = os.environ.get("QUEUE_NAME_CACHE_PRIORITY", "cache-priority")
 _CACHE_LAYER_URL = os.environ.get("CACHE_LAYER_URL", "")
+_CLOUD_TASKS_SA_EMAIL = os.environ.get(
+    "CLOUD_TASKS_SA_EMAIL",
+    "875626982900-compute@developer.gserviceaccount.com",
+)
 
 
 def _get_client():
     global _client
     if _client is None:
-        _client = tasks_v2.CloudTasksClient()
+        with _client_lock:
+            if _client is None:
+                _client = tasks_v2.CloudTasksClient()
     return _client
 
 
@@ -69,7 +77,8 @@ def enqueue_cache_invalidations(scholar_ids):
 
     client = _get_client()
     queue = _queue_path()
-    target_url = f"{_CACHE_LAYER_URL.rstrip('/')}/tasks/priority"
+    base_url = _CACHE_LAYER_URL.rstrip("/")
+    target_url = f"{base_url}/tasks/priority"
     enqueued = 0
 
     for scholar_id in scholar_ids:
@@ -78,14 +87,18 @@ def enqueue_cache_invalidations(scholar_ids):
             "scholar_id": scholar_id,
         }).encode()
 
-        task = {
-            "http_request": {
-                "http_method": tasks_v2.HttpMethod.POST,
-                "url": target_url,
-                "headers": {"Content-Type": "application/json"},
-                "body": task_body,
-            },
+        http_request = {
+            "http_method": tasks_v2.HttpMethod.POST,
+            "url": target_url,
+            "headers": {"Content-Type": "application/json"},
+            "body": task_body,
         }
+        if _CLOUD_TASKS_SA_EMAIL:
+            http_request["oidc_token"] = {
+                "service_account_email": _CLOUD_TASKS_SA_EMAIL,
+                "audience": base_url,
+            }
+        task = {"http_request": http_request}
 
         try:
             client.create_task(parent=queue, task=task)

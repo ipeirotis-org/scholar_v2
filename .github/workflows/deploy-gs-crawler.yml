@@ -43,20 +43,16 @@ env:
   JOB_NAME: gs-crawler
   # Runs as claude-agent, which already has BigQuery, GCS and Secret Manager access.
   JOB_SA: claude-agent@scholar-version2.iam.gserviceaccount.com
-  # SerpApi Big Data plan (since 2026-11-19): 30,000 searches/month, to re-crawl the
-  # ~15,200 profiles last fetched in 2024-2025 (~44,000 searches) and add new authors.
-  # Four runs a day of up to 600 searches (~32 min each, 2,400 a day) use a month's
-  # searches in about 12 days; runs then stop at the reserve kept for on-demand lookups.
-  # On a smaller plan lower the cap: Production (15,000/month) is one run of ~450 a day.
-  MAX_SEARCHES_PER_RUN: '600'
+  # SerpApi Production plan (15,000 searches/month): one run a day of up to 450 searches
+  # (~25 min, ~13,500/month), leaving the 1,000-search reserve for on-demand lookups.
+  MAX_SEARCHES_PER_RUN: '450'
   SERPAPI_SEARCH_RESERVE: '1000'
-  # Share of each run for never-crawled Wikidata authors. 0.10 while the stale profiles
-  # are re-crawled (at 0.25 the backlog would not clear in two billing cycles); the
-  # code default is 0.25.
-  NEW_AUTHOR_SHARE: '0.10'
-  # Part of that share for co-authors of profiled authors (listed by 3 or more of them).
-  # Off while the stale profiles are re-crawled; the code default is 0.5.
-  COAUTHOR_NEW_SHARE: '0'
+  # Share of each run for never-crawled authors (Wikidata + co-authors); unused share
+  # rolls over to refreshing the stalest profiles.
+  NEW_AUTHOR_SHARE: '0.25'
+  # Half of the new-author share goes to unprofiled co-authors listed by 3+ profiled
+  # authors; the other half goes to Wikidata authors ordered by Wikipedia pageviews.
+  COAUTHOR_NEW_SHARE: '0.5'
   # Same switch as deploy-frontend.yml; selects the search index the job rebuilds.
   DATA_SOURCE: ${{ vars.DATA_SOURCE || 'gs' }}
 
@@ -161,9 +157,8 @@ jobs:
             --attempt-deadline=600s \
             --oauth-service-account-email="${{ env.JOB_SA }}"
         }
-        # Profile refresh every 6 hours (queued on-demand authors first, then stalest).
-        # The job name predates the 2026-11-19 move from one run a day.
-        upsert gs-daily-refresh "17 4,10,16,22 * * *" '{}'
+        # Daily profile refresh (queued on-demand authors, new Wikidata/co-authors, then stalest).
+        upsert gs-daily-refresh "17 4 * * *" '{}'
         # Weekly rebuild of percentile distribution tables, search index and featured authors.
         upsert gs-weekly-materialize "47 5 * * 1" \
           '{"overrides":{"containerOverrides":[{"env":[{"name":"CRAWL_MODE","value":"materialize"}]}]}}'

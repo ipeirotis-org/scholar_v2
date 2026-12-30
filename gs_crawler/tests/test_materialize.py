@@ -49,3 +49,12 @@ def test_run_tables_only():
                     "dist_pip_scores.sql", "dist_pip_auc_scores.sql",
                     "dist_pip_auc_scores_field.sql"]
     assert all("CREATE OR REPLACE TABLE" in s for s in client.sql)
+
+
+def test_dist_tables_restrict_reference_population_to_12_months():
+    dist_files = [name for name, kind in materialize.load_order() if kind == "table" and name.startswith("dist_")]
+    assert dist_files
+    for name in dist_files:
+        sql = open(os.path.join(materialize.SQL_DIR, name)).read()
+        assert "TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 365 DAY)" in sql, name
+

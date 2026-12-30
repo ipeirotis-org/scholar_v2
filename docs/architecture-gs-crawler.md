@@ -179,45 +179,42 @@ left out; an ID with no profile behind it cools down like any other failure. Co-
 self-curated and cluster around the fields already covered, so this route deepens coverage where it
 exists; Wikidata stays the route to other fields.
 
-## Budget (SerpApi Big Data plan, 30,000 searches/month, since 2026-11-19)
+## Budget (SerpApi Production plan, $150/month, 15,000 searches/month, since 2026-12-29)
 
-- **Why the larger plan.** On 2026-11-19, 15,213 of the 16,356 reference profiles still carried their legacy
-  snapshot: 8,241 from 2024-02 and 6,650 from 2025-04/05. A profile crawled today was compared with peers
-  frozen 1.5 to 2.75 years earlier, so its percentiles were inflated, PiP most of all (see `TASKS.md`,
-  "Stale reference profiles"). Re-crawling them takes ~44,000 searches; the Developer plan (5,000 a month,
-  130 a day) would have needed about 11 months.
-- **Refresh:** four runs a day (`gs-daily-refresh`, every 6 hours) of up to `MAX_SEARCHES_PER_RUN=600`. A search
-  takes ~3.2 s, so a run lasts ~32 min; `RUN_TIME_LIMIT_SECONDS=2700` stops it from starting new profiles after
-  45 min, ahead of the job's 60 min task timeout. Snapshots are loaded every `STORE_EVERY_AUTHORS=25` profiles
-  and when the run ends, also if it ends in an error. Each chunk is sent once: a failed load ends the
-  run and is not repeated, because repeating the two appends could store its publications twice. A failed
-  raw-page upload is retried and then only
-  logged; a profile that cannot be parsed is recorded as a failure (30-day cooldown). Before 2026-11-23 a
-  run loaded everything at the end, and one dropped connection during a raw-page upload (2026-11-19 22:17
-  UTC) discarded ~115 searches' worth of profiles. At
-  2,400 searches a day a month's searches last about 12 days; runs then stop at `SERPAPI_SEARCH_RESERVE=1000`,
-  which is kept for on-demand lookups, until the plan renews (the 2nd of the month).
-- **New authors:** `NEW_AUTHOR_SHARE=0.10` of each run during the catch-up (60 searches a run, ~45 authors a
-  day at ~4.3 searches each); the code default is 0.25. `COAUTHOR_NEW_SHARE` of that goes to co-authors of
-  profiled authors (see "Ingestion priority"): 0 during the catch-up, code default 0.5.
+- **Catch-up history.** On 2026-11-19, 15,213 of the 16,356 reference profiles still carried their legacy
+  snapshot (8,241 from 2024-02 and 6,650 from 2025-04/05). The account was temporarily upgraded to Big Data
+  (30,000 searches/month, 4 runs/day × 600 searches, `NEW_AUTHOR_SHARE=0.10`, `COAUTHOR_NEW_SHARE=0`). By
+  2026-12-12 every profile in `authors_latest` (17,622) had been freshly crawled through SerpApi, and on
+  2026-12-29 the account and crawler moved to steady-state Production ($150/month, 15,000 searches/month).
+- **Refresh:** one run a day (`gs-daily-refresh`, `17 4 * * *` UTC) of up to `MAX_SEARCHES_PER_RUN=450`
+  (~13,500 searches/month), leaving `SERPAPI_SEARCH_RESERVE=1000` for on-demand lookups until the plan renews
+  (around the 2nd of the month). A search takes ~3.2 s, so a run lasts ~24 min; `RUN_TIME_LIMIT_SECONDS=2700`
+  stops it from starting new profiles after 45 min, ahead of the job's 60 min task timeout. Snapshots are
+  loaded every `STORE_EVERY_AUTHORS=25` profiles and when the run ends, also if it ends in an error. Each
+  chunk is sent once: a failed load ends the run and is not repeated, because repeating the two appends could
+  store its publications twice. A failed raw-page upload is retried and then only logged; a profile that
+  cannot be parsed or exceeds `MAX_PAGES_PER_AUTHOR` is recorded as a failure (30-day cooldown).
+- **New authors:** `NEW_AUTHOR_SHARE=0.25` of each run (~112 searches/day, ~3,400/month), split evenly
+  (`COAUTHOR_NEW_SHARE=0.5`) between Wikidata authors (by Wikipedia pageviews) and unprofiled co-authors
+  listed by at least 3 profiled authors (~400 co-authors + ~400 Wikidata authors/month). Unused new-author
+  share rolls over to refreshing the stalest profiles; an already-started new profile finishes within the
+  run's remaining total budget instead of aborting mid-profile.
 - **Recently crawled profiles are left alone:** the stalest-first tier only takes profiles last crawled more than
   `REFRESH_MIN_AGE_DAYS=30` ago. Without it, a budget larger than the backlog re-crawls week-old profiles.
 - **Cost per author:** an average profile costs ~2.7 searches (218 works); the best-known Wikidata authors
-  average ~4.
-- **After the catch-up** (expected mid-December 2026): Production (15,000 a month) refreshes ~16K profiles
-  every 6 months (~7,400 searches a month) with room for ~1,500 new authors a month at first; lower
-  `MAX_SEARCHES_PER_RUN` to ~450 with one run a day. The refresh load grows by ~2.7 searches per cycle for
-  every author added.
+  average ~4. At ~10,000 refresh searches/month, ~17.6K profiles refresh roughly every 5 months; the refresh
+  load grows by ~2.7 searches per cycle for every author added.
 - **On-demand:** a new author costs ~3 searches. A Firestore lock (`v3_gs_crawl_locks/{id}`, 10 min) ensures one crawl per author even when several visitors (or instances) enqueue a populate task for the same new author. These crawls stop when the account is down to
   `GS_ON_DEMAND_MIN_SEARCHES=25`. There is deliberately no daily cap (decided 2026-11-02).
 - **Free calls:** account checks (`account.json`) and failed searches are not counted by SerpApi.
 
 ## Differences from the S2 analytics
 
-- **Reference population.** Percentiles are relative to the profiled GS authors: ~16.2K, seeded from the
-  2024–2025 legacy crawl, plus on-demand additions. The S2 version compared against ~99M S2 authors. This is how
-  the pre-S2 GS version worked, but the scale moves: a PiP-AUC of ~0.23 is the median, ~0.40 the 75th and
-  ~0.58 the 90th percentile (pooled across cohorts, 2026-11). Kept by decision on 2026-11-02.
+- **Reference population.** Percentiles are relative to profiled GS authors crawled within the last 12 months
+  (`INTERVAL 365 DAY` on all `dist_*` tables, so a stalled refresh cannot reintroduce stale-peer bias):
+  ~17.6K profiles as of 2026-12, plus scheduled and on-demand additions. The S2 version compared against ~99M
+  S2 authors. This is how the pre-S2 GS version worked, but the scale moves: a PiP-AUC of ~0.23 is the median,
+  ~0.40 the 75th and ~0.58 the 90th percentile (pooled across cohorts, 2026-11). Kept by decision on 2026-11-02.
 - **Metrics source.** h-index, i10 and citations come straight from the GS profile. The `*5y` columns hold
   the profile's "since YYYY" values.
 - **Cohort year.** `year_of_first_pub` ignores uncited items, and also a small cluster of cited ones

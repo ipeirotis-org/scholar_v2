@@ -31,6 +31,8 @@ WITH
       -- active_authors benchmark: hindex >= 3 AND total_publications >= 3
       AND hindex >= 3
       AND total_publications >= 3
+      -- Restrict reference population to profiles crawled in the last 12 months.
+      AND last_updated >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 365 DAY)
   ),
   Quantiles AS (
     -- Single scan over CombinedData computes all five metric quantile arrays at once.
