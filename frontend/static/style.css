@@ -2370,6 +2370,187 @@ progress.freshness-bar::-moz-progress-bar {
     }
 }
 
+/* Profile Confidence & "How This Score Is Computed" Layer */
+.standing-head-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    margin-bottom: 0.25rem;
+}
+
+.standing-head-row .eyebrow {
+    margin-bottom: 0;
+}
+
+.confidence-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.2rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    text-decoration: none;
+    border: 1px solid transparent;
+    transition: filter 0.15s ease;
+}
+
+.confidence-badge:hover,
+.confidence-badge:focus {
+    text-decoration: none;
+    filter: brightness(0.95);
+}
+
+.confidence-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.confidence-high {
+    background: #edf7f3;
+    color: #0f5c47;
+    border-color: #bfe3d6;
+}
+
+.confidence-high .confidence-dot {
+    background: #148567;
+}
+
+.confidence-medium {
+    background: #fdf6e9;
+    color: #7d4e00;
+    border-color: #edd4a4;
+}
+
+.confidence-medium .confidence-dot {
+    background: #c77d0a;
+}
+
+.confidence-low {
+    background: #fdf0ee;
+    color: #8c2419;
+    border-color: #ecc0ba;
+}
+
+.confidence-low .confidence-dot {
+    background: #c43627;
+}
+
+.confidence-details {
+    margin-top: 1.15rem;
+    padding-top: 0.9rem;
+    border-top: 1px solid var(--hairline);
+}
+
+.confidence-details > summary {
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.35rem 1rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--nyu-deep-violet);
+}
+
+.confidence-details > summary::-webkit-details-marker {
+    display: none;
+}
+
+.confidence-details > summary > span:first-child::before {
+    content: "\25B8";
+    display: inline-block;
+    margin-right: 0.45rem;
+    font-size: 0.78rem;
+    transition: transform 0.15s ease;
+}
+
+.confidence-details[open] > summary > span:first-child::before {
+    transform: rotate(90deg);
+}
+
+.confidence-summary-meta {
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--text-muted);
+}
+
+.confidence-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem;
+    margin-top: 0.95rem;
+}
+
+.confidence-col h4 {
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--nyu-violet-70);
+    margin: 0 0 0.55rem 0;
+}
+
+.confidence-method-list,
+.confidence-signals {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    font-size: 0.85rem;
+    line-height: 1.45;
+    color: var(--text-dark);
+}
+
+.confidence-signal {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+}
+
+.confidence-signal-icon {
+    width: 1.15rem;
+    height: 1.15rem;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.72rem;
+    font-weight: 700;
+    flex-shrink: 0;
+    margin-top: 0.12rem;
+}
+
+.confidence-signal.is-good .confidence-signal-icon {
+    background: #edf7f3;
+    color: #0f5c47;
+}
+
+.confidence-signal.is-note .confidence-signal-icon {
+    background: #fdf6e9;
+    color: #8a5600;
+}
+
+.confidence-signal.is-warn .confidence-signal-icon {
+    background: #fdf0ee;
+    color: #9e261a;
+}
+
+@media (max-width: 767.98px) {
+    .confidence-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
 /* ------------------------------------------------------------------
    Rendering performance (offscreen rows in long tables and lists)
    ------------------------------------------------------------------ */

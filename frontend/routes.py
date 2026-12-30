@@ -42,7 +42,14 @@ from frontend.cache import (
     is_legacy_s2_id,
 )
 from frontend.config import Config
-from frontend.formatting import build_standing, citation_text, field_comparison, percentile_text, score_text
+from frontend.formatting import (
+    build_confidence,
+    build_standing,
+    citation_text,
+    field_comparison,
+    percentile_text,
+    score_text,
+)
 from frontend.queue_client import enqueue_cache_populate, get_queues_status
 from frontend.visitor import VIEW_MIN_SECONDS, describe_visitor, is_read_by_person, view_token
 
@@ -572,11 +579,13 @@ def register_routes(app) -> None:
             compare_id = None
 
         standing = build_standing(author_stats, Config.DATA_SOURCE)
+        confidence = build_confidence(author_stats, pub_stats, Config.DATA_SOURCE)
         return render_template(
             "results.html",
             author_id=author_id,
             stats=author_stats,
             standing=standing,
+            confidence=confidence,
             citation=citation_text(standing, stats_cached_at),
             pub_chart_data=pub_chart_data,
             temporal_chart_data=temporal_chart_data,
@@ -697,8 +706,11 @@ def register_routes(app) -> None:
         if not fields:
             return redirect(url_for("results", author_id=author_id))
         _refresh_if_stale(author_id)
+        confidence = build_confidence(
+            stats, None, Config.DATA_SOURCE, selected_field=fields.get("selected")
+        )
         return render_template("field.html", author_id=author_id, stats=stats,
-                               standing=standing, fc=fields)
+                               standing=standing, fc=fields, confidence=confidence)
 
     @app.route("/publications/<author_id>")
     def publications(author_id):

@@ -326,3 +326,106 @@ def test_pip_sql_lookup_matches_paper_sym_tau50_formula():
     assert sql_lookup(cohort_peers["peer_tie_a"])[1] == sql_lookup(cohort_peers["peer_tie_b"])[1]
     # Outsider exceeding every peer at j=39 gets g_39 == 1.0
     assert sql_lookup(all_authors["outsider"])[0][39] == 1.0
+
+
+def test_build_confidence_high_profile():
+    from datetime import datetime, timezone
+    from frontend.formatting import build_confidence
+
+    now = datetime(2026, 12, 30, 12, 0, tzinfo=timezone.utc)
+    stats = dict(
+        MILANFAR,
+        **FIELDS,
+        email_domain="google.com",
+        last_updated="2026-12-20T00:00:00+00:00",
+    )
+    # Match actual cache_layer schema: venue arrives in "citation" (no "venue" key).
+    pubs = [
+        {"title": f"Paper {i}", "citation": f"IEEE TPAMI, {2000 + i}", "pub_year": 2000 + i}
+        for i in range(10)
+    ]
+    conf = build_confidence(stats, pubs, data_source="gs", now=now)
+    assert conf["level"] == "high"
+    assert conf["label"] == "High confidence"
+    assert conf["warn_count"] == 0
+    assert conf["note_count"] == 0
+    assert conf["summary"] == f"All {conf['good_count']} checks strong"
+    assert any("google.com" in s["detail"] for s in conf["signals"])
+    assert any("10 days ago" in s["detail"] for s in conf["signals"])
+    assert not any("no venue listed" in s["detail"] for s in conf["signals"])
+
+
+def test_build_confidence_medium_for_notes_or_single_caveat():
+    from datetime import datetime, timezone
+    from frontend.formatting import build_confidence
+
+    now = datetime(2026, 12, 30, 12, 0, tzinfo=timezone.utc)
+    # 1) Two minor notes: aging snapshot (150d) + unverified email -> Medium
+    # Bare pub_year in "citation" (when BQ venue is NULL) counts as missing venue.
+    stats = dict(
+        MILANFAR,
+        **FIELDS,
+        email_domain=None,
+        last_updated="2026-08-01T00:00:00+00:00",
+    )
+    pubs = [
+        {"title": "Stray 1975 report", "citation": "1975", "pub_year": 1975},
+        {"title": "Real 2005 paper", "citation": "2005", "pub_year": 2005},
+    ]
+    conf = build_confidence(stats, pubs, data_source="gs", now=now)
+    assert conf["level"] == "medium"
+    assert conf["warn_count"] == 0
+    assert conf["note_count"] >= 2
+    assert any(
+        "ignored when estimating career start" in s["detail"]
+        and "remain in the publication list and score" in s["detail"]
+        for s in conf["signals"]
+    )
+    assert any("no venue listed" in s["detail"] for s in conf["signals"])
+
+    # 2) One major caveat (snapshot > 9 months old) with otherwise clean profile -> Medium
+    stale_stats = dict(
+        MILANFAR,
+        **FIELDS,
+        email_domain="nyu.edu",
+        last_updated="2026-01-15T00:00:00+00:00",
+    )
+    stale_conf = build_confidence(stale_stats, None, data_source="gs", now=now)
+    assert stale_conf["level"] == "medium"
+    assert stale_conf["warn_count"] == 1
+    assert "1 caveat" in stale_conf["summary"]
+
+
+def test_build_confidence_low_below_benchmark_or_multiple_caveats():
+    from datetime import datetime, timezone
+    from frontend.formatting import build_confidence
+
+    now = datetime(2026, 12, 30, 12, 0, tzinfo=timezone.utc)
+    # Below active benchmark (hindex < 3)
+    junior = dict(
+        MILANFAR,
+        hindex=2,
+        total_publications_with_citations=2,
+        email_domain="nyu.edu",
+        last_updated="2026-12-25T00:00:00+00:00",
+    )
+    conf_junior = build_confidence(junior, None, data_source="gs", now=now)
+    assert conf_junior["level"] == "low"
+    assert any("Below the active-author benchmark" in s["detail"] for s in conf_junior["signals"])
+
+    # Multiple major caveats: stale snapshot (>270d) + >=20% untitled works
+    messy = dict(
+        MILANFAR,
+        email_domain="nyu.edu",
+        last_updated="2025-11-01T00:00:00+00:00",
+    )
+    untitled_pubs = [
+        {"title": "Untitled", "citation": "Conf, 2005", "pub_year": 2005},
+        {"title": "", "citation": "Conf, 2006", "pub_year": 2006},
+        {"title": "Titled Paper", "citation": "Conf, 2007", "pub_year": 2007},
+    ]
+    conf_messy = build_confidence(messy, untitled_pubs, data_source="gs", now=now)
+    assert conf_messy["level"] == "low"
+    assert conf_messy["warn_count"] >= 2
+    assert any("lack titles" in s["detail"] for s in conf_messy["signals"])
+

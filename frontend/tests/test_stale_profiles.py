@@ -782,4 +782,49 @@ assert.strictEqual(lastLayout.yaxis.automargin, false);
     assert proc.returncode == 0, proc.stderr or proc.stdout
 
 
+def test_results_and_field_render_confidence_badge_and_methodology_panel(site):
+    """Both /results and /field render the confidence badge and collapsible methodology/caveats panel."""
+    client, _, docs = site
+    docs[("v3_author_stats", AUTHOR)] = {
+        **STATS,
+        "email_domain": "nyu.edu",
+        "last_updated": CACHED_AT.isoformat(),
+        "field_group": "Economics & Business",
+        "field_source": "interests",
+        "field_percentiles": [{
+            "field_group": "Economics & Business",
+            "cohort_start": 1998,
+            "cohort_end": 2002,
+            "peer_count": 260,
+            "percentile": 0.903,
+            "field_pip_score": 0.8835,
+            "field_pip_standing": [0.88] * 40,
+        }],
+    }
+    docs[("v3_author_pub_stats", AUTHOR)] = PUBS
+    docs[("v3_author_freshness", AUTHOR)] = {"exists": True}
+
+    results_html = client.get(f"/results?author_id={AUTHOR}").get_data(as_text=True)
+    assert 'id="confidenceDetails"' in results_html
+    assert "confidence-badge" in results_html
+    assert "How this score is computed &amp; data caveats" in results_html
+    assert "How PiP is computed" in results_html
+    assert "Profile data quality" in results_html
+    assert "nyu.edu" in results_html
+
+    field_html = client.get(f"/field?author_id={AUTHOR}").get_data(as_text=True)
+    assert 'id="confidenceDetails"' in field_html
+    assert "confidence-badge" in field_html
+    assert "How this score is computed &amp; data caveats" in field_html
+    assert "in Economics &amp; Business" in field_html
+
+    # Legacy pre-PiP cache entry displaying PiP-AUC explains PiP-AUC rather than 40-threshold PiP.
+    legacy_stats = {k: v for k, v in STATS.items() if k not in ("pip_score", "pip_score_percentile")}
+    docs[("v3_author_stats", AUTHOR)] = legacy_stats
+    auc_html = client.get(f"/results?author_id={AUTHOR}").get_data(as_text=True)
+    assert "How PiP-AUC is computed" in auc_html
+    assert "40-threshold peer standing" not in auc_html
+
+
+
 

@@ -8,7 +8,16 @@
     {% include "_author_header.html" %}
 
     <section class="standing card" aria-labelledby="fieldHeadline">
-        <p class="eyebrow">Within a field</p>
+        <div class="standing-head-row">
+            <p class="eyebrow">Within a field</p>
+            {% if confidence %}
+            <a href="#confidenceDetails" class="confidence-badge confidence-{{ confidence.level }}"
+               data-open-confidence aria-label="{{ confidence.label }}: {{ confidence.summary }}">
+                <span class="confidence-dot" aria-hidden="true"></span>
+                {{ confidence.label }}
+            </a>
+            {% endif %}
+        </div>
         {# A GET form so the picker works without JavaScript; with it, choosing a
            field loads that field's page (?field= keeps it in the link). #}
         <form class="field-picker" method="get" action="{{ url_for('field_page') }}" data-field-picker>
@@ -88,6 +97,9 @@
             {% endif %}
         </p>
         {% endif %}
+
+        {% set field_mode = true %}
+        {% include "_confidence_panel.html" %}
     </section>
 
     {% if fc.current and fc.current.standing_curve %}
@@ -144,6 +156,11 @@ document.addEventListener("DOMContentLoaded", function () {
     var form = document.querySelector('[data-field-picker]');
     if (form) {
         form.querySelector('select').addEventListener('change', function () { form.submit(); });
+    }
+    var badge = document.querySelector('[data-open-confidence]');
+    var details = document.getElementById('confidenceDetails');
+    if (badge && details) {
+        badge.addEventListener('click', function () { details.open = true; });
     }
     {% if fc.current and fc.current.standing_curve %}
     if (window.initFieldStanding) {
