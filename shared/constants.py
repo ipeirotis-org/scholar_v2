@@ -23,6 +23,10 @@ AUTHOR_CACHE_COLLECTIONS = (
 FEATURED_AUTHORS_COLLECTION = "v3_featured_authors"
 FEATURED_AUTHORS_DOC_ID = "featured_gs"
 
+# Public GS dataset statistics for /data (written by gs_crawler/dataset_stats.py, read by frontend)
+DATASET_STATS_COLLECTION = "v3_dataset_stats"
+DATASET_STATS_DOC_ID = "stats_gs"
+
 # Canonical author ID patterns
 S2_ID_RE = re.compile(r"^\d+$")
 GS_ID_RE = re.compile(r"^[A-Za-z0-9_-]{12}$")
