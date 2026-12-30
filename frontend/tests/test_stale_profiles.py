@@ -398,3 +398,229 @@ def test_contact_email_is_consistent_across_footer_and_help(site):
         assert "mailto:panos@nyu.edu" in html
         assert "stern.nyu.edu" not in html
 
+
+def test_compare_picker_dropdown_and_enter_key_in_node(site):
+    """Execute the rendered /results comparison picker JS in Node to verify typing, dropdown display, and Enter."""
+    import re
+    import shutil
+    import subprocess
+
+    if shutil.which("node") is None:
+        pytest.skip("node not installed")
+
+    client, _, docs = site
+    docs[("v3_author_stats", AUTHOR)] = {**STATS, "pip_standing": [0.5] * 40}
+    docs[("v3_author_pub_stats", AUTHOR)] = PUBS
+    docs[("v3_author_freshness", AUTHOR)] = {"exists": True}
+
+    html = client.get(f"/results?author_id={AUTHOR}").get_data(as_text=True)
+    # Extract the inline script block that initializes PaperExplorer and the compare picker.
+    scripts = re.findall(r"<script>([\s\S]*?)</script>", html)
+    compare_script = next((s for s in scripts if "compareInput" in s), None)
+    assert compare_script is not None
+
+    harness = r"""
+const assert = require('assert');
+const vm = require('vm');
+
+function makeNode(tag, id) {
+    const attrs = {};
+    const classes = new Set();
+    const listeners = {};
+    const node = {
+        tagName: (tag || 'div').toUpperCase(),
+        id: id || '',
+        value: '',
+        style: { display: 'none' },
+        children: [],
+        _text: '',
+        get className() { return Array.from(classes).join(' '); },
+        set className(v) {
+            classes.clear();
+            String(v || '').split(/\s+/).filter(Boolean).forEach(c => classes.add(c));
+        },
+        classList: {
+            add(c) { classes.add(c); },
+            remove(c) { classes.delete(c); },
+            toggle(c, on) { if (on) classes.add(c); else classes.delete(c); return Boolean(on); },
+            contains(c) { return classes.has(c); }
+        },
+        get textContent() {
+            if (!node.children.length) return node._text;
+            return node._text + node.children.map(c => c.textContent).join('');
+        },
+        set textContent(v) { node.children = []; node._text = v == null ? '' : String(v); },
+        appendChild(c) { node.children.push(c); return c; },
+        setAttribute(k, v) { attrs[k] = String(v); },
+        getAttribute(k) { return attrs[k] || null; },
+        addEventListener(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
+        trigger(ev, payload) { (listeners[ev] || []).forEach(fn => fn(payload || { preventDefault() {} })); },
+        contains(other) { return other === node || node.children.some(c => c.contains(other)); },
+        querySelectorAll(sel) {
+            const out = [];
+            function walk(n) {
+                for (const c of n.children) {
+                    if (sel === '.author-option:not(.search-status)' &&
+                        c.classList.contains('author-option') && !c.classList.contains('search-status')) {
+                        out.push(c);
+                    }
+                    walk(c);
+                }
+            }
+            walk(node);
+            return out;
+        }
+    };
+    return node;
+}
+
+const byId = {
+    compareInput: makeNode('input', 'compareInput'),
+    compareDropdown: makeNode('div', 'compareDropdown'),
+    compareStatus: makeNode('span', 'compareStatus'),
+    copyLinkButton: makeNode('button', 'copyLinkButton'),
+    copyCitationButton: makeNode('button', 'copyCitationButton'),
+    rebuildStatsButton: makeNode('button', 'rebuildStatsButton'),
+};
+const comparisons = [];
+const fetchUrls = [];
+const timers = [];
+
+const doc = {
+    getElementById(id) { return byId[id] || null; },
+    createElement(tag) { return makeNode(tag); },
+    addEventListener() {},
+};
+
+const win = {
+    location: { origin: 'https://www.pip-score.org', href: 'https://www.pip-score.org/results?author_id=PA9La6oAAAAJ', search: '?author_id=PA9La6oAAAAJ' },
+    history: { replaceState(_s, _t, url) { win.location.href = url; win.location.search = new URL(url).search; } },
+    URL,
+    URLSearchParams,
+    navigator: {},
+    setTimeout(fn, ms) { timers.push({ fn, ms }); return timers.length; },
+    clearTimeout() {},
+    $: () => ({ ready() {}, tooltip() {} }),
+    initPaperExplorer(_data, opts) {
+        return {
+            setComparison(d) { comparisons.push(d); if (opts.onComparisonChange) opts.onComparisonChange(d); },
+            clearComparison() { comparisons.push(null); }
+        };
+    },
+    fetch(url) {
+        fetchUrls.push(url);
+        if (url.includes('/get_similar_authors')) {
+            if (url.includes('Broken')) {
+                return Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) });
+            }
+            if (url.includes('Nobody')) {
+                return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve([]) });
+            }
+            if (url.includes('LeCun')) {
+                return Promise.resolve({
+                    ok: true,
+                    status: 200,
+                    json: () => Promise.resolve([
+                        { scholar_id: 'WLN3QrAAAAAJ', name: 'Yann LeCun', affiliation: 'NYU', citedby: 400000 }
+                    ])
+                });
+            }
+            return Promise.resolve({
+                ok: true,
+                status: 200,
+                json: () => Promise.resolve([
+                    { scholar_id: 'PA9La6oAAAAJ', name: 'Self Should Be Filtered' },
+                    { scholar_id: 'JicYPdAAAAAJ', name: 'Geoffrey Hinton', affiliation: 'U of Toronto', citedby: 900000 }
+                ])
+            });
+        }
+        if (url.includes('/api/author/JicYPdAAAAAJ/standing')) {
+            return Promise.resolve({
+                ok: true,
+                status: 200,
+                json: () => Promise.resolve({
+                    status: 'ready', author_id: 'JicYPdAAAAAJ', name: 'Geoffrey Hinton',
+                    pip_score: 0.99, standing_curve: Array(40).fill(0.99), profile_url: '/results?author_id=JicYPdAAAAAJ'
+                })
+            });
+        }
+        if (url.includes('/api/author/WLN3QrAAAAAJ/standing')) {
+            return Promise.resolve({
+                ok: true,
+                status: 200,
+                json: () => Promise.resolve({
+                    status: 'ready', author_id: 'WLN3QrAAAAAJ', name: 'Yann LeCun',
+                    pip_score: 0.98, standing_curve: Array(40).fill(0.98), profile_url: '/results?author_id=WLN3QrAAAAAJ'
+                })
+            });
+        }
+        return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({ status: 'not_found' }) });
+    }
+};
+win.window = win;
+win.document = doc;
+vm.runInNewContext(process.argv[1], win);
+
+async function run() {
+    // 1. Typing shows the dropdown via style.display = "block" with .author-option items
+    byId.compareInput.value = 'Hinton';
+    byId.compareInput.trigger('input');
+    assert(timers.length > 0, 'debounce timer should be scheduled');
+    timers.pop().fn();
+    await new Promise(r => setImmediate(r));
+    assert.strictEqual(byId.compareDropdown.style.display, 'block');
+    assert.strictEqual(byId.compareDropdown.children.length, 1);
+    assert(byId.compareDropdown.children[0].classList.contains('author-option'));
+    assert(byId.compareDropdown.textContent.includes('Geoffrey Hinton'));
+
+    // 2. Pressing Enter without ArrowDown picks the top match and loads standing curve
+    byId.compareInput.trigger('keydown', { key: 'Enter', preventDefault() {} });
+    await new Promise(r => setImmediate(r));
+    await new Promise(r => setImmediate(r));
+    assert.strictEqual(comparisons.length, 1);
+    assert.strictEqual(comparisons[0].name, 'Geoffrey Hinton');
+    assert.strictEqual(byId.compareDropdown.style.display, 'none');
+    assert(win.location.search.includes('compare=JicYPdAAAAAJ'));
+
+    // 3. Editing text while stale dropdown matches exist and pressing Enter searches the new text
+    byId.compareInput.value = 'Hinton';
+    byId.compareInput.trigger('input');
+    timers.pop().fn();
+    await new Promise(r => setImmediate(r));
+    assert.strictEqual(byId.compareDropdown.style.display, 'block');
+    byId.compareInput.value = 'LeCun';
+    byId.compareInput.trigger('input');
+    byId.compareInput.trigger('keydown', { key: 'Enter', preventDefault() {} });
+    await new Promise(r => setImmediate(r));
+    await new Promise(r => setImmediate(r));
+    await new Promise(r => setImmediate(r));
+    assert.strictEqual(comparisons.length, 2);
+    assert.strictEqual(comparisons[1].name, 'Yann LeCun');
+    assert(win.location.search.includes('compare=WLN3QrAAAAAJ'));
+
+    // 4. Unknown name shows explicit feedback
+    byId.compareInput.value = 'Nobody Known';
+    byId.compareInput.trigger('keydown', { key: 'Enter', preventDefault() {} });
+    await new Promise(r => setImmediate(r));
+    await new Promise(r => setImmediate(r));
+    assert(byId.compareStatus.textContent.includes('No matching scholar found'));
+
+    // 5. Server HTTP error surfaces a search error instead of "No matching scholar found"
+    byId.compareInput.value = 'Broken Query';
+    byId.compareInput.trigger('keydown', { key: 'Enter', preventDefault() {} });
+    await new Promise(r => setImmediate(r));
+    await new Promise(r => setImmediate(r));
+    assert(byId.compareStatus.textContent.includes('Could not search right now'));
+}
+
+run().catch(err => { console.error(err); process.exit(1); });
+"""
+    proc = subprocess.run(
+        ["node", "-e", harness, compare_script],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr or proc.stdout
+
+
