@@ -623,7 +623,11 @@ def register_routes(app) -> None:
                     "standing_curve": curve,
                     "profile_url": url_for("results", author_id=author_id),
                 })), 200
-            if Config.DATA_SOURCE == "gs" and "pip_score" not in author_stats:
+            exists, _ = _get_author_freshness(author_id)
+            if exists is False:
+                status = "retired" if _is_retired(author_id) else "not_found"
+                return jsonify({"status": status, "author_id": author_id}), 404
+            if exists is None or (Config.DATA_SOURCE == "gs" and "pip_score" not in author_stats):
                 if not visitor["bot"]:
                     _refresh_in_background(author_id)
                 return jsonify({"status": "loading", "author_id": author_id}), 202

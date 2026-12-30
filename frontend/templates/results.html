@@ -494,12 +494,12 @@ if (pubChartData && pubChartData.length > 0) {
 
         input.addEventListener("input", function () {
             clearTimeout(debounceTimer);
+            var seq = ++searchSeq;
             var q = input.value.trim();
             if (q.length < 2) {
                 closeDropdown();
                 return;
             }
-            var seq = ++searchSeq;
             debounceTimer = setTimeout(function () {
                 fetch("/get_similar_authors?author_name=" + encodeURIComponent(q) + "&typeahead=true")
                     .then(function (r) { return r.ok ? r.json() : []; })

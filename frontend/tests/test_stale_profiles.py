@@ -288,6 +288,35 @@ def test_standing_api_returns_ready_loading_and_errors(site):
     assert resp_bot.status_code == 202
     assert enqueue.call_count == 1
 
+    # Stale cached profile without a curve (freshness invalidated) enqueues refresh -> 202
+    stale_nocurve = "STALE123456J"
+    docs[("v3_author_stats", stale_nocurve)] = {
+        **STATS,
+        "scholar_id": stale_nocurve,
+        "name": "Stale No Curve",
+        "pip_score": None,
+        "pip_standing": None,
+    }
+    resp_stale = client.get(f"/api/author/{stale_nocurve}/standing", headers=browser)
+    assert resp_stale.status_code == 202
+    assert resp_stale.get_json()["status"] == "loading"
+    assert enqueue.call_count == 2
+
+    # Fresh cached profile that genuinely has no standing curve -> 200 unavailable
+    fresh_nocurve = "FRESH123456J"
+    docs[("v3_author_freshness", fresh_nocurve)] = {"exists": True, "last_updated": CACHED_AT}
+    docs[("v3_author_stats", fresh_nocurve)] = {
+        **STATS,
+        "scholar_id": fresh_nocurve,
+        "name": "Fresh No Curve",
+        "pip_score": None,
+        "pip_standing": None,
+    }
+    resp_unavail = client.get(f"/api/author/{fresh_nocurve}/standing", headers=browser)
+    assert resp_unavail.status_code == 200
+    assert resp_unavail.get_json()["status"] == "unavailable"
+    assert enqueue.call_count == 2
+
     # Retired scholar returns 404
     gone = "GONE1234567J"
     docs[("v3_author_freshness", gone)] = {"exists": False, "retired": True}
