@@ -125,7 +125,7 @@
     // Keyboard navigation in dropdown
     authorInput.addEventListener("keydown", function(e) {
         if (dropdown.style.display !== "block") return;
-        const options = dropdown.querySelectorAll(".author-option:not(.search-more-option):not(.search-status)");
+        const options = dropdown.querySelectorAll(".author-option:not(.search-status)");
         const focused = dropdown.querySelector(".author-option.focused");
         const idx = Array.prototype.indexOf.call(options, focused);
 
