@@ -18,7 +18,8 @@
     </p>
 
     {% if failures %}
-    <table class="table table-sm">
+    <div class="table-responsive">
+    <table class="table table-sm" aria-label="Task failures">
         <thead>
             <tr>
                 <th scope="col">Type</th>
@@ -69,6 +70,7 @@
             {% endfor %}
         </tbody>
     </table>
+    </div>
     {% else %}
     <div class="alert alert-success">No task failures recorded.</div>
     {% endif %}

@@ -8,7 +8,7 @@
     <div class="confidence-grid">
         <div class="confidence-col">
             {% if standing and standing.score_label == 'PiP-AUC' %}
-            <h4>How PiP-AUC is computed</h4>
+            <h3>How PiP-AUC is computed</h3>
             <ul class="confidence-method-list">
                 <li>
                     <strong>Paper citation percentiles:</strong> every cited work is ranked against
@@ -29,7 +29,7 @@
                 </li>
             </ul>
             {% else %}
-            <h4>How PiP is computed</h4>
+            <h3>How PiP is computed</h3>
             <ul class="confidence-method-list">
                 <li>
                     <strong>Paper citation percentiles:</strong> every cited work is ranked against
@@ -53,7 +53,7 @@
             {% endif %}
         </div>
         <div class="confidence-col">
-            <h4>Profile data quality</h4>
+            <h3>Profile data quality</h3>
             <ul class="confidence-signals" aria-label="Profile data quality checks">
                 {% for sig in confidence.signals %}
                 <li class="confidence-signal is-{{ sig.status }}">

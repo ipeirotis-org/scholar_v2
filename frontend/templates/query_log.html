@@ -25,7 +25,8 @@
     </div>
 
     {% if queries %}
-    <table class="table table-sm">
+    <div class="table-responsive">
+    <table class="table table-sm" aria-label="Recent queries">
         <thead>
             <tr>
                 <th scope="col">Timestamp</th>
@@ -69,6 +70,7 @@
             {% endfor %}
         </tbody>
     </table>
+    </div>
     {% else %}
     <div class="alert alert-info">No queries logged yet.</div>
     {% endif %}

@@ -10,7 +10,7 @@
 ((window, document) => {
     'use strict';
 
-    const COLOR = {
+    const DEFAULT_COLOR = {
         accent: '#57068c',
         areaFill: 'rgba(87, 6, 140, 0.12)',
         uncountedLine: '#9e97a8',
@@ -19,8 +19,94 @@
         ink: '#333333',
         inkMuted: '#6c6675',
         grid: '#ececec',
-        surface: '#ffffff'
+        line: '#d7d3de',
+        surface: '#ffffff',
+        hoverBg: '#ffffff',
+        hoverBorder: '#d8cce2'
     };
+
+    function isDarkScheme() {
+        try {
+            return Boolean(
+                window.matchMedia &&
+                window.matchMedia('(prefers-color-scheme: dark)').matches
+            );
+        } catch (_) {
+            return false;
+        }
+    }
+
+    function splitLightDark(expr) {
+        if (!expr || !/^light-dark\(/i.test(expr) || expr.charAt(expr.length - 1) !== ')') {
+            return null;
+        }
+        const inner = expr.slice(expr.indexOf('(') + 1, -1);
+        let depth = 0;
+        for (let i = 0; i < inner.length; i++) {
+            const ch = inner.charAt(i);
+            if (ch === '(') depth += 1;
+            else if (ch === ')') depth -= 1;
+            else if (ch === ',' && depth === 0) {
+                return [inner.slice(0, i).trim(), inner.slice(i + 1).trim()];
+            }
+        }
+        return null;
+    }
+
+    function getRootStyle() {
+        try {
+            if (typeof window.getComputedStyle === 'function' && document && document.documentElement) {
+                return window.getComputedStyle(document.documentElement);
+            }
+        } catch (_) {
+            // Fall back to static light-mode constants when computed styles are unavailable.
+        }
+        return null;
+    }
+
+    function resolveCssToken(rootStyle, propName, fallback, dark) {
+        if (!rootStyle || typeof rootStyle.getPropertyValue !== 'function') {
+            return fallback;
+        }
+        let val = String(rootStyle.getPropertyValue(propName) || '').trim();
+        for (let step = 0; step < 4 && val; step++) {
+            const varMatch = val.match(/^var\(\s*(--[^,\s)]+)\s*(?:,\s*(.+))?\)$/);
+            if (varMatch) {
+                const next = String(rootStyle.getPropertyValue(varMatch[1]) || '').trim();
+                val = next || (varMatch[2] ? varMatch[2].trim() : '');
+                continue;
+            }
+            const pair = splitLightDark(val);
+            if (pair) {
+                val = dark ? pair[1] : pair[0];
+                continue;
+            }
+            break;
+        }
+        if (!val || /^light-dark\(/i.test(val) || /^var\(/i.test(val)) {
+            return fallback;
+        }
+        return val;
+    }
+
+    function readChartTheme() {
+        const rootStyle = getRootStyle();
+        const dark = isDarkScheme();
+        return {
+            accent: resolveCssToken(rootStyle, '--chart-accent', DEFAULT_COLOR.accent, dark),
+            areaFill: resolveCssToken(rootStyle, '--chart-area-fill', DEFAULT_COLOR.areaFill, dark),
+            uncountedLine: resolveCssToken(rootStyle, '--chart-uncounted-line', DEFAULT_COLOR.uncountedLine, dark),
+            uncountedFill: resolveCssToken(rootStyle, '--chart-uncounted-fill', DEFAULT_COLOR.uncountedFill, dark),
+            overall: resolveCssToken(rootStyle, '--chart-ink-muted', DEFAULT_COLOR.overall, dark),
+            ink: resolveCssToken(rootStyle, '--chart-ink', DEFAULT_COLOR.ink, dark),
+            inkMuted: resolveCssToken(rootStyle, '--chart-ink-muted', DEFAULT_COLOR.inkMuted, dark),
+            grid: resolveCssToken(rootStyle, '--chart-grid', DEFAULT_COLOR.grid, dark),
+            line: resolveCssToken(rootStyle, '--chart-line', DEFAULT_COLOR.line, dark),
+            surface: resolveCssToken(rootStyle, '--chart-surface', DEFAULT_COLOR.surface, dark),
+            hoverBg: resolveCssToken(rootStyle, '--chart-hover-bg', DEFAULT_COLOR.hoverBg, dark),
+            hoverBorder: resolveCssToken(rootStyle, '--chart-hover-border', DEFAULT_COLOR.hoverBorder, dark)
+        };
+    }
 
     function fmtTau(tau) {
         return (Math.round(tau * 40) / 40).toFixed(3);
@@ -94,6 +180,7 @@
         }
 
         function render() {
+            const color = readChartTheme();
             const jStart = Math.min(39, Math.max(0, Math.round(state.tau * 40)));
             const tau = jStart / 40;
             updateReadout(jStart, tau);
@@ -111,8 +198,8 @@
                     name: 'Below cutoff (\u03c4)',
                     showlegend: false,
                     fill: 'tozeroy',
-                    fillcolor: COLOR.uncountedFill,
-                    line: { color: COLOR.uncountedLine, width: 2 },
+                    fillcolor: color.uncountedFill,
+                    line: { color: color.uncountedLine, width: 2 },
                     hovertemplate: `Within ${safeField}<br>Threshold \u03b8 = %{x:.3f}<br>Peer standing = %{y:.3f}<extra></extra>`
                 });
             }
@@ -125,8 +212,8 @@
                 mode: 'lines',
                 name: `Within ${fieldName}`,
                 fill: 'tozeroy',
-                fillcolor: COLOR.areaFill,
-                line: { color: COLOR.accent, width: 2.6 },
+                fillcolor: color.areaFill,
+                line: { color: color.accent, width: 2.6 },
                 hovertemplate: `Within ${safeField}<br>Threshold \u03b8 = %{x:.3f}<br>Peer standing = %{y:.3f}<extra></extra>`
             });
 
@@ -138,7 +225,7 @@
                     type: 'scatter',
                     mode: 'lines',
                     name: 'Across all fields',
-                    line: { color: COLOR.overall, width: 2, dash: 'dash' },
+                    line: { color: color.overall, width: 2, dash: 'dash' },
                     hovertemplate: 'Across all fields<br>Threshold \u03b8 = %{x:.3f}<br>Peer standing = %{y:.3f}<extra></extra>'
                 });
             }
@@ -149,22 +236,27 @@
                     ? { t: 28, r: 14, b: 56, l: 60 }
                     : { t: 28, r: 22, b: 56, l: 76 },
                 height: narrow ? 300 : 340,
-                paper_bgcolor: COLOR.surface,
-                plot_bgcolor: COLOR.surface,
-                font: { family: 'Montserrat, sans-serif', size: 12, color: COLOR.ink },
+                paper_bgcolor: 'rgba(0,0,0,0)',
+                plot_bgcolor: 'rgba(0,0,0,0)',
+                font: { family: 'Montserrat, sans-serif', size: 12, color: color.ink },
                 hovermode: 'x unified',
+                hoverlabel: {
+                    bgcolor: color.hoverBg,
+                    bordercolor: color.hoverBorder,
+                    font: { family: 'Montserrat, sans-serif', size: 12, color: color.ink }
+                },
                 showlegend: Boolean(overallCurve),
                 legend: {
                     orientation: 'h',
                     x: 0,
                     y: 1.12,
-                    font: { size: 11, color: COLOR.inkMuted }
+                    font: { size: 11, color: color.inkMuted }
                 },
                 xaxis: {
                     title: { text: 'Within-field citation percentile threshold (\u03b8)', standoff: 10 },
                     range: [0, 1],
                     dtick: 0.25,
-                    gridcolor: COLOR.grid,
+                    gridcolor: color.grid,
                     zeroline: false,
                     automargin: false
                 },
@@ -175,7 +267,7 @@
                     },
                     range: [0, 1.02],
                     dtick: 0.25,
-                    gridcolor: COLOR.grid,
+                    gridcolor: color.grid,
                     zeroline: false,
                     automargin: false
                 },
@@ -186,7 +278,7 @@
                         x1: tau,
                         y0: 0,
                         y1: 1,
-                        line: { color: COLOR.accent, width: 1.4, dash: 'dot' }
+                        line: { color: color.accent, width: 1.4, dash: 'dot' }
                     },
                     {
                         type: 'line',
@@ -194,7 +286,7 @@
                         x1: 1,
                         y0: 0.5,
                         y1: 0.5,
-                        line: { color: '#d7d3de', width: 1, dash: 'dot' }
+                        line: { color: color.line, width: 1, dash: 'dot' }
                     }
                 ]
             };
@@ -222,6 +314,15 @@
                 setTau(Number.parseFloat(btn.getAttribute('data-field-tau-preset')));
             });
         });
+
+        if (window.matchMedia) {
+            const mql = window.matchMedia('(prefers-color-scheme: dark)');
+            if (mql && typeof mql.addEventListener === 'function') {
+                mql.addEventListener('change', render);
+            } else if (mql && typeof mql.addListener === 'function') {
+                mql.addListener(render);
+            }
+        }
 
         render();
         return { setTau, render, scoreAtTau: (t) => scoreAtTau(fieldCurve, Math.round(t * 40)) };

@@ -22,11 +22,12 @@
         <div class="col-12 mb-4">
             <div class="card">
                 <div class="card-header bg-violet text-white">
-                    <strong>Cloud Tasks Queues</strong>
+                    <h2 class="h6 mb-0 text-white">Cloud Tasks Queues</h2>
                 </div>
                 <div class="card-body">
                     {% if data.queues %}
-                    <table class="table table-sm mb-0">
+                    <div class="table-responsive">
+                    <table class="table table-sm mb-0" aria-label="Cloud Tasks queues">
                         <thead>
                             <tr>
                                 <th scope="col">Queue</th>
@@ -74,6 +75,7 @@
                             {% endfor %}
                         </tbody>
                     </table>
+                    </div>
                     {% else %}
                     <p class="text-muted mb-0">No queue data available.</p>
                     {% endif %}
@@ -88,7 +90,7 @@
         <div class="col-12 mb-4">
             <div class="card">
                 <div class="card-header bg-violet text-white">
-                    <strong>Pipeline &amp; Cache Status</strong>
+                    <h2 class="h6 mb-0 text-white">Pipeline &amp; Cache Status</h2>
                 </div>
                 <div class="card-body">
                     <dl class="row mb-0">

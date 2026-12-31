@@ -109,7 +109,7 @@
             ('Last 180 days', fr.fresh_180d or 0),
             ('Last 12 months', fr.fresh_365d or 0),
         ] %}
-        <div class="freshness-strip" aria-label="Freshness coverage windows">
+        <div class="freshness-strip" role="group" aria-label="Freshness coverage windows">
             {% for label, count in windows %}
             {% set pct = (100 * count / total_authors) if total_authors else 0 %}
             <div class="freshness-pill">
