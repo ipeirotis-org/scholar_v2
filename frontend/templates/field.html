@@ -5,6 +5,12 @@
 
 {% block content %}
 <div class="container mt-4 results-page">
+    <div class="print-only print-summary-banner" aria-hidden="true">
+        <span class="print-brand">PiP Score &middot; Field-Normalized Impact Summary</span>
+        <span class="print-meta">
+            pip-score.org{% if fc.current %} &middot; {{ fc.current.name }}{% endif %}
+        </span>
+    </div>
     {% include "_author_header.html" %}
 
     <section class="standing card" aria-labelledby="fieldHeadline">
@@ -81,8 +87,9 @@
             the {{ "Field PiP" if cur.has_field_pip else standing.score_label }} percentile ({{ cur.ordinal }}).{% endif %}
             {% if fc.own %}
             {{ fc.own }} is this author's field from
-            {% if fc.own_from_coauthors %}the Google Scholar interests of their co-authors{% else %}their
-            Google Scholar interests{% endif %}; choose another field above to compare there.
+            {% if fc.own_from_coauthors %}the Google Scholar interests of their co-authors
+            {%- elif fc.own_from_venues %}their publication venues
+            {%- else %}their Google Scholar interests{% endif %}; choose another field above to compare there.
             {% endif %}
         </p>
         {% else %}
@@ -139,7 +146,18 @@
     </section>
     {% endif %}
 
-    <p><a href="{{ url_for('results', author_id=author_id) }}">&larr; Back to the full profile</a></p>
+    <div class="field-footer-actions">
+        <a href="{{ url_for('results', author_id=author_id) }}">&larr; Back to the full profile</a>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="printSummaryButton"
+                data-print-summary>Print / PDF summary</button>
+    </div>
+
+    <div class="print-only print-summary-footer" aria-hidden="true">
+        <p class="mb-0">
+            Source: https://www.pip-score.org{{ url_for('field_page', author_id=author_id, field=fc.selected) if fc.selected else url_for('field_page', author_id=author_id) }}
+            &middot; Author ID {{ author_id }}
+        </p>
+    </div>
 </div>
 {% endblock %}
 
@@ -159,6 +177,30 @@
     var details = document.getElementById('confidenceDetails');
     if (badge && details) {
         badge.addEventListener('click', function () { details.open = true; });
+    }
+    var wasDetailsOpen = false;
+    window.addEventListener('beforeprint', function () {
+        if (details) {
+            wasDetailsOpen = details.open;
+            details.open = true;
+        }
+        var chart = document.getElementById('fieldStandingChart');
+        if (chart && window.Plotly && window.Plotly.Plots) {
+            window.Plotly.Plots.resize(chart);
+        }
+    });
+    window.addEventListener('afterprint', function () {
+        if (details && !wasDetailsOpen) {
+            details.open = false;
+        }
+        var chart = document.getElementById('fieldStandingChart');
+        if (chart && window.Plotly && window.Plotly.Plots) {
+            window.Plotly.Plots.resize(chart);
+        }
+    });
+    var printBtn = document.querySelector('[data-print-summary]');
+    if (printBtn) {
+        printBtn.addEventListener('click', function () { window.print(); });
     }
     {% if fc.current and fc.current.standing_curve %}
     if (window.initFieldStanding) {

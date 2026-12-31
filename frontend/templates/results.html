@@ -5,6 +5,12 @@
 
 {% block content %}
 <div class="container mt-4 results-page">
+    <div class="print-only print-summary-banner" aria-hidden="true">
+        <span class="print-brand">PiP Score &middot; Research Impact Summary</span>
+        <span class="print-meta">
+            pip-score.org{% if stats_cached_at %} &middot; Statistics of {{ stats_cached_at.strftime('%Y-%m-%d') }}{% endif %}
+        </span>
+    </div>
     {% include "_author_header.html" %}
 
     {% if refreshing %}
@@ -200,6 +206,8 @@
             <button type="button" class="btn btn-outline-secondary btn-sm" id="copyCitationButton"
                     data-copy-done="Citation copied">Copy citation</button>
             {% endif %}
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="printSummaryButton"
+                    data-print-summary>Print / PDF summary</button>
         </p>
         <p class="text-muted small">
             Author ID {{ author_id }}.
@@ -211,6 +219,11 @@
             <a href="{{ url_for('help_page') }}">How PiP works</a>.
         </p>
     </section>
+
+    <div class="print-only print-summary-footer" aria-hidden="true">
+        {% if citation %}<p class="mb-1">{{ citation }}</p>{% endif %}
+        <p class="mb-0">Source: https://www.pip-score.org{{ url_for('results', author_id=author_id) }} &middot; Author ID {{ author_id }}</p>
+    </div>
 </div>
 {% endblock %}
 
@@ -627,6 +640,32 @@ if (typeof document.querySelector === 'function') {
     var confDetails = document.getElementById('confidenceDetails');
     if (confBadge && confDetails) {
         confBadge.addEventListener('click', function () { confDetails.open = true; });
+    }
+    var printBtn = document.querySelector('[data-print-summary]');
+    if (printBtn && typeof window.print === 'function') {
+        printBtn.addEventListener('click', function () { window.print(); });
+    }
+    if (typeof window.addEventListener === 'function') {
+        var wasConfOpen = false;
+        window.addEventListener('beforeprint', function () {
+            if (confDetails) {
+                wasConfOpen = confDetails.open;
+                confDetails.open = true;
+            }
+            var chart = document.getElementById('paperChart');
+            if (chart && window.Plotly && window.Plotly.Plots) {
+                window.Plotly.Plots.resize(chart);
+            }
+        });
+        window.addEventListener('afterprint', function () {
+            if (confDetails && !wasConfOpen) {
+                confDetails.open = false;
+            }
+            var chart = document.getElementById('paperChart');
+            if (chart && window.Plotly && window.Plotly.Plots) {
+                window.Plotly.Plots.resize(chart);
+            }
+        });
     }
 }
 </script>

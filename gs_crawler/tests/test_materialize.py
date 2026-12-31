@@ -44,7 +44,8 @@ def test_no_s2_sources():
 def test_run_tables_only():
     client = _Client()
     done = materialize.run(kinds=("table",), client=client)
-    assert done == ["author_coauthor_fields.sql", "dist_publication_citations.sql",
+    assert done == ["author_coauthor_fields.sql", "author_venue_fields.sql",
+                    "dist_publication_citations.sql",
                     "dist_publication_citations_field.sql", "dist_author_metrics.sql",
                     "dist_pip_thresholds.sql", "dist_pip_thresholds_field.sql",
                     "dist_pip_scores.sql", "dist_pip_auc_scores.sql",

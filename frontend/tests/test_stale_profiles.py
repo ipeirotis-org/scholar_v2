@@ -811,12 +811,24 @@ def test_results_and_field_render_confidence_badge_and_methodology_panel(site):
     assert "How PiP is computed" in results_html
     assert "Profile data quality" in results_html
     assert "nyu.edu" in results_html
+    assert 'id="printSummaryButton"' in results_html
+    assert "print-summary-banner" in results_html
+    assert "print-summary-footer" in results_html
 
     field_html = client.get(f"/field?author_id={AUTHOR}").get_data(as_text=True)
     assert 'id="confidenceDetails"' in field_html
     assert "confidence-badge" in field_html
     assert "How this score is computed &amp; data caveats" in field_html
     assert "in Economics &amp; Business" in field_html
+    assert 'id="printSummaryButton"' in field_html
+    assert "print-summary-banner" in field_html
+    assert "print-summary-footer" in field_html
+
+    # Venue-inferred field source displays cleanly on /field
+    docs[("v3_author_stats", AUTHOR)]["field_source"] = "venues"
+    venue_field_html = client.get(f"/field?author_id={AUTHOR}").get_data(as_text=True)
+    assert "their publication venues" in venue_field_html
+    assert "inferred from publication venues" in venue_field_html
 
     # Legacy pre-PiP cache entry displaying PiP-AUC explains PiP-AUC rather than 40-threshold PiP.
     legacy_stats = {k: v for k, v in STATS.items() if k not in ("pip_score", "pip_score_percentile")}
