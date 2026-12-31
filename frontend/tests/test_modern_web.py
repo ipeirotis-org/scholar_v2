@@ -11,11 +11,11 @@ from unittest import mock
 import pytest
 
 
-def _extract_ro_nonce(response):
-    """Extract the script-src nonce token from Content-Security-Policy-Report-Only."""
-    header = response.headers.get("Content-Security-Policy-Report-Only", "")
+def _extract_csp_nonce(response):
+    """Extract the script-src nonce token from the enforced Content-Security-Policy header."""
+    header = response.headers.get("Content-Security-Policy", "")
     match = re.search(r"'nonce-([^']+)'", header)
-    assert match, f"Missing nonce in CSP-Report-Only header: {header!r}"
+    assert match, f"Missing nonce in Content-Security-Policy header: {header!r}"
     return match.group(1)
 
 
@@ -25,17 +25,15 @@ class TestSecurityHeadersAndCsp:
         assert response.status_code == 200
 
         csp = response.headers.get("Content-Security-Policy", "")
-        assert "frame-ancestors 'none'" in csp
-        assert "base-uri 'none'" in csp
-        assert "form-action 'self'" in csp
+        nonce = _extract_csp_nonce(response)
+        assert f"script-src 'nonce-{nonce}' 'strict-dynamic' 'report-sample'" in csp
         assert "object-src 'none'" in csp
+        assert "base-uri 'none'" in csp
+        assert "frame-ancestors 'none'" in csp
+        assert "form-action 'self'" in csp
 
         csp_ro = response.headers.get("Content-Security-Policy-Report-Only", "")
-        assert "'strict-dynamic'" in csp_ro
-        assert "'report-sample'" in csp_ro
-        assert "object-src 'none'" in csp_ro
-        assert "base-uri 'none'" in csp_ro
-        assert "frame-ancestors 'none'" in csp_ro
+        assert "require-trusted-types-for 'script'" in csp_ro
 
         assert response.headers.get("Cross-Origin-Opener-Policy") == "same-origin-allow-popups"
         assert response.headers.get("Cross-Origin-Resource-Policy") == "same-origin"
@@ -46,14 +44,25 @@ class TestSecurityHeadersAndCsp:
     def test_csp_nonce_is_unique_per_request_and_matches_scripts(self, client):
         r1 = client.get("/")
         r2 = client.get("/")
-        nonce1 = _extract_ro_nonce(r1)
-        nonce2 = _extract_ro_nonce(r2)
+        nonce1 = _extract_csp_nonce(r1)
+        nonce2 = _extract_csp_nonce(r2)
         assert len(nonce1) >= 16
         assert nonce1 != nonce2
 
         html1 = r1.get_data(as_text=True)
         assert f'nonce="{nonce1}"' in html1
         assert f'nonce="{nonce2}"' not in html1
+
+    @pytest.mark.parametrize("path", ["/", "/data", "/help"])
+    def test_every_rendered_script_tag_carries_enforced_csp_nonce(self, client, path):
+        response = client.get(path)
+        assert response.status_code == 200
+        nonce = _extract_csp_nonce(response)
+        html = response.get_data(as_text=True)
+        script_tags = re.findall(r"<script\b[^>]*>", html, flags=re.IGNORECASE)
+        assert script_tags, f"Expected at least one <script> tag on {path}"
+        for tag in script_tags:
+            assert f'nonce="{nonce}"' in tag, f"Script tag missing enforced CSP nonce on {path}: {tag}"
 
     def test_csp_nonce_applied_to_ga_scripts(self, monkeypatch):
         from frontend.app import create_app
@@ -62,7 +71,7 @@ class TestSecurityHeadersAndCsp:
         monkeypatch.setattr(Config, "GA_TRACKING_ID", "G-TEST12345")
         app = create_app(config={"TESTING": True, "SECRET_KEY": "test"})
         response = app.test_client().get("/")
-        nonce = _extract_ro_nonce(response)
+        nonce = _extract_csp_nonce(response)
         html = response.get_data(as_text=True)
 
         assert (
@@ -74,7 +83,7 @@ class TestSecurityHeadersAndCsp:
     def test_404_page_has_matching_nonce(self, client):
         response = client.get("/does-not-exist-modern-web")
         assert response.status_code == 404
-        nonce = _extract_ro_nonce(response)
+        nonce = _extract_csp_nonce(response)
         html = response.get_data(as_text=True)
         assert f'nonce="{nonce}"' in html
 
@@ -100,28 +109,50 @@ class TestBaseShellModernization:
     def test_legacy_cdn_assets_removed_and_ui_shell_loaded(self, client):
         response = client.get("/")
         html = response.get_data(as_text=True)
-        nonce = _extract_ro_nonce(response)
+        nonce = _extract_csp_nonce(response)
 
+        # All Bootstrap CSS/JS/icon and jQuery/Popper CDN assets are retired
         assert "bootstrap-icons" not in html
         assert "jquery" not in html.lower()
         assert "popper.js" not in html.lower()
         assert "bootstrap.min.js" not in html
+        assert "bootstrap@4.3.1" not in html
+        assert "cdn.jsdelivr.net/npm/bootstrap" not in html
+        assert "bootstrap.min.css" not in html
 
-        # Bootstrap CSS remains with SRI, anonymous CORS, and no-referrer
-        assert "bootstrap.min.css" in html
-        assert 'referrerpolicy="no-referrer"' in html
+        # color-scheme meta is declared in <head> before stylesheets to prevent FOUC
+        head_match = re.search(r"<head>(.*?)</head>", html, flags=re.DOTALL | re.IGNORECASE)
+        assert head_match, "Missing <head> block"
+        head_html = head_match.group(1)
+        color_scheme_meta = '<meta name="color-scheme" content="light dark">'
+        assert color_scheme_meta in head_html
+        stylesheet_pos = head_html.find('<link rel="stylesheet"')
+        assert stylesheet_pos != -1
+        assert head_html.index(color_scheme_meta) < stylesheet_pos
 
-        # Preconnect + trimmed Google Fonts weights (no unused 400 on Frank Ruhl Libre)
+        # Preconnect + upgraded Google Fonts (real Montserrat italics, no unused weight 300 or Frank 400)
         assert '<link rel="preconnect" href="https://fonts.googleapis.com">' in html
         assert '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' in html
-        assert "Frank+Ruhl+Libre:wght@700" in html
+        assert (
+            "https://fonts.googleapis.com/css2?"
+            "family=Frank+Ruhl+Libre:wght@700&"
+            "family=Montserrat:ital,wght@0,400..700;1,400..600&display=swap"
+        ) in html
         assert "Frank+Ruhl+Libre:wght@400" not in html
+        assert "wght@300" not in html
 
-        # Deferred vanilla UI shell with version param and CSP nonce
+        # Deferred vanilla UI shell with version param and enforced CSP nonce
         assert re.search(
             rf'<script src="/static/js/ui_shell\.js\?v=[0-9a-f]{{8}}" nonce="{re.escape(nonce)}" defer></script>',
             html,
         )
+
+    def test_dark_mode_css_tokens_present(self, client):
+        response = client.get("/static/style.css")
+        assert response.status_code == 200
+        css = response.get_data(as_text=True)
+        assert "color-scheme: light dark" in css
+        assert "light-dark(" in css
 
     def test_skip_link_and_semantic_landmarks(self, client):
         html = client.get("/").get_data(as_text=True)

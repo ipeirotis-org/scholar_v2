@@ -24,7 +24,7 @@
 
     // Dots are shaded by tier: one violet getting lighter as the tier widens
     // (OKLab L 0.37 / 0.55 / 0.71), then a light neutral gray below the 50th percentile.
-    const COLOR = {
+    const DEFAULT_COLOR = {
         accent: '#57068c',      // works at the 90th percentile or above for their year; standing/PiP curves
         top25: '#8a55b8',       // 75th-89th percentile
         top50: '#b48fd4',       // 50th-74th percentile
@@ -37,18 +37,114 @@
         inkMuted: '#6c6675',
         reference: '#330662',
         grid: '#ececec',
+        line: '#d6d0de',
         areaFill: 'rgba(87, 6, 140, 0.12)',
         compare: '#c85a17',
         compareUncounted: '#dba580',
-        surface: '#ffffff'
+        surface: '#ffffff',
+        hoverBg: '#ffffff',
+        hoverBorder: '#d6d0de',
+        annotBg: 'rgba(255, 255, 255, 0.85)'
     };
+
+    function isDarkScheme() {
+        try {
+            return Boolean(
+                window.matchMedia &&
+                window.matchMedia('(prefers-color-scheme: dark)').matches
+            );
+        } catch (_) {
+            return false;
+        }
+    }
+
+    function splitLightDark(expr) {
+        if (!expr || !/^light-dark\(/i.test(expr) || expr.charAt(expr.length - 1) !== ')') {
+            return null;
+        }
+        const inner = expr.slice(expr.indexOf('(') + 1, -1);
+        let depth = 0;
+        for (let i = 0; i < inner.length; i++) {
+            const ch = inner.charAt(i);
+            if (ch === '(') depth += 1;
+            else if (ch === ')') depth -= 1;
+            else if (ch === ',' && depth === 0) {
+                return [inner.slice(0, i).trim(), inner.slice(i + 1).trim()];
+            }
+        }
+        return null;
+    }
+
+    function getRootStyle() {
+        try {
+            if (typeof window.getComputedStyle === 'function' && document && document.documentElement) {
+                return window.getComputedStyle(document.documentElement);
+            }
+        } catch (_) {
+            // Fall back to static light-mode constants when computed styles are unavailable.
+        }
+        return null;
+    }
+
+    function resolveCssToken(rootStyle, propName, fallback, dark) {
+        if (!rootStyle || typeof rootStyle.getPropertyValue !== 'function') {
+            return fallback;
+        }
+        let val = String(rootStyle.getPropertyValue(propName) || '').trim();
+        for (let step = 0; step < 4 && val; step++) {
+            const varMatch = val.match(/^var\(\s*(--[^,\s)]+)\s*(?:,\s*(.+))?\)$/);
+            if (varMatch) {
+                const next = String(rootStyle.getPropertyValue(varMatch[1]) || '').trim();
+                val = next || (varMatch[2] ? varMatch[2].trim() : '');
+                continue;
+            }
+            const pair = splitLightDark(val);
+            if (pair) {
+                val = dark ? pair[1] : pair[0];
+                continue;
+            }
+            break;
+        }
+        if (!val || /^light-dark\(/i.test(val) || /^var\(/i.test(val)) {
+            return fallback;
+        }
+        return val;
+    }
+
+    function readChartTheme() {
+        const rootStyle = getRootStyle();
+        const dark = isDarkScheme();
+        return {
+            accent: resolveCssToken(rootStyle, '--chart-accent', DEFAULT_COLOR.accent, dark),
+            top25: resolveCssToken(rootStyle, '--chart-top25', DEFAULT_COLOR.top25, dark),
+            top50: resolveCssToken(rootStyle, '--chart-top50', DEFAULT_COLOR.top50, dark),
+            lowCounted: resolveCssToken(rootStyle, '--chart-low-counted', DEFAULT_COLOR.lowCounted, dark),
+            muted: resolveCssToken(rootStyle, '--chart-muted', DEFAULT_COLOR.muted, dark),
+            uncountedLine: resolveCssToken(rootStyle, '--chart-uncounted-line', DEFAULT_COLOR.uncountedLine, dark),
+            uncountedFill: resolveCssToken(rootStyle, '--chart-uncounted-fill', DEFAULT_COLOR.uncountedFill, dark),
+            selected: resolveCssToken(rootStyle, '--chart-selected', DEFAULT_COLOR.selected, dark),
+            ink: resolveCssToken(rootStyle, '--chart-ink', DEFAULT_COLOR.ink, dark),
+            inkMuted: resolveCssToken(rootStyle, '--chart-ink-muted', DEFAULT_COLOR.inkMuted, dark),
+            reference: resolveCssToken(rootStyle, '--chart-reference', DEFAULT_COLOR.reference, dark),
+            grid: resolveCssToken(rootStyle, '--chart-grid', DEFAULT_COLOR.grid, dark),
+            line: resolveCssToken(rootStyle, '--chart-line', DEFAULT_COLOR.line, dark),
+            areaFill: resolveCssToken(rootStyle, '--chart-area-fill', DEFAULT_COLOR.areaFill, dark),
+            compare: resolveCssToken(rootStyle, '--chart-compare', DEFAULT_COLOR.compare, dark),
+            compareUncounted: resolveCssToken(rootStyle, '--chart-compare-uncounted', DEFAULT_COLOR.compareUncounted, dark),
+            surface: resolveCssToken(rootStyle, '--chart-surface', DEFAULT_COLOR.surface, dark),
+            hoverBg: resolveCssToken(rootStyle, '--chart-hover-bg', DEFAULT_COLOR.hoverBg, dark),
+            hoverBorder: resolveCssToken(rootStyle, '--chart-hover-border', DEFAULT_COLOR.hoverBorder, dark),
+            annotBg: resolveCssToken(rootStyle, '--chart-annot-bg', DEFAULT_COLOR.annotBg, dark)
+        };
+    }
+
     // Highest first. A work belongs to the first tier whose min it reaches;
     // counts on the reference lines are cumulative (the 75th-percentile line counts
     // works at the 90th and above too).
     const TIERS = [
-        { min: 90, label: '90.0th percentile and up', color: COLOR.accent, barClass: 'is-top10' },
-        { min: 75, label: '75.0th\u201389.9th percentile', color: COLOR.top25, barClass: 'is-top25' },
-        { min: 50, label: '50.0th\u201374.9th percentile', color: COLOR.top50, barClass: 'is-top50' }
+        { min: 90, label: '90.0th percentile and up', colorKey: 'accent', barClass: 'is-top10' },
+        { min: 75, label: '75.0th\u201389.9th percentile', colorKey: 'top25', barClass: 'is-top25' },
+        { min: 50, label: '50.0th\u201374.9th percentile', colorKey: 'top50', barClass: 'is-top50' }
     ];
     const LIST_PREVIEW = 12;
     const OVERLAP_PX = 7;
@@ -266,6 +362,18 @@
                 clearTimeout(resizeTimer);
                 resizeTimer = setTimeout(onResize, 150);
             });
+        }
+
+        if (window.matchMedia) {
+            const colorSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
+            if (colorSchemeQuery) {
+                const onColorSchemeChange = () => { this.renderChart(); };
+                if (typeof colorSchemeQuery.addEventListener === 'function') {
+                    colorSchemeQuery.addEventListener('change', onColorSchemeChange);
+                } else if (typeof colorSchemeQuery.addListener === 'function') {
+                    colorSchemeQuery.addListener(onColorSchemeChange);
+                }
+            }
         }
     };
 
@@ -601,7 +709,12 @@
         return lines;
     };
 
+    PaperExplorer.prototype._themeColors = function () {
+        return this._theme || readChartTheme();
+    };
+
     PaperExplorer.prototype._dotTrace = function (papers, color, name) {
+        const theme = this._themeColors();
         return {
             type: 'scatter',
             mode: 'markers',
@@ -615,7 +728,7 @@
             marker: {
                 size: this.state.view === 'year' ? 10 : 8,
                 color,
-                line: { color: COLOR.surface, width: 1.5 }
+                line: { color: theme.surface, width: 1.5 }
             },
             showlegend: false
         };
@@ -623,20 +736,22 @@
 
     // One dot trace per tier, bottom half first so higher tiers draw on top.
     PaperExplorer.prototype._tierTraces = function (papers) {
+        const theme = this._themeColors();
         const groups = TIERS.map(() => []);
         const rest = [];
         papers.forEach((p) => {
             const t = tierIndex(p.pct);
             (t < 0 ? rest : groups[t]).push(p);
         });
-        const traces = [this._dotTrace(rest, COLOR.muted, 'Below the 50.0th percentile for its year')];
+        const traces = [this._dotTrace(rest, theme.muted, 'Below the 50.0th percentile for its year')];
         for (let i = TIERS.length - 1; i >= 0; i--) {
-            traces.push(this._dotTrace(groups[i], TIERS[i].color, `${TIERS[i].label} for its year`));
+            traces.push(this._dotTrace(groups[i], theme[TIERS[i].colorKey], `${TIERS[i].label} for its year`));
         }
         return traces;
     };
 
     PaperExplorer.prototype._ringTrace = function () {
+        const theme = this._themeColors();
         const ids = this.state.selectedId ? [this.state.selectedId] : (this.state.group || []);
         const pts = ids.map((id) => this.byId[id])
             .filter((p) => p && this._onChart(p));
@@ -650,25 +765,26 @@
             marker: {
                 size: 22,
                 symbol: 'circle-open',
-                color: COLOR.selected,
-                line: { color: COLOR.selected, width: 2.5 }
+                color: theme.selected,
+                line: { color: theme.selected, width: 2.5 }
             },
             showlegend: false
         };
     };
 
     PaperExplorer.prototype._baseLayout = function () {
+        const theme = this._themeColors();
         return {
-            font: { family: 'Montserrat, sans-serif', size: this.narrow ? 11 : 12, color: COLOR.ink },
+            font: { family: 'Montserrat, sans-serif', size: this.narrow ? 11 : 12, color: theme.ink },
             paper_bgcolor: 'rgba(0,0,0,0)',
             plot_bgcolor: 'rgba(0,0,0,0)',
             margin: { t: this.touch ? 16 : 34, r: this.narrow ? 12 : 24, b: 56, l: this.narrow ? 56 : 64 },
             hovermode: 'closest',
             hoverdistance: 24,
             hoverlabel: {
-                bgcolor: COLOR.surface,
-                bordercolor: '#d6d0de',
-                font: { family: 'Montserrat, sans-serif', size: 12, color: COLOR.ink },
+                bgcolor: theme.hoverBg,
+                bordercolor: theme.hoverBorder,
+                font: { family: 'Montserrat, sans-serif', size: 12, color: theme.ink },
                 align: 'left'
             },
             dragmode: this.touch ? false : 'zoom',
@@ -679,19 +795,21 @@
     };
 
     PaperExplorer.prototype._yAxis = function () {
+        const theme = this._themeColors();
         return {
             title: { text: this.narrow ? 'Percentile for its year' : 'Citation percentile among works from the same year', standoff: 8 },
             range: [0, 100],
             tickvals: [0, 25, 50, 75, 90, 100],
-            gridcolor: COLOR.grid,
+            gridcolor: theme.grid,
             gridwidth: 1,
             zeroline: false,
-            linecolor: '#d6d0de',
+            linecolor: theme.line,
             fixedrange: this.touch
         };
     };
 
     PaperExplorer.prototype._yearFigure = function () {
+        const theme = this._themeColors();
         const papers = this.papers;
         // Axis from the first work on or after the career start.
         const years = this.yearPapers.map((p) => p.year);
@@ -703,10 +821,10 @@
             title: { text: 'Publication year', standoff: 8 },
             range: [minYear - 0.8, maxYear + 0.8],
             tickformat: 'd',
-            gridcolor: COLOR.grid,
+            gridcolor: theme.grid,
             gridwidth: 1,
             zeroline: false,
-            linecolor: '#d6d0de',
+            linecolor: theme.line,
             fixedrange: this.touch
         };
         layout.yaxis = this._yAxis();
@@ -714,15 +832,15 @@
         TIERS.forEach((tier, i) => {
             layout.shapes.push({
                 type: 'line', xref: 'paper', x0: 0, x1: 1, yref: 'y', y0: tier.min, y1: tier.min,
-                line: { color: COLOR.reference, width: 1, dash: 'dash' },
+                line: { color: theme.reference, width: 1, dash: 'dash' },
                 opacity: [1, 0.6, 0.4][i], layer: 'below'
             });
             layout.annotations.push({
                 xref: 'paper', x: 0, xanchor: 'left', yref: 'y', y: tier.min, yanchor: 'bottom',
                 yshift: 1, showarrow: false,
                 text: `${ordinal(tier.min)} percentile${i === 0 ? ' for its year' : ''}: ${countAtLeast(papers, tier.min)} of ${papers.length}`,
-                font: { size: 11, color: COLOR.inkMuted },
-                bgcolor: 'rgba(255,255,255,0.8)', borderpad: 1
+                font: { size: 11, color: theme.inkMuted },
+                bgcolor: theme.annotBg, borderpad: 1
             });
         });
 
@@ -733,6 +851,7 @@
     };
 
     PaperExplorer.prototype._standingDotTraces = function (papers, k) {
+        const theme = this._themeColors();
         const uncounted = [];
         const lowCounted = [];
         const groups = TIERS.map(() => []);
@@ -744,20 +863,21 @@
             const t = tierIndex(p.pct);
             (t < 0 ? lowCounted : groups[t]).push(p);
         });
-        const uncountedTrace = this._dotTrace(uncounted, COLOR.muted, 'Below cutoff τ');
+        const uncountedTrace = this._dotTrace(uncounted, theme.muted, 'Below cutoff τ');
         uncountedTrace.marker.opacity = 0.6;
         const traces = [
             uncountedTrace,
-            this._dotTrace(lowCounted, COLOR.lowCounted, 'Counted (<50th percentile)')
+            this._dotTrace(lowCounted, theme.lowCounted, 'Counted (<50th percentile)')
         ];
         for (let i = TIERS.length - 1; i >= 0; i--) {
-            traces.push(this._dotTrace(groups[i], TIERS[i].color, `${TIERS[i].label} for its year`));
+            traces.push(this._dotTrace(groups[i], theme[TIERS[i].colorKey], `${TIERS[i].label} for its year`));
         }
         return traces;
     };
 
     // Standing curve g(theta) across the 40 citation-percentile classes (Figure 2 of the QSS paper).
     PaperExplorer.prototype._standingFigure = function () {
+        const theme = this._themeColors();
         const g = this.standingCurve;
         const k = this._tauClass();
         const tauPct = k * 2.5;
@@ -780,10 +900,10 @@
             autorange: false,
             automargin: false,
             tickvals: [0, 25, 50, 75, 90, 100],
-            gridcolor: COLOR.grid,
+            gridcolor: theme.grid,
             gridwidth: 1,
             zeroline: false,
-            linecolor: '#d6d0de',
+            linecolor: theme.line,
             fixedrange: this.touch
         };
         layout.yaxis = {
@@ -796,26 +916,26 @@
             autorange: false,
             automargin: false,
             tickvals: [0, 25, 50, 75, 90, 100],
-            gridcolor: COLOR.grid,
+            gridcolor: theme.grid,
             gridwidth: 1,
             zeroline: false,
-            linecolor: '#d6d0de',
+            linecolor: theme.line,
             fixedrange: this.touch
         };
 
         // Fixed shape slots: muted curtain [0, tauPct], vertical cutoff line, and horizontal mean line.
         layout.shapes.push({
             type: 'rect', xref: 'x', x0: 0, x1: tauPct, yref: 'y', y0: 0, y1: 100,
-            fillcolor: COLOR.uncountedFill, line: { width: 0 }, layer: 'below'
+            fillcolor: theme.uncountedFill, line: { width: 0 }, layer: 'below'
         });
         layout.shapes.push({
             type: 'line', xref: 'x', x0: tauPct, x1: tauPct, yref: 'y', y0: 0, y1: 100,
-            line: { color: COLOR.reference, width: k > 0 ? 1.25 : 0, dash: 'dot' }
+            line: { color: theme.reference, width: k > 0 ? 1.25 : 0, dash: 'dot' }
         });
         if (pipTau !== null) {
             layout.shapes.push({
                 type: 'line', xref: 'x', x0: tauPct, x1: 100, yref: 'y', y0: avgHeight, y1: avgHeight,
-                line: { color: COLOR.reference, width: 1.6, dash: 'dash' }
+                line: { color: theme.reference, width: 1.6, dash: 'dash' }
             });
         }
 
@@ -842,13 +962,13 @@
         const traces = [
             {
                 type: 'scatter', mode: 'lines', x: ux, y: uy,
-                line: { color: COLOR.uncountedLine, width: 1.75, shape: 'hv' },
+                line: { color: theme.uncountedLine, width: 1.75, shape: 'hv' },
                 hoverinfo: 'skip', showlegend: false
             },
             {
                 type: 'scatter', mode: 'lines', x: cx, y: cy,
-                fill: 'tozeroy', fillcolor: COLOR.areaFill,
-                line: { color: COLOR.accent, width: 2.2, shape: 'hv' },
+                fill: 'tozeroy', fillcolor: theme.areaFill,
+                line: { color: theme.accent, width: 2.2, shape: 'hv' },
                 hoverinfo: 'skip', showlegend: false
             }
         ];
@@ -862,7 +982,7 @@
                 layout.shapes.push({
                     type: 'line', xref: 'x', x0: tauPct, x1: 100,
                     yref: 'y', y0: 100 * compPipTau, y1: 100 * compPipTau,
-                    line: { color: COLOR.compare, width: 1.4, dash: 'dash' }
+                    line: { color: theme.compare, width: 1.4, dash: 'dash' }
                 });
             }
             const cux = [];
@@ -892,12 +1012,12 @@
             traces.push(
                 {
                     type: 'scatter', mode: 'lines', x: cux, y: cuy,
-                    line: { color: COLOR.compareUncounted, width: 1.6, dash: 'dot', shape: 'hv' },
+                    line: { color: theme.compareUncounted, width: 1.6, dash: 'dot', shape: 'hv' },
                     hoverinfo: 'skip', showlegend: false
                 },
                 {
                     type: 'scatter', mode: 'lines', x: ccx, y: ccy,
-                    line: { color: COLOR.compare, width: 2.3, shape: 'hv' },
+                    line: { color: theme.compare, width: 2.3, shape: 'hv' },
                     hovertext: cHover,
                     hovertemplate: '%{hovertext}<extra></extra>',
                     showlegend: false
@@ -938,6 +1058,7 @@
     };
 
     PaperExplorer.prototype._pipFigure = function () {
+        const theme = this._themeColors();
         const papers = this.papers;
         const curve = this._curve();
         const last = papers[papers.length - 1];
@@ -954,18 +1075,18 @@
             },
             range: [0, 100],
             tickvals: [0, 25, 50, 75, 100],
-            gridcolor: COLOR.grid,
+            gridcolor: theme.grid,
             gridwidth: 1,
             zeroline: false,
-            linecolor: '#d6d0de',
+            linecolor: theme.line,
             fixedrange: this.touch
         };
         layout.yaxis = this._yAxis();
 
         const area = {
             type: 'scatter', mode: 'lines', x: curve.x, y: curve.y,
-            fill: 'tozeroy', fillcolor: COLOR.areaFill,
-            line: { color: COLOR.accent, width: 2, shape: 'vh' },
+            fill: 'tozeroy', fillcolor: theme.areaFill,
+            line: { color: theme.accent, width: 2, shape: 'vh' },
             hoverinfo: 'skip', showlegend: false
         };
 
@@ -973,20 +1094,20 @@
         if (last) {
             layout.shapes.push({
                 type: 'line', xref: 'x', x0: xEnd, x1: xEnd, yref: 'y', y0: 0, y1: last.pct,
-                line: { color: COLOR.reference, width: 1, dash: 'dot' }
+                line: { color: theme.reference, width: 1, dash: 'dot' }
             });
             layout.annotations.push(narrow ? {
                 xref: 'x', x: xEnd, yref: 'paper', y: 0, yanchor: 'bottom', xanchor: 'left', xshift: 3,
                 showarrow: false, text: trim1(xEnd),
-                font: { size: 10, color: COLOR.inkMuted }
+                font: { size: 10, color: theme.inkMuted }
             } : {
                 xref: 'x', x: xEnd, yref: 'y', y: last.pct,
-                showarrow: true, arrowhead: 0, arrowwidth: 1, arrowcolor: COLOR.inkMuted,
+                showarrow: true, arrowhead: 0, arrowwidth: 1, arrowcolor: theme.inkMuted,
                 ax: xEnd > 72 ? -48 : 44, ay: -44,
                 xanchor: xEnd > 72 ? 'right' : 'left', align: 'left',
                 text: `Ends at ${trim1(xEnd)}<br>${plural(papers.length, 'cited publication', 'cited publications')}`,
-                font: { size: 11, color: COLOR.ink },
-                bgcolor: 'rgba(255,255,255,0.85)'
+                font: { size: 11, color: theme.ink },
+                bgcolor: theme.annotBg
             });
         }
 
@@ -996,16 +1117,16 @@
             const about = Math.abs(median.x - 50) < 0.5 ? '' : 'about ';
             layout.shapes.push({
                 type: 'line', xref: 'x', x0: 50, x1: 50, yref: 'y', y0: 0, y1: median.pct,
-                line: { color: COLOR.reference, width: 1, dash: 'dot' }
+                line: { color: theme.reference, width: 1, dash: 'dot' }
             });
             // On narrow screens the finding text above the chart carries this example.
             if (!narrow) layout.annotations.push({
                 xref: 'x', x: median.x, yref: 'y', y: median.pct,
-                showarrow: true, arrowhead: 0, arrowwidth: 1, arrowcolor: COLOR.inkMuted,
+                showarrow: true, arrowhead: 0, arrowwidth: 1, arrowcolor: theme.inkMuted,
                 ax: 36, ay: -86, xanchor: 'left', align: 'left',
                 text: `Median peer: ${about}${median.rank} cited publications<br>Work #${median.rank} here: ${ordinal(median.pct)} percentile for its year`,
-                font: { size: 11, color: COLOR.ink },
-                bgcolor: 'rgba(255,255,255,0.85)'
+                font: { size: 11, color: theme.ink },
+                bgcolor: theme.annotBg
             });
         }
 
@@ -1018,13 +1139,13 @@
                 layout.annotations.push({
                     xref: 'x', x: xEnd * (narrow ? 0.32 : 0.5), yref: 'y',
                     y: narrow ? 10 : Math.max(6, midY * 0.4), showarrow: false, text: label,
-                    font: { size: narrow ? 11 : 12, color: COLOR.reference }
+                    font: { size: narrow ? 11 : 12, color: theme.reference }
                 });
             } else {
                 layout.annotations.push({
                     xref: 'x', x: xEnd, xanchor: 'left', xshift: narrow ? 28 : 8, yref: 'y', y: 6,
                     showarrow: false, text: `\u2190 ${label}`,
-                    font: { size: narrow ? 11 : 12, color: COLOR.reference }
+                    font: { size: narrow ? 11 : 12, color: theme.reference }
                 });
             }
         }
@@ -1036,6 +1157,7 @@
     };
 
     PaperExplorer.prototype.renderChart = function () {
+        this._theme = readChartTheme();
         let fig;
         let ariaLabel;
         if (this.state.view === 'standing' && this.hasStanding) {

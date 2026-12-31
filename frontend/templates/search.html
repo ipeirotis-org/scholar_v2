@@ -2,14 +2,17 @@
 
 {% block title %}Search: {{ q }} -- PiP Score{% endblock %}
 
-{% block head %}
-    <meta name="robots" content="noindex">
-{% endblock %}
-
 {% set live_enabled = gs_live_search or s2_search_fallback %}
 {% set live_name = "Google Scholar" if data_source == "gs" else "beyond our database" %}
 {# Nothing in the index, not even a similar name: look the name up live, once. #}
 {% set auto_live = live_enabled and not live and not results %}
+
+{% block head %}
+    <meta name="robots" content="noindex">
+    {% if auto_live %}
+    <noscript><style nonce="{{ csp_nonce }}">#liveStatus { display: none; } #liveForm { display: block !important; }</style></noscript>
+    {% endif %}
+{% endblock %}
 
 {% block content %}
 <div class="search-page">
@@ -75,7 +78,7 @@
     <div class="search-page-more">
         {% if auto_live %}
         <p id="liveStatus" class="text-muted" role="status">
-            <span class="spinner-border spinner-border-sm text-primary mr-2" aria-hidden="true"></span>
+            <progress class="loading-spinner loading-spinner-sm mr-2" aria-hidden="true"></progress>
             Not in our database. Searching {{ live_name }}…
         </p>
         {% elif not results %}
@@ -112,6 +115,5 @@
     // The lookup is a POST so that crawlers following links never start one.
     document.getElementById("liveForm").submit();
 </script>
-<noscript><style>#liveStatus { display: none; } #liveForm { display: block !important; }</style></noscript>
 {% endif %}
 {% endblock %}

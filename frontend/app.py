@@ -92,11 +92,11 @@ def create_app(config=None):
         response.headers["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"
         response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
         response.headers["Content-Security-Policy"] = (
-            "frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+            f"script-src 'nonce-{nonce}' 'strict-dynamic' 'report-sample'; "
+            "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
         )
         response.headers["Content-Security-Policy-Report-Only"] = (
-            f"script-src 'nonce-{nonce}' 'strict-dynamic' 'report-sample'; "
-            "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+            "require-trusted-types-for 'script';"
         )
         response.vary.update(("Sec-Fetch-Dest", "Sec-Fetch-Mode", "Sec-Fetch-Site"))
         if (

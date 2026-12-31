@@ -154,7 +154,7 @@
                 "toggle",
                 (event) => {
                     const target = event.target;
-                    if (!(target instanceof HTMLElement) || !target.id) return;
+                    if (!(target instanceof HTMLElement) || !target.id || !target.hasAttribute("popover")) return;
                     const isOpen = event.newState === "open";
                     syncExpanded(target, isOpen);
                     if (!isOpen) {
