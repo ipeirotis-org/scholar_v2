@@ -674,10 +674,19 @@ if (typeof document.querySelector === 'function') {
     }
     if (typeof window.addEventListener === 'function') {
         var wasConfOpen = false;
+        var wasTauOpen = false;
+        var tauDetails = document.getElementById('tauControls');
+        var tauSlider = document.getElementById('tauSlider');
         window.addEventListener('beforeprint', function () {
             if (confDetails) {
                 wasConfOpen = confDetails.open;
                 confDetails.open = true;
+            }
+            if (tauDetails) {
+                wasTauOpen = tauDetails.open;
+                if (tauSlider && Math.abs(parseFloat(tauSlider.value) - 0.5) > 1e-6) {
+                    tauDetails.open = true;
+                }
             }
             var chart = document.getElementById('paperChart');
             if (chart && window.Plotly && window.Plotly.Plots) {
@@ -687,6 +696,9 @@ if (typeof document.querySelector === 'function') {
         window.addEventListener('afterprint', function () {
             if (confDetails && !wasConfOpen) {
                 confDetails.open = false;
+            }
+            if (tauDetails && !wasTauOpen) {
+                tauDetails.open = false;
             }
             var chart = document.getElementById('paperChart');
             if (chart && window.Plotly && window.Plotly.Plots) {
