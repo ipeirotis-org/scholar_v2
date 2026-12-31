@@ -2700,3 +2700,144 @@ footer a:focus-visible {
         border: 1px solid CanvasText;
     }
 }
+
+/* ------------------------------------------------------------------
+   Print / PDF Committee Summary View
+   ------------------------------------------------------------------ */
+
+.print-only {
+    display: none;
+}
+
+.field-footer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 1.5rem;
+}
+
+@media print {
+    @page {
+        margin: 0.55in;
+    }
+
+    * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+
+    body {
+        background: #ffffff !important;
+        color: #1c1922 !important;
+        font-size: 10.5pt;
+    }
+
+    header > nav,
+    footer[role="contentinfo"],
+    .push,
+    .refresh-note,
+    .standing-field-link,
+    .field-picker,
+    .compare-search-row,
+    .compare-clear,
+    .tau-slider,
+    .tau-presets,
+    .explore-details:not([open]),
+    .explore-details > summary,
+    .explore-formal,
+    .view-toggle,
+    .paper-panel,
+    .paper-list-wrap,
+    .results-footer,
+    .field-footer-actions,
+    .btn {
+        display: none !important;
+    }
+
+    .tau-controls {
+        border: 0;
+        padding: 0;
+        background: transparent;
+    }
+
+    .compare-bar {
+        margin: 0 0 0.5rem 0;
+    }
+
+    .compare-active {
+        margin-top: 0;
+    }
+
+    .print-only {
+        display: block !important;
+    }
+
+    .print-summary-banner {
+        display: flex !important;
+        justify-content: space-between;
+        align-items: baseline;
+        padding-bottom: 0.45rem;
+        margin-bottom: 0.9rem;
+        border-bottom: 2px solid var(--nyu-violet);
+        font-size: 0.82rem;
+    }
+
+    .print-brand {
+        font-weight: 700;
+        color: var(--nyu-deep-violet);
+        letter-spacing: 0.02em;
+    }
+
+    .print-meta {
+        color: var(--text-muted);
+    }
+
+    .print-summary-footer {
+        margin-top: 1rem;
+        padding-top: 0.6rem;
+        border-top: 1px solid var(--hairline);
+        font-size: 0.78rem;
+        color: var(--text-muted);
+    }
+
+    .results-page.container {
+        max-width: 100% !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    .standing.card,
+    .explore.card,
+    .explore {
+        box-shadow: none !important;
+        border: 1px solid #d9d6df !important;
+        break-inside: avoid;
+        page-break-inside: avoid;
+        margin-bottom: 1rem !important;
+    }
+
+    .results-page .col-lg-8 {
+        flex: 0 0 100% !important;
+        max-width: 100% !important;
+    }
+
+    .results-page .col-lg-4 {
+        display: none !important;
+    }
+
+    .paper-chart {
+        width: 100% !important;
+    }
+
+    .confidence-details > summary > span:first-child::before {
+        display: none;
+    }
+
+    a {
+        color: inherit !important;
+        text-decoration: none !important;
+    }
+}

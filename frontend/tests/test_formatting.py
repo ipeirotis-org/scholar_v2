@@ -429,3 +429,22 @@ def test_build_confidence_low_below_benchmark_or_multiple_caveats():
     assert conf_messy["warn_count"] >= 2
     assert any("lack titles" in s["detail"] for s in conf_messy["signals"])
 
+
+def test_venue_field_source_in_comparison_and_confidence():
+    from datetime import datetime, timezone
+    from frontend.formatting import build_confidence
+
+    now = datetime(2026, 12, 30, 12, 0, tzinfo=timezone.utc)
+    stats = dict(
+        MILANFAR,
+        **dict(FIELDS, field_group="Computer Science", field_source="venues"),
+        email_domain="nyu.edu",
+        last_updated="2026-12-20T00:00:00+00:00",
+    )
+    fc = field_comparison(stats)
+    assert fc["own"] == "Computer Science"
+    assert fc["own_from_venues"] is True
+    assert fc["own_from_coauthors"] is False
+    conf = build_confidence(stats, None, data_source="gs", now=now)
+    assert any("inferred from publication venues" in s["detail"] for s in conf["signals"])
+

@@ -181,6 +181,7 @@ def field_comparison(stats, requested=None):
         "choices": choices,
         "own": own,
         "own_from_coauthors": _text(stats.get("field_source")) == "coauthors",
+        "own_from_venues": _text(stats.get("field_source")) == "venues",
         "selected": selected,
         "current": by_name.get(selected),
     }
@@ -489,11 +490,13 @@ def build_confidence(stats, pub_stats=None, data_source="gs", now=None, selected
         if target and target_row:
             peers = int(_number(target_row.get("peer_count")) or 0)
             cohort = _career_window(target_row.get("cohort_start"), target_row.get("cohort_end"))
-            src = (
-                " (inferred from co-authors)"
-                if target == own and _text(stats.get("field_source")) == "coauthors"
-                else ""
-            )
+            field_src = _text(stats.get("field_source")) if target == own else None
+            if field_src == "coauthors":
+                src = " (inferred from co-authors)"
+            elif field_src == "venues":
+                src = " (inferred from publication venues)"
+            else:
+                src = ""
             if peers >= 100:
                 signals.append({
                     "status": "good",

@@ -235,7 +235,7 @@ via a managed scraping API instead of `scholarly`. Vendor evaluation: [docs/goog
     first listed; 14,333 profiles (88%). `author_coauthor_fields` (table, weekly) adds 706 more from profiled
     co-authors (≥2 with a group, top group holds a majority): 93% in all. A random sample of 80 had 3 errors, all
     fixed by rule changes
-    - [ ] Venues for the remaining 7% (1,175 profiles; their median overall PiP percentile is 0.33)
+    - [x] Venues for the remaining ~7.8% (2026-12-30): `author_venue_fields.sql` learns field-pure venues (>=5 interest-labeled authors, >=65% single field, excluding general-science/preprint venues) and assigns unassigned authors with >=2 matched works and a strict majority (`field_source = 'venues'`). Validated at 89.3% held-out exact-match accuracy against co-author labels, classifying 80.1% (1,117/1,394) of unassigned profiles and lifting overall field coverage to 98.4%.
   - [x] Display (2026-11-03): an author field page, `/field?author_id=...&field=...`, ranks the PiP-AUC score and
     the four conventional metrics among active authors in one field group whose career started within ±2 years,
     widened (3, 4, 5, 7, 10) until ≥100 (`dist_pip_auc_scores_field`); fields with under 30 peers are disabled.
