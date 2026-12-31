@@ -9,7 +9,7 @@
     <div class="cite-bibtex">
         <button type="button" class="btn btn-outline-secondary btn-sm cite-copy" data-copy-target="citeBibtex"
                 data-copy-done="BibTeX copied">Copy BibTeX</button>
-        <pre id="citeBibtex"><code>@misc{ipeirotis2026pip,
+        <pre id="citeBibtex" tabindex="0" role="region" aria-label="BibTeX citation"><code>@misc{ipeirotis2026pip,
   author        = {Ipeirotis, Panos and Tian, Sen},
   title         = {Percentile in Percentile: Evaluating Scholars Across Career Stages},
   year          = {2026},
@@ -18,18 +18,34 @@
   doi           = {10.48550/arXiv.2103.16025},
   url           = {https://arxiv.org/abs/2103.16025}
 }</code></pre>
+        <span class="visually-hidden cite-copy-status" role="status"></span>
     </div>
 </div>
-<script>
+<script nonce="{{ csp_nonce }}">
 document.querySelectorAll(".cite-copy").forEach(function (button) {
     button.addEventListener("click", function () {
         var target = document.getElementById(button.getAttribute("data-copy-target"));
-        if (!target || !navigator.clipboard) { return; }
+        if (!target) { return; }
+        var statusEl = button.parentNode && button.parentNode.querySelector(".cite-copy-status");
         var label = button.textContent;
-        navigator.clipboard.writeText(target.textContent).then(function () {
-            button.textContent = button.getAttribute("data-copy-done");
+        var doneLabel = button.getAttribute("data-copy-done") || "BibTeX copied";
+        function finish(ok) {
+            var msg = ok ? doneLabel : "Could not copy automatically. Press Ctrl+C to copy.";
+            button.textContent = ok ? doneLabel : "Press Ctrl+C to copy";
+            if (statusEl) {
+                statusEl.textContent = "";
+                statusEl.textContent = msg;
+            }
             setTimeout(function () { button.textContent = label; }, 2500);
-        });
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(target.textContent).then(
+                function () { finish(true); },
+                function () { finish(false); }
+            );
+        } else {
+            finish(false);
+        }
     });
 });
 </script>

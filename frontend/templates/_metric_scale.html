@@ -19,9 +19,10 @@
     </div>
     {% for m in rows %}
     <div class="metric-row" role="row">
-        <span class="metric-label" role="rowheader">
-            <span class="metrics-explanation" data-toggle="tooltip" title="{{ m.help }}">{{ m.label }}</span>
-        </span>
+        <div class="metric-label" role="rowheader">
+            <button type="button" class="metrics-explanation" interestfor="metric-tip-{{ loop.index }}" popovertarget="metric-tip-{{ loop.index }}" popovertargetaction="show" aria-expanded="false">{{ m.label }}</button>
+            <div id="metric-tip-{{ loop.index }}" class="metric-tooltip" popover="hint" role="tooltip">{{ m.help }}</div>
+        </div>
         <span class="metric-value" role="cell">{{ "{:,}".format(m.value) }}</span>
         <span class="metric-track" role="cell" aria-label="{{ m.ordinal }} percentile">
             <span class="metric-bar" style="width: {{ m.position }}%"></span>

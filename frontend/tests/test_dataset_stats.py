@@ -141,7 +141,7 @@ def test_data_page_renders_gs_dashboard_above_export(make_client):
     assert "stanford.edu" in html
     assert "nyu.edu" in html
     assert "dataset_dashboard.js" in html
-    assert "plotly-2.35.2.min.js" in html
+    assert "plotly-basic-2.35.2.min.js" in html
 
 
 def test_data_page_degrades_gracefully_without_stats(make_client):

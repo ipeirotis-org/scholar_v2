@@ -5,7 +5,7 @@
 
 {% block content %}
 <section class="container mt-4">
-    <h2>Featured Authors</h2>
+    <h1 class="h2">Featured Authors</h1>
     <p>
         Researchers with a Google Scholar profile on PiP Score, ranked by how often their English
         Wikipedia article was read over the last 60 days. The list leaves out deceased researchers
@@ -21,5 +21,30 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/author_rows.js') }}"></script>
+<script src="{{ url_for('static', filename='js/author_rows.js') }}" nonce="{{ csp_nonce }}" defer></script>
+<script type="speculationrules" nonce="{{ csp_nonce }}">
+{
+  "prefetch": [
+    {
+      "where": {
+        "and": [
+          {
+            "or": [
+              { "href_matches": "/featured" },
+              { "href_matches": "/data" },
+              { "href_matches": "/help" }
+            ]
+          },
+          { "not": { "href_matches": "/admin" } },
+          { "not": { "href_matches": "/admin/*" } },
+          { "not": { "href_matches": "/api/*" } },
+          { "not": { "href_matches": "/download*" } },
+          { "not": { "href_matches": "/results*" } }
+        ]
+      },
+      "eagerness": "moderate"
+    }
+  ]
+}
+</script>
 {% endblock %}

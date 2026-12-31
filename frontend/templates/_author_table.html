@@ -79,6 +79,7 @@
         {% endfor %}
     </tbody>
 </table>
+<p class="visually-hidden" id="{{ table_id }}SortStatus" role="status"></p>
 {% if initial and authors|length > initial %}
 <p class="text-right">
     <button type="button" class="btn btn-link p-0 author-table-toggle"
