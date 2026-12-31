@@ -2742,7 +2742,8 @@ footer a:focus-visible {
     .field-picker,
     .compare-search-row,
     .compare-clear,
-    .tau-controls,
+    .tau-slider,
+    .tau-presets,
     .explore-details,
     .view-toggle,
     .paper-panel,
@@ -2751,6 +2752,12 @@ footer a:focus-visible {
     .field-footer-actions,
     .btn {
         display: none !important;
+    }
+
+    .tau-controls {
+        border: 0;
+        padding: 0;
+        background: transparent;
     }
 
     .compare-bar {
