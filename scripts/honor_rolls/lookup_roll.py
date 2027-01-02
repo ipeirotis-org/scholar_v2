@@ -21,7 +21,9 @@ The roll's *_resolved.csv is updated in place: an accepted profile gets match_so
 "lookup"; a name searched without a certain match gets a note "searched <date>: ...", so it is not paid for
 again (--again judges every searched name anew, from the cache while it lasts). A row whose hand review left
 it without an ID (the candidates known then were namesakes) is searched too: its note is kept, and an ID the
-note names is never proposed again. An ID that another row of the roll holds under a different name is not
+note names is never proposed again. The same goes for a row whose ID turned out to have no profile behind
+it (the crawl failed with "profile not found", gs_data.retired_profiles): each run clears such IDs, marks
+the rows "gone" and searches the names. An ID that another row of the roll holds under a different name is not
 accepted either: a profile belongs to one person. A row changes only once its own search has come back, so
 --limit and a failed search leave the other rows as they were. Raw results are cached in --cache, so a name
 on several rolls is searched once. Then run queue_roll.py as usual.
@@ -60,6 +62,8 @@ PAPERS_AMONG_NAMESAKES = 4
 PAPERS_ELSEWHERE = 3
 SEARCHED = "searched "  # in a note: the name was looked up on this date, do not pay for it again
 HAND_PREFIX = "hand review of the known candidates: "
+# A row whose earlier ID has no profile behind it any more (review "gone"); its note starts with this.
+GONE = "no profile any more: "
 GS_ID_IN_NOTE = re.compile(r"(?<![\w-])[\w-]{7}AAAAJ(?![\w-])")
 LOOKUP_FIELDS = ["name", "affiliation", "confidence", "scholar_id", "match_name", "kind", "match_affiliation",
                  "email_domain", "cited_by", "field_papers", "known_as", "other_candidates"]
@@ -201,6 +205,31 @@ def lookup_confidence(ranked, surname_count, roll_names_institution):
     return confidence([in_words], surname_count, roll_names_institution)
 
 
+def retired_ids():
+    """Scholar IDs whose profile Google Scholar no longer serves: the crawler's latest try found none
+    (gs_data.retired_profiles)."""
+    env = {k: v for k, v in os.environ.items() if k != "CLOUDSDK_AUTH_ACCESS_TOKEN"}
+    out = subprocess.run(["bq", f"--project_id={PROJECT}", "query", "--use_legacy_sql=false", "--format=csv",
+                          "--max_rows=1000000", f"SELECT scholar_id FROM `{PROJECT}.gs_data.retired_profiles`"],
+                         check=True, capture_output=True, text=True, env=env).stdout
+    return set(out[out.find("scholar_id"):].split()[1:])
+
+
+def mark_gone(rows, retired, today):
+    """Rows whose Scholar ID has no profile any more (IDs on Wikidata and in co-author lists go stale: 24
+    of the 1,261 queued on 2027-01-02) lose the ID and get review "gone", with the ID in the note, so the
+    name is searched and the old ID is not proposed again. Returns how many rows changed."""
+    changed = 0
+    for r in rows:
+        if r["scholar_id"] and r["scholar_id"] in retired:
+            earlier = f"; earlier note: {r['note']}" if r.get("note") else ""
+            r.update(note=f"{GONE}{r['scholar_id']} (from {r.get('match_source') or 'an earlier match'}), "
+                          f"checked {today}{earlier}",
+                     scholar_id="", match_source="", review="gone")
+            changed += 1
+    return changed
+
+
 def to_look_up(rows, again=False, limit=None):
     """The rows to search: living people without a Scholar ID who were not searched before. With `again`,
     also those searched before, with or without a match. Nothing changes here: a row keeps what it has
@@ -220,17 +249,19 @@ def without_lookup(row):
         return
     note = row.get("note", "")
     by_hand = note.startswith(HAND_PREFIX)
-    row.update(scholar_id="", match_source="", review="hand" if by_hand else "",
+    row.update(scholar_id="", match_source="",
+               review="hand" if by_hand else "gone" if note.startswith(GONE) else "",
                note=note[len(HAND_PREFIX):] if by_hand else note)
 
 
 def judge(row, found, rows, keywords, paper_keywords, surname_count, today):
     """Decide one row from what its search returned, and update it. Returns (confidence, ranked)."""
     without_lookup(row)
-    # A row without an ID that carries a hand review: the candidates known then were rejected. It is
-    # searched like the others, its note is kept, and an ID that the note names is not proposed again.
-    by_hand = row.get("review") == "hand"
-    earlier = row.get("note", "").split(f" | {SEARCHED}")[0] if by_hand else ""
+    # A row without an ID that carries a hand review, or whose earlier ID is gone: the candidates known
+    # then were rejected. It is searched like the others, its note is kept, and an ID that the note names
+    # is not proposed again.
+    by_hand, gone = row.get("review") == "hand", row.get("review") == "gone"
+    earlier = row.get("note", "").split(f" | {SEARCHED}")[0] if by_hand or gone else ""
     rejected = set(GS_ID_IN_NOTE.findall(earlier))
     ranked = [c for c in rank(row, found, keywords, paper_keywords) if c["scholar_id"] not in rejected]
     level = lookup_confidence(ranked, surname_count, bool(institution_words(row)))
@@ -245,11 +276,11 @@ def judge(row, found, rows, keywords, paper_keywords, surname_count, today):
             level = "review"
     if level == "high":
         row.update(scholar_id=ranked[0]["scholar_id"], match_source="gs_search", review="lookup",
-                   note=HAND_PREFIX + earlier if by_hand else "")
+                   note=HAND_PREFIX + earlier if by_hand else earlier)
     else:
         outcome = (f"{SEARCHED}{today}: {len(ranked)} candidates, none certain" if ranked
                    else f"{SEARCHED}{today}: no profile found")
-        row["note"] = f"{earlier} | {outcome}" if by_hand else outcome
+        row["note"] = f"{earlier} | {outcome}" if earlier else outcome
     return level, ranked
 
 
@@ -276,10 +307,13 @@ def main():
     if not keywords or not paper_keywords:
         raise SystemExit(f"no field words for {honor!r}: add it to keywords.json or pass --keywords and "
                          "--paper-keywords")
+    gone = mark_gone(rows, retired_ids(), datetime.date.today().isoformat())
+    if gone:
+        print(f"{gone} rows held an ID with no profile behind it any more: cleared, the names are searched")
     todo = to_look_up(rows, args.again, args.limit)
     cached = sum(os.path.exists(cache_path(args.cache, query_for(r["name"]))) for r in todo)
     print(f"{len(todo)} names to look up, {cached} already in the cache: up to {len(todo) - cached} paid searches")
-    if args.dry_run or not todo:
+    if args.dry_run or not (todo or gone):
         return
 
     key = api_key()

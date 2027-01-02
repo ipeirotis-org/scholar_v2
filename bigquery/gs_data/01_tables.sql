@@ -98,7 +98,8 @@ CREATE TABLE IF NOT EXISTS `scholar-version2.gs_data.honor_rolls` (
   affiliation STRING,           -- as printed by the society, when given
   scholar_id STRING,
   match_source STRING,          -- where the ID came from: profiled | wikidata | coauthor | gs_search
-  review STRING,                -- hand | auto (match_roll.py's high confidence)
+  review STRING,                -- hand | auto (match_roll.py's high confidence) | lookup (lookup_roll.py)
+                                --   | gone (the ID known before has no profile any more)
   note STRING,
   source_url STRING,
   loaded_at TIMESTAMP NOT NULL

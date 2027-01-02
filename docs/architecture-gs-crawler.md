@@ -214,8 +214,10 @@ fellows of the learned societies wait behind them. Two routes move them forward 
   `gs_data.refresh_queue`, which a refresh run serves first. Names the system has never seen are looked up
   on Google Scholar (`lookup_roll.py`, one paid search a name) and accepted only when the papers listed
   under the profile are in the society's field, or its institution agrees. 17 rolls, 3,125 names
-  (2027-01-02): 1,718 living people tied to a GS ID (727 of them through the lookup, 1,612 searches), of
-  whom 564 were profiled and 1,139 queued; 778 living names have no profile that could be found.
+  (2027-01-02): 1,701 living people tied to a GS ID (737 of them through the lookup, 1,641 searches), of
+  whom 564 were profiled when the rolls were loaded and 1,692 by the end of that day; 796 living names have
+  no profile that could be found. An ID whose crawl fails with "profile not found" is cleared from the roll
+  at the next run of `lookup_roll.py` and the name searched again (`review` = `gone`).
 
 **Registry, full rosters, coverage ledger (2027-01-02).** Bringing in the fellows with a known GS ID is
 not enough to trust a comparison with "the fellows": the ones nobody has tied to a profile are the senior
