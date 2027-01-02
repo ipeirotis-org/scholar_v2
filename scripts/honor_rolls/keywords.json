@@ -1,0 +1,64 @@
+{
+  "_comment": "Field words per honor, matched as substrings of lowercase text, so a stem covers its forms ('econom': economics, economist). 'keywords' are looked for in a candidate's affiliation or description (match_roll.py, lookup_roll.py); 'paper_keywords' in the titles and journals of the papers a Google Scholar search lists under a profile (lookup_roll.py). An honor can point to another's entry with 'same_as'.",
+  "informs_fellow": {
+    "keywords": "operations,optimization,industrial,supply chain,stochastic,decision,logistics,simulation,queue,scheduling,revenue management,management science,inventory,combinatorial,applied probability,transportation",
+    "paper_keywords": "operations research,management science,optimization,programming,stochastic,queue,inventory,supply chain,scheduling,logistics,simulation,decision,transportation,markov,revenue management,pricing,heuristic,production,forecasting,reliability,manufacturing,mathematics of operations,informs,marketing science,information systems,network flow,game,auction,routing,combinatorial"
+  },
+  "aom_fellow": {
+    "keywords": "management,organization,business,strategy,strategic,entrepreneur,leadership,human resource,psycholog,sociolog,innovation",
+    "paper_keywords": "academy of management,strategic management,administrative science,organization,journal of management,applied psychology,entrepreneur,leadership,human resource,personnel,firm,corporate,business,team,job,employee,career,managerial,institutional,alliance,innovation,work"
+  },
+  "ais_fellow": {
+    "keywords": "information systems,information system,information technology,management,business,digital,e-commerce,informatics,computer",
+    "paper_keywords": "information systems,information system,mis quarterly,information technology,information & management,electronic commerce,e-commerce,decision support,knowledge management,software,digital,internet,database,outsourcing,technology acceptance"
+  },
+  "ais_leo_award": {
+    "same_as": "ais_fellow"
+  },
+  "aib_fellow": {
+    "keywords": "international business,management,business,strategy,strategic,multinational,marketing,economi,globalization",
+    "paper_keywords": "international business,multinational,foreign direct investment,internationalization,global,cross-cultural,export,joint venture,emerging market,strategic management,academy of management,subsidiar,international marketing,firm,culture,world business,international management"
+  },
+  "dsi_fellow": {
+    "keywords": "operations,management,decision,supply chain,business,information systems,quality,production,logistics,statistic",
+    "paper_keywords": "decision sciences,operations management,supply chain,production,management science,inventory,quality,manufacturing,decision,information systems,forecasting,scheduling,logistics,mis quarterly,omega,service,purchasing,business"
+  },
+  "accounting_hall_of_fame_member": {
+    "keywords": "accounting,audit,financ,business,taxation",
+    "paper_keywords": "accounting,audit,earnings,financial reporting,disclosure,tax,accountancy,cost,accrual,analyst,budget"
+  },
+  "aaa_outstanding_educator": {
+    "same_as": "accounting_hall_of_fame_member"
+  },
+  "ama_fellow": {
+    "keywords": "marketing,consumer,business,management,psycholog,advertis,brand",
+    "paper_keywords": "marketing,consumer,brand,advertising,retailing,customer,choice,pricing,sales,product"
+  },
+  "acr_fellow": {
+    "same_as": "ama_fellow"
+  },
+  "isms_fellow": {
+    "same_as": "ama_fellow"
+  },
+  "afa_fellow": {
+    "keywords": "financ,econom,business,bank,asset pricing,investment,accounting",
+    "paper_keywords": "finance,financial,asset,stock,market,capital,bank,investment,portfolio,risk,corporate,returns,option,pricing,liquidity,econom"
+  },
+  "fma_fellow": {
+    "same_as": "afa_fellow"
+  },
+  "poms_fellow": {
+    "keywords": "operations,supply chain,management,logistics,manufactur,optimization,industrial,business,decision,inventory",
+    "paper_keywords": "operations management,production,supply chain,inventory,manufacturing,management science,operations research,service,scheduling,logistics,capacity,queue,sourcing,procurement,pricing"
+  },
+  "msom_distinguished_fellow": {
+    "same_as": "poms_fellow"
+  },
+  "econometric_society_fellow": {
+    "keywords": "econom,financ,econometric,game theory,business,public policy,statistic",
+    "paper_keywords": "econom,equilibri,monetary,auction,welfare,wage,labor market,labour market,unemployment,inflation,game theor,games,bargaining,incentive,mechanism design,utility,market,international trade,income,inequality,financ,tax,bank,asset pric,preferences,contract,price,pricing,business cycle,estimat,identification,regression,time series,nonparametric,instrumental variable,panel data"
+  },
+  "aea_distinguished_fellow": {
+    "same_as": "econometric_society_fellow"
+  }
+}

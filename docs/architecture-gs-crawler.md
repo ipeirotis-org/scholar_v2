@@ -55,7 +55,7 @@ scripts/honor_rolls/ (by hand) ──► gs_data.honor_rolls + gs_data.refresh_q
 | `gs_crawler/export.py` | The public CSV behind the app's `/data` page: one row per profiled author (metrics, their percentiles, PiP and PiP-AUC) from `ranked_author_current` and `ranked_author_pip_scores_current`. Rewritten in the weekly materialize run; the replaced copy goes to `archive/`; a result under `EXPORT_MIN_ROWS` is not published |
 | `gs_crawler/cache_invalidate.py` | Marks cached author profiles stale after crawls and percentile rebuilds by deleting their `v3_author_freshness` document: the frontend keeps serving the stored profile and enqueues a refresh on the next view. Deletes all four `v3_author_*` documents only for profiles that are gone (`purge=True`) and in the one-off schema migration (`invalidate_missing_pip`) |
 | `gs_crawler/main.py` | Job entry point: `CRAWL_MODE=refresh \| authors \| percentiles \| materialize \| deploy \| wikidata \| honors \| featured \| dataset_stats \| export \| invalidate_legacy_pip` |
-| `scripts/honor_rolls/` | Society rolls Wikidata does not record (INFORMS, Academy of Management, AIS, AFA and others): read the society's page, match names to known GS IDs, load `gs_data.honor_rolls`, queue the unprofiled people. Run by hand; see its README |
+| `scripts/honor_rolls/` | Society rolls Wikidata does not record (INFORMS, Academy of Management, AIS, AFA and others): read the society's page, match names to known GS IDs, look the rest up on Google Scholar, load `gs_data.honor_rolls`, queue the unprofiled people. Run by hand; see its README |
 | `bigquery/gs_data/` | Snapshot tables, latest views (`authors_latest` leaves out `retired_profiles`: profiles Google Scholar no longer serves), one-off legacy seed |
 | `bigquery/gs_statistics/` | GS versions of the non-temporal analytics views, PiP peer-standing tables (`dist_pip_thresholds`, `dist_pip_scores`, `pip_standing_json`), field groups (`author_*fields`), and field-relative percentiles (`dist_pip_auc_scores_field`; `field_*` columns on `ranked_author_pip_scores_current` and `ranked_author_current`) |
 
@@ -203,8 +203,11 @@ fellows of the learned societies wait behind them. Two routes move them forward 
   fellowships: no INFORMS, Academy of Management, AIS, AFA or POMS honor has even 5 holders with a GS ID.
   Those rolls are read from the societies' pages, matched by name to GS IDs already known (profiles,
   Wikidata, co-author lists) and loaded into `gs_data.honor_rolls`; unprofiled people with an ID go into
-  `gs_data.refresh_queue`, which a refresh run serves first. 17 rolls, 3,125 names: 369 living people
-  already profiled, 658 queued, 1,603 still without a GS ID (a paid name lookup each; not built).
+  `gs_data.refresh_queue`, which a refresh run serves first. Names the system has never seen are looked up
+  on Google Scholar (`lookup_roll.py`, one paid search a name) and accepted only when the papers listed
+  under the profile are in the society's field, or its institution agrees. 17 rolls, 3,125 names
+  (2027-01-02): 1,717 living people tied to a GS ID (727 of them through the lookup, 1,612 searches), of
+  whom 564 were profiled and 1,139 queued; 777 living names have no profile that could be found.
 
 ## Budget (SerpApi Big Data plan, $275/month, 30,000 searches/month, since 2027-01-02)
 
@@ -215,8 +218,8 @@ fellows of the learned societies wait behind them. Two routes move them forward 
   2026-12-29 the account and crawler moved to steady-state Production ($150/month, 15,000 searches/month):
   one run a day of up to 450 searches, `NEW_AUTHOR_SHARE=0.25`, `COAUTHOR_NEW_SHARE=0.5`.
 - **Honor-holder catch-up (since 2027-01-02).** Back on Big Data to bring in the society fellows and academy
-  members ("Honor holders" above): 658 queued from society rolls and 9,536 from Wikidata, about 35,000
-  searches, some two months. Return to the Production settings when the unprofiled honor holders run out;
+  members ("Honor holders" above): 1,261 queued from society rolls and 9,536 from Wikidata, about 37,000
+  searches, a little over two months. Return to the Production settings when the unprofiled honor holders run out;
   after that the larger new-author share would go to Wikidata's most-viewed people instead.
 - **Refresh:** two runs a day (`gs-daily-refresh`, `17 4,16 * * *` UTC) of up to `MAX_SEARCHES_PER_RUN=480`
   (~29,000 searches/month), leaving `SERPAPI_SEARCH_RESERVE=1000` for on-demand lookups until the plan renews

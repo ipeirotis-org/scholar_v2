@@ -274,9 +274,11 @@ Ranked views default to `active_authors` for user-facing percentiles.
   authors. `gs_data.wikidata_honors` (82 honors from Wikidata, ~13K people with a GS ID, reloaded in the monthly
   `wikidata` run) puts its holders first in the scheduler's Wikidata tier. Business-school societies are almost
   absent from Wikidata, so their rolls (INFORMS, Econometric Society, Academy of Management, AIS, AFA and 12 more)
-  are read from the societies' pages with `scripts/honor_rolls/`, stored in `gs_data.honor_rolls` (`scholar_id`
-  NULL until a name is tied to a profile), and the unprofiled people with a known ID go into
-  `gs_data.refresh_queue`. See `scripts/honor_rolls/README.md`.
+  are read from the societies' pages with `scripts/honor_rolls/`, matched by name to GS IDs already known and,
+  for the rest, looked up on Google Scholar (one paid search a name, accepted only on papers in the society's
+  field or a matching institution). They are stored in `gs_data.honor_rolls` (`scholar_id` NULL when no profile
+  was found), and the unprofiled people with an ID go into `gs_data.refresh_queue` (1,261 queued on 2027-01-02).
+  See `scripts/honor_rolls/README.md`.
 - **Task idempotency**: Cloud Tasks deduplicates naturally (AlreadyExists is caught gracefully)
 - **BigQuery schema**: S2 data stored in native tables; legacy `scholar_raw_data` stored as `{document_id, timestamp, data}` where `data` is a JSON string
 - **Author IDs**: Google Scholar user IDs (12 chars, e.g., `PA9La6oAAAAJ`) in GS mode; S2 numeric IDs (e.g., `2942126`) only when `DATA_SOURCE=s2`

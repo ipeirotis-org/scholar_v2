@@ -22,16 +22,19 @@ A name alone is not enough: of 241 INFORMS Fellows with a candidate (2027-01-02)
   none    no candidate: needs a lookup (a Scholar search through SerpApi, one paid search per name)
 
 Usage:
-  python3 scripts/honor_rolls/match_roll.py data/informs_fellows.csv --honor informs_fellow \
-      --keywords "operations,optimization,industrial,supply chain,stochastic,decision,logistics,simulation"
+  python3 scripts/honor_rolls/match_roll.py data/informs_fellows.csv --honor informs_fellow
+  (field words from keywords.json by honor, or --keywords "operations,optimization,...")
   -> data/informs_fellows_candidates.csv   every name with its candidates, for review (not committed)
   -> data/informs_fellows_resolved.csv     with --honor: the roll plus the high-confidence IDs (review "auto");
-                                           rows already reviewed by hand (review "hand") are kept as they are
+                                           rows reviewed by hand (review "hand") or found by lookup_roll.py
+                                           (review "lookup") are kept as they are, and so is the note of a
+                                           name already searched without a match
   Pools are cached in --pools (default /tmp/honor_roll_pools); delete the directory to refresh them.
 """
 import argparse
 import collections
 import csv
+import json
 import os
 import re
 import subprocess
@@ -75,6 +78,16 @@ GENERIC = {"professor", "university", "department", "school", "engineering", "sy
            "technology", "chair", "emeritus", "college", "business", "state", "national", "center", "centre"}
 
 
+def field_keywords(honor, kind="keywords"):
+    """The field words saved for an honor in keywords.json ('keywords' or 'paper_keywords'), or []."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "keywords.json")
+    with open(path, encoding="utf-8") as f:
+        table = json.load(f)
+    entry = table.get(honor or "", {})
+    entry = table.get(entry.get("same_as"), entry)
+    return [k.strip().lower() for k in entry.get(kind, "").split(",") if k.strip()]
+
+
 def name_words(name):
     """Lowercase name words without accents, titles, degrees or nicknames in brackets or quotes."""
     name = re.sub(r"\(.*?\)|\".*?\"|“.*?”", " ", name or "")
@@ -88,25 +101,36 @@ def surname(words):
     return words[-1].replace("-", "") if words else ""
 
 
+def same_given_word(x, y):
+    """Two given-name words that can stand for the same name: one is the other's initial, or they are the
+    same name once short forms are written out ("Bill", "William"), or one begins the other ("Jon")."""
+    x, y = SHORT_FORMS.get(x, x), SHORT_FORMS.get(y, y)
+    if len(x) == 1 or len(y) == 1:
+        return x[0] == y[0]
+    return x == y or (min(len(x), len(y)) >= 3 and (x.startswith(y) or y.startswith(x)))
+
+
 def given_match(a, b):
     """Compare two given-name word lists. 0: different people, 1: only initials agree, 2: a full given name agrees."""
     if not a or not b:
         return 0
-    full_a = [SHORT_FORMS.get(w, w) for w in a if len(w) > 1]
-    full_b = [SHORT_FORMS.get(w, w) for w in b if len(w) > 1]
-    initials_a, initials_b = [w[0] for w in a], [w[0] for w in b]
+    # Short forms written out, so that "Bill" and "William" also agree in their initial.
+    a, b = [SHORT_FORMS.get(w, w) for w in a], [SHORT_FORMS.get(w, w) for w in b]
+    full_a, full_b = [w for w in a if len(w) > 1], [w for w in b if len(w) > 1]
     if full_a and full_b:
         common = set(full_a) & set(full_b)
         if not common:
             # "chun-hung" against "chun hung"
             return 2 if "".join(a).replace("-", "") == "".join(b).replace("-", "") else 0
-        if a[0][0] != b[0][0] and not (set(initials_a) <= set(initials_b) or set(initials_b) <= set(initials_a)):
+        # The words the two names do not share must not contradict each other: each one of the shorter
+        # remainder needs a counterpart in the longer. "Robert A." is not "Robert B.", "John Robert" is not
+        # "James Robert"; "E. Burton" and "Burton", or "Mary Elizabeth" and "Mary E.", are fine.
+        rest_a, rest_b = [w for w in a if w not in common], [w for w in b if w not in common]
+        short, long_ = sorted((rest_a, rest_b), key=len)
+        if not all(any(same_given_word(x, y) for y in long_) for x in short):
             return 0
-        rest_a = [w[0] for w in a if SHORT_FORMS.get(w, w) not in common]
-        rest_b = [w[0] for w in b if SHORT_FORMS.get(w, w) not in common]
-        if rest_a and rest_b and not set(rest_a) & set(rest_b):
-            return 0  # "Robert A." against "Robert B."
         return 2
+    initials_a, initials_b = [w[0] for w in a], [w[0] for w in b]
     short, long_ = (initials_a, initials_b) if not full_a else (initials_b, initials_a)
     return 1 if short == long_[:len(short)] else 0
 
@@ -196,19 +220,23 @@ def confidence(ranked, surname_count, roll_names_institution):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("roll", help="CSV with a name column (and optionally affiliation, deceased)")
-    parser.add_argument("--keywords", default="", help="comma-separated field words expected in a description")
+    parser.add_argument("--keywords", help="comma-separated field words expected in a description "
+                                           "(default: the honor's entry in keywords.json)")
     parser.add_argument("--pools", default="/tmp/honor_roll_pools", help="directory for the cached pools")
     parser.add_argument("--honor", help="honor slug (e.g. informs_fellow): also write <roll>_resolved.csv")
     args = parser.parse_args()
-    keywords = [k.strip().lower() for k in args.keywords.split(",") if k.strip()]
+    keywords = (field_keywords(args.honor) if args.keywords is None
+                else [k.strip().lower() for k in args.keywords.split(",") if k.strip()])
     export_pools(args.pools)
     by_surname = load_pools(args.pools)
     stem = re.sub(r"\.csv$", "", args.roll)
     out_path, resolved_path = stem + "_candidates.csv", stem + "_resolved.csv"
-    by_hand = {}
+    by_hand, searched = {}, {}
     if args.honor and os.path.exists(resolved_path):
         with open(resolved_path, encoding="utf-8") as f:
-            by_hand = {r["name"]: r for r in csv.DictReader(f) if r.get("review") == "hand"}
+            earlier = list(csv.DictReader(f))
+        by_hand = {r["name"]: r for r in earlier if r.get("review") in ("hand", "lookup")}
+        searched = {r["name"]: r["note"] for r in earlier if r.get("note", "").startswith("searched")}
     counts, resolved = collections.Counter(), []
     with open(args.roll, encoding="utf-8") as f, open(out_path, "w", newline="", encoding="utf-8") as out:
         writer = csv.writer(out)
@@ -229,7 +257,8 @@ def main():
                 "deceased": person.get("deceased", "0") or "0", "affiliation": person.get("affiliation", ""),
                 "scholar_id": best["scholar_id"] if accepted else "",
                 "match_source": best["pool"] if accepted else "", "review": "auto" if accepted else "",
-                "note": "", "source_url": person.get("source_url", "")})
+                "note": "" if accepted else searched.get(person["name"], ""),
+                "source_url": person.get("source_url", "")})
     print(f"{sum(counts.values())} names: {counts['high']} high, {counts['review']} review, {counts['none']} none"
           f" -> {out_path}")
     if args.honor:
@@ -238,7 +267,7 @@ def main():
             writer.writeheader()
             writer.writerows(resolved)
         print(f"{sum(1 for r in resolved if r['scholar_id'])} with a Scholar ID ({len(by_hand)} rows kept from the "
-              f"hand review) -> {resolved_path}")
+              f"hand review and the lookups) -> {resolved_path}")
 
 
 if __name__ == "__main__":
