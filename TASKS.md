@@ -318,15 +318,21 @@ dataset, with business-school fields covered as well as the sciences. Process an
   Econometric Society, AEA Distinguished Fellows, AFA, FMA, Accounting Hall of Fame, AAA Outstanding Educator, POMS,
   MSOM, ISMS, AMA, ACR, Academy of Management, AIS Fellows, AIS LEO, AIB, Decision Sciences)
 - [x] **Names matched to Scholar IDs already known** (profiles, Wikidata, co-author lists): 369 living people already
-  profiled; **658 queued** in `gs_data.refresh_queue` (~2,000 searches, served first by the daily refresh run once the
-  SerpApi plan renews, about five runs)
+  profiled; **658 queued** in `gs_data.refresh_queue` (~2,000 searches, served first by the refresh runs; the first
+  run started 2027-01-02 03:34 UTC)
 - [x] **Wikidata honors drive the new-author order** (`gs_crawler/honors.py`, `gs_data.wikidata_honors`): 13,188
   holders of 82 honors with a GS ID, 9,536 of them living and unprofiled. Table loaded 2027-01-02; the scheduler
   change takes effect when this branch is deployed
-- [ ] **Pace for the 9.5K Wikidata honor holders**: about 33,000 searches. At the current share (half of
-  `NEW_AUTHOR_SHARE=0.25`, ~56 searches a day) about 20 months. Options: give the whole new-author share to Wikidata
-  for a while (`COAUTHOR_NEW_SHARE=0`, ~10 months), raise `NEW_AUTHOR_SHARE` (slower refreshes; profiles older than
-  365 days drop out of the reference population), or one or two months on the Big Data plan
+- [x] **Pace for the 9.5K Wikidata honor holders** (about 33,000 searches): SerpApi account moved to Big Data
+  (30,000 searches a month) on 2027-01-02. Crawler set to two runs a day of 480 searches, `NEW_AUTHOR_SHARE=0.6`,
+  `COAUTHOR_NEW_SHARE=0`: ~165 honor holders a day, about two months; refreshes keep their earlier pace
+  - [ ] **Go back to the Production plan and settings** (one run a day of 450, `NEW_AUTHOR_SHARE=0.25`,
+    `COAUTHOR_NEW_SHARE=0.5`) when the unprofiled honor holders run out, around early March 2027. Check with:
+    `SELECT COUNT(DISTINCT h.scholar_id) FROM gs_data.wikidata_honors h JOIN gs_data.wikidata_authors w USING
+    (scholar_id) LEFT JOIN gs_data.authors_latest a USING (scholar_id) WHERE a.scholar_id IS NULL AND w.died IS
+    NOT TRUE AND w.is_politician IS NOT TRUE`
+  - [ ] The reference population gains ~10K fellows and academy members (now ~18K, mostly faculty), so the
+    percentile scale moves: recompute the GS medians quoted in CLAUDE.md once they are in
 - [ ] **1,603 living names without a Scholar ID** (187 INFORMS, 409 Econometric Society, 133 Academy of Management,
   115 AIS, ...): look each up on Google Scholar through SerpApi (`author_search/gs_search_client.py`, one paid search
   a name), accept a profile only when institution or field agrees, then queue. Many senior fellows have no profile

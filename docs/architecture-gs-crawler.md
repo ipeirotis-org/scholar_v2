@@ -13,7 +13,7 @@ list with per-paper totals. No per-paper citation histograms, so the temporal vi
 ## Data flow
 
 ```
-gs-daily-refresh (Cloud Scheduler, every 6 hours) ──► gs-crawler job (CRAWL_MODE=refresh)
+gs-daily-refresh (Cloud Scheduler, 04:17 and 16:17 UTC) ──► gs-crawler job (CRAWL_MODE=refresh)
 cache miss in GS mode ──► cache layer ──► gs_crawler.crawl_and_store (on demand)
         │
         ├─► SerpApi google_scholar_author (100 publications per search, validated)
@@ -206,30 +206,37 @@ fellows of the learned societies wait behind them. Two routes move them forward 
   `gs_data.refresh_queue`, which a refresh run serves first. 17 rolls, 3,125 names: 369 living people
   already profiled, 658 queued, 1,603 still without a GS ID (a paid name lookup each; not built).
 
-## Budget (SerpApi Production plan, $150/month, 15,000 searches/month, since 2026-12-29)
+## Budget (SerpApi Big Data plan, $275/month, 30,000 searches/month, since 2027-01-02)
 
 - **Catch-up history.** On 2026-11-19, 15,213 of the 16,356 reference profiles still carried their legacy
   snapshot (8,241 from 2024-02 and 6,650 from 2025-04/05). The account was temporarily upgraded to Big Data
   (30,000 searches/month, 4 runs/day × 600 searches, `NEW_AUTHOR_SHARE=0.10`, `COAUTHOR_NEW_SHARE=0`). By
   2026-12-12 every profile in `authors_latest` (17,622) had been freshly crawled through SerpApi, and on
-  2026-12-29 the account and crawler moved to steady-state Production ($150/month, 15,000 searches/month).
-- **Refresh:** one run a day (`gs-daily-refresh`, `17 4 * * *` UTC) of up to `MAX_SEARCHES_PER_RUN=450`
-  (~13,500 searches/month), leaving `SERPAPI_SEARCH_RESERVE=1000` for on-demand lookups until the plan renews
-  (around the 2nd of the month). A search takes ~3.2 s, so a run lasts ~24 min; `RUN_TIME_LIMIT_SECONDS=2700`
+  2026-12-29 the account and crawler moved to steady-state Production ($150/month, 15,000 searches/month):
+  one run a day of up to 450 searches, `NEW_AUTHOR_SHARE=0.25`, `COAUTHOR_NEW_SHARE=0.5`.
+- **Honor-holder catch-up (since 2027-01-02).** Back on Big Data to bring in the society fellows and academy
+  members ("Honor holders" above): 658 queued from society rolls and 9,536 from Wikidata, about 35,000
+  searches, some two months. Return to the Production settings when the unprofiled honor holders run out;
+  after that the larger new-author share would go to Wikidata's most-viewed people instead.
+- **Refresh:** two runs a day (`gs-daily-refresh`, `17 4,16 * * *` UTC) of up to `MAX_SEARCHES_PER_RUN=480`
+  (~29,000 searches/month), leaving `SERPAPI_SEARCH_RESERVE=1000` for on-demand lookups until the plan renews
+  (on the 2nd of the month). A search takes ~3.2 s, so a run lasts ~26 min; `RUN_TIME_LIMIT_SECONDS=2700`
   stops it from starting new profiles after 45 min, ahead of the job's 60 min task timeout. Snapshots are
   loaded every `STORE_EVERY_AUTHORS=25` profiles and when the run ends, also if it ends in an error. Each
   chunk is sent once: a failed load ends the run and is not repeated, because repeating the two appends could
   store its publications twice. A failed raw-page upload is retried and then only logged; a profile that
   cannot be parsed or exceeds `MAX_PAGES_PER_AUTHOR` is recorded as a failure (30-day cooldown).
-- **New authors:** `NEW_AUTHOR_SHARE=0.25` of each run (~112 searches/day, ~3,400/month), split evenly
-  (`COAUTHOR_NEW_SHARE=0.5`) between Wikidata authors (by Wikipedia pageviews) and unprofiled co-authors
-  listed by at least 3 profiled authors (~400 co-authors + ~400 Wikidata authors/month). Unused new-author
+- **New authors:** `NEW_AUTHOR_SHARE=0.6` of each run (~576 searches/day, ~17,500/month), all of it
+  (`COAUTHOR_NEW_SHARE=0`) for Wikidata authors, honor holders first: about 165 people a day. On the
+  Production plan it was 0.25 (~112 searches/day), split evenly (`COAUTHOR_NEW_SHARE=0.5`) between Wikidata
+  authors and unprofiled co-authors listed by at least 3 profiled authors. Unused new-author
   share rolls over to refreshing the stalest profiles; an already-started new profile finishes within the
   run's remaining total budget instead of aborting mid-profile.
 - **Recently crawled profiles are left alone:** the stalest-first tier only takes profiles last crawled more than
   `REFRESH_MIN_AGE_DAYS=30` ago. Without it, a budget larger than the backlog re-crawls week-old profiles.
 - **Cost per author:** an average profile costs ~2.7 searches (218 works); the best-known Wikidata authors
-  average ~4. At ~10,000 refresh searches/month, ~17.6K profiles refresh roughly every 5 months; the refresh
+  average ~4. At ~11,500 refresh searches/month, ~18K profiles refresh roughly every 4 months (every 7 once
+  the ~10K honor holders are in); the refresh
   load grows by ~2.7 searches per cycle for every author added.
 - **On-demand:** a new author costs ~3 searches. A Firestore lock (`v3_gs_crawl_locks/{id}`, 10 min) ensures one crawl per author even when several visitors (or instances) enqueue a populate task for the same new author. These crawls stop when the account is down to
   `GS_ON_DEMAND_MIN_SEARCHES=25`. There is deliberately no daily cap (decided 2026-11-02).

@@ -84,7 +84,7 @@ scholar_v2/
 │   ├── Dockerfile                # Python 3.12-slim
 │   └── tests/
 ├── gs_crawler/                   # Cloud Run Job: Google Scholar profiles via SerpApi → gs_data (DATA_SOURCE=gs)
-│   ├── main.py                   # Modes: refresh (daily, budgeted) / authors / percentiles / materialize / deploy / wikidata / honors / featured / dataset_stats / export
+│   ├── main.py                   # Modes: refresh (twice a day, budgeted) / authors / percentiles / materialize / deploy / wikidata / honors / featured / dataset_stats / export
 │   ├── serpapi_client.py         # SerpApi Scholar Author API + response validation
 │   ├── crawler.py, parser.py     # Profile pagination; pages → snapshot rows
 │   ├── writer.py, scheduler.py   # GCS raw + BigQuery load; refresh selection within budget (on-demand, new from Wikidata (honor holders first) and co-author lists, stalest)
@@ -248,7 +248,7 @@ Ranked views default to `active_authors` for user-facing percentiles.
   /data download `all_authors_stats.csv` (one row per profiled GS author, 23 columns, rewritten by
   `gs_crawler/export.py` in the weekly materialize run) and its earlier copies under `archive/`
 - **Cloud Tasks Queues**: `cache-priority`, `cache-batch` (location: `northamerica-northeast1`)
-- **Cloud Scheduler**: `s2-monthly-ingestion` (monthly 1st of month, 02:00 UTC; **paused** 2026-11-02), `gs-daily-refresh` (daily, 04:17 UTC), `gs-weekly-materialize` (Mon 05:47 UTC), `gs-daily-percentiles` (other days, 05:47 UTC), `gs-monthly-wikidata` (3rd, 03:41 UTC)
+- **Cloud Scheduler**: `s2-monthly-ingestion` (monthly 1st of month, 02:00 UTC; **paused** 2026-11-02), `gs-daily-refresh` (04:17 and 16:17 UTC), `gs-weekly-materialize` (Mon 05:47 UTC), `gs-daily-percentiles` (other days, 05:47 UTC), `gs-monthly-wikidata` (3rd, 03:41 UTC)
 
 ## CI/CD
 

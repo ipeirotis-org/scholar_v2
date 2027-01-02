@@ -32,8 +32,8 @@ hand review matched.
 
 **Queue.** `queue_roll.py` queues people with a Scholar ID who are not marked deceased (by the society or by
 Wikidata), have no profile yet, were not retired, and are not already waiting. The daily refresh run takes
-queued authors first with its whole budget (`MAX_SEARCHES_PER_RUN`, 450 searches, about 3 per new profile),
-so 500 queued people hold regular refreshes back for about four days.
+queued authors first with its whole budget (`MAX_SEARCHES_PER_RUN`, about 3 searches per new profile): at
+two runs a day of 480 searches, 650 queued people hold regular refreshes back for about two days.
 
 **Names without a Scholar ID** stay in `gs_data.honor_rolls` with `scholar_id` NULL. Finding them takes a
 Google Scholar search through SerpApi, one paid search per name (`author_search/gs_search_client.py`), and a
