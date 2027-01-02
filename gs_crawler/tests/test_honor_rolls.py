@@ -276,3 +276,74 @@ def test_an_id_held_by_another_person_on_the_roll_is_not_accepted():
     other, row = roll_row("Paul Queue", "ppppppqAAAAJ", "lookup"), roll_row("David H. Queue")
     assert lookup_roll.judge(row, found, [other, row], ["operations"], FIELD, 100, "2027-01-03")[0] == "review"
     assert row["scholar_id"] == "" and other["scholar_id"] == "ppppppqAAAAJ"
+
+
+# --- an ID with no profile behind it any more ---
+
+def test_a_row_whose_id_is_gone_loses_it_and_is_searched():
+    rows = [roll_row("Ann Queue", "aaaaaaaAAAAJ", "auto"), roll_row("Ben Queue", "bbbbbbbAAAAJ", "hand", "picked by hand"),
+            roll_row("Cal Queue", "cccccccAAAAJ", "auto")]
+    rows[0]["match_source"], rows[1]["match_source"] = "wikidata", "coauthor"
+    assert lookup_roll.mark_gone(rows, {"aaaaaaaAAAAJ", "bbbbbbbAAAAJ", "zzzzzzzAAAAJ"}, "2027-01-02") == 2
+    assert (rows[0]["scholar_id"], rows[0]["match_source"], rows[0]["review"]) == ("", "", "gone")
+    assert rows[0]["note"] == "no profile any more: aaaaaaaAAAAJ (from wikidata), checked 2027-01-02"
+    assert rows[1]["note"] == ("no profile any more: bbbbbbbAAAAJ (from coauthor), checked 2027-01-02"
+                               "; earlier note: picked by hand")
+    assert rows[2]["scholar_id"] == "cccccccAAAAJ"
+    assert [r["name"] for r in lookup_roll.to_look_up(rows)] == ["Ann Queue", "Ben Queue"]
+
+
+def test_the_gone_id_is_not_proposed_again_and_a_new_profile_keeps_the_note():
+    gone_note = "no profile any more: aaaaaaaAAAAJ (from wikidata), checked 2027-01-02"
+    in_field = ["A queue | Operations Research", "An inventory | Management Science"]
+    old_only = {"candidates": [profile("aaaaaaaAAAAJ", "Ann Queue")], "papers": papers("aaaaaaaAAAAJ", *in_field)}
+    row = roll_row("Ann Queue", review="gone", note=gone_note)
+    assert lookup_roll.judge(row, old_only, [row], ["operations"], FIELD, 100, "2027-01-03")[0] == "none"
+    assert (row["scholar_id"], row["review"]) == ("", "gone")
+    assert row["note"] == gone_note + " | searched 2027-01-03: no profile found"
+
+    with_new = {"candidates": old_only["candidates"] + [profile("nnnnnnnAAAAJ", "Ann Queue")],
+                "papers": papers("nnnnnnnAAAAJ", *in_field)}
+    row = roll_row("Ann Queue", review="gone", note=gone_note)
+    assert lookup_roll.judge(row, with_new, [row], ["operations"], FIELD, 100, "2027-01-03")[0] == "high"
+    assert (row["scholar_id"], row["review"], row["note"]) == ("nnnnnnnAAAAJ", "lookup", gone_note)
+    lookup_roll.without_lookup(row)  # a re-run starts from the row as it stood before the lookup
+    assert (row["scholar_id"], row["review"], row["note"]) == ("", "gone", gone_note)
+
+
+def test_a_search_made_before_the_id_went_is_not_used_again(tmp_path, monkeypatch):
+    gone_note = "no profile any more: aaaaaaaAAAAJ (from gs_search), checked 2027-01-02"
+    row = roll_row("Ann Queue", review="gone", note=gone_note)
+    assert lookup_roll.needs_fresh_search(row)
+    # Once the name has been searched since, or a lookup has found a new profile, the cache is current.
+    assert not lookup_roll.needs_fresh_search(dict(row, note=gone_note + " | searched 2027-01-03: no profile found"))
+    assert not lookup_roll.needs_fresh_search(dict(row, review="lookup", scholar_id="nnnnnnnAAAAJ"))
+    assert not lookup_roll.needs_fresh_search(roll_row("Ben Queue"))
+
+    calls = []
+
+    class Response:
+        def json(self):
+            return {"search_metadata": {"status": "Success"}, "organic_results": [
+                {"title": "A queue", "publication_info": {"summary": "A Queue - Operations Research",
+                                                          "authors": [{"author_id": "nnnnnnnAAAAJ"}]}}]}
+
+    monkeypatch.setattr(lookup_roll.requests, "get", lambda *a, **k: calls.append(1) or Response())
+    path = lookup_roll.cache_path(str(tmp_path), "Ann Queue")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write('{"query": "Ann Queue", "candidates": [], "papers": [{"text": "old", "author_ids": ["aaaaaaaAAAAJ"]}]}')
+    found, paid = lookup_roll.search("Ann Queue", "key", str(tmp_path))
+    assert (found["papers"][0]["text"], paid, calls) == ("old", False, [])
+    found, paid = lookup_roll.search("Ann Queue", "key", str(tmp_path), fresh=True)
+    assert (found["papers"][0]["author_ids"], paid, calls) == (["nnnnnnnAAAAJ"], True, [1])
+    found, paid = lookup_roll.search("Ann Queue", "key", str(tmp_path))  # the new search is the cached one now
+    assert (found["papers"][0]["author_ids"], paid, calls) == (["nnnnnnnAAAAJ"], False, [1])
+
+
+def test_a_gone_row_drops_the_outcome_of_an_earlier_search():
+    row = roll_row("Ann Queue", "aaaaaaaAAAAJ", "hand", "picked by hand | searched 2026-12-20: 2 candidates, none certain")
+    row["match_source"] = "coauthor"
+    assert lookup_roll.mark_gone([row], {"aaaaaaaAAAAJ"}, "2027-01-02") == 1
+    assert row["note"] == ("no profile any more: aaaaaaaAAAAJ (from coauthor), checked 2027-01-02"
+                           "; earlier note: picked by hand")
+    assert lookup_roll.to_look_up([row]) == [row] and lookup_roll.needs_fresh_search(row)

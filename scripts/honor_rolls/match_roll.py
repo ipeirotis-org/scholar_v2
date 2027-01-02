@@ -26,8 +26,9 @@ Usage:
   (field words from keywords.json by honor, or --keywords "operations,optimization,...")
   -> data/informs_fellows_candidates.csv   every name with its candidates, for review (not committed)
   -> data/informs_fellows_resolved.csv     with --honor: the roll plus the high-confidence IDs (review "auto");
-                                           rows reviewed by hand (review "hand") or found by lookup_roll.py
-                                           (review "lookup") are kept as they are, and so is the note of a
+                                           rows reviewed by hand (review "hand"), found by lookup_roll.py
+                                           ("lookup") or whose ID has no profile any more ("gone") are
+                                           kept as they are, and so is the note of a
                                            name already searched without a match
   Pools are cached in --pools (default /tmp/honor_roll_pools); delete the directory to refresh them.
 """
@@ -49,11 +50,14 @@ NEARLY_THE_SAME = 0.85  # two spellings of a name, by difflib's ratio ("hirschhe
 POOL_QUERIES = {
     "profiled": f"""SELECT scholar_id, name, affiliation, email_domain, ARRAY_TO_STRING(interests, '; ') AS interests
                     FROM `{PROJECT}.gs_data.authors_latest`""",
-    "wikidata": f"""SELECT scholar_id, name, description, died FROM `{PROJECT}.gs_data.wikidata_authors`""",
+    # Not the IDs a crawl found to have no profile any more (retired_profiles): they would be matched again.
+    "wikidata": f"""SELECT scholar_id, name, description, died FROM `{PROJECT}.gs_data.wikidata_authors`
+                    WHERE scholar_id NOT IN (SELECT scholar_id FROM `{PROJECT}.gs_data.retired_profiles`)""",
     "coauthor": f"""SELECT c.scholar_id, ANY_VALUE(c.name) AS name, ANY_VALUE(c.affiliation) AS affiliation
                     FROM `{PROJECT}.gs_data.author_snapshots` s, UNNEST(s.coauthors) c
                     WHERE c.scholar_id IS NOT NULL
                       AND c.scholar_id NOT IN (SELECT scholar_id FROM `{PROJECT}.gs_data.authors_latest`)
+                      AND c.scholar_id NOT IN (SELECT scholar_id FROM `{PROJECT}.gs_data.retired_profiles`)
                     GROUP BY 1""",
 }
 POOL_RANK = {"profiled": 0, "wikidata": 1, "coauthor": 2}
@@ -266,7 +270,7 @@ def main():
     if args.honor and os.path.exists(resolved_path):
         with open(resolved_path, encoding="utf-8") as f:
             earlier = list(csv.DictReader(f))
-        by_hand = {r["name"]: r for r in earlier if r.get("review") in ("hand", "lookup")}
+        by_hand = {r["name"]: r for r in earlier if r.get("review") in ("hand", "lookup", "gone")}
         searched = {r["name"]: r["note"] for r in earlier if r.get("note", "").startswith("searched")}
     counts, resolved = collections.Counter(), []
     with open(args.roll, encoding="utf-8") as f, open(out_path, "w", newline="", encoding="utf-8") as out:

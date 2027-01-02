@@ -22,8 +22,9 @@ roll is in the dataset. See "Registry and coverage ledger" below.
 | 1. Read the roll | `fetch_informs.py` (one script per society where the page needs one) | `data/<roll>.csv`: `name, year, deceased, affiliation, source_url` |
 | 2. Match names to Scholar IDs we already know | `match_roll.py data/<roll>.csv --honor <slug>` | `data/<roll>_resolved.csv` (high-confidence IDs filled in), `data/<roll>_candidates.csv` (everything, for review; not committed) |
 | 3. Look up the rest on Google Scholar | `lookup_roll.py data/<roll>_resolved.csv` (`--dry-run` counts the paid searches first) | `_resolved.csv` updated in place (`review` = `lookup`, or a note "searched ..."), `data/<roll>_lookups.csv` (for review; not committed) |
-| 4. Review by hand (optional) | edit `_resolved.csv`: set `scholar_id`, `match_source`, `review` = `hand`, `note` | rows marked `hand` or `lookup` survive a re-run of step 2 |
+| 4. Review by hand (optional) | edit `_resolved.csv`: set `scholar_id`, `match_source`, `review` = `hand`, `note` | rows marked `hand`, `lookup` or `gone` survive a re-run of step 2 |
 | 5. Load and queue | `queue_roll.py data/<roll>_resolved.csv` (dry run), then `--apply` | `gs_data.honor_rolls`; unprofiled people into `gs_data.refresh_queue` |
+| 6. After the crawl | `lookup_roll.py data/<roll>_resolved.csv` again, then step 5 | IDs whose profile is gone (`gs_data.retired_profiles`) are cleared and the names searched; new IDs are queued |
 
 Field words for steps 2 and 3 are in `keywords.json`, one entry per honor.
 
@@ -73,6 +74,17 @@ names agree, share a word or nearly do (`match_roll.one_person`). For the 779 en
 already crawled on 2027-01-02, the profile's own name was compared with the roll's: none belongs to
 someone else.
 
+**IDs that have gone stale.** An ID from Wikidata or a co-author list can point at a profile its owner has
+since deleted, made private or replaced: the crawl then fails with "profile not found" and the ID appears
+in `gs_data.retired_profiles`. Each run of `lookup_roll.py` clears such IDs from the roll, marks the rows
+`review` = `gone` with the old ID in the note (so it is not proposed again), and searches the names like
+any other, except that a cached search is not used: it dates from before the profile went, and a
+replacement profile would not be in it. `match_roll.py` leaves retired IDs out of its pools. On 2027-01-02, 33 roll entries held a
+stale ID (26 from that day's crawl of the queue, 7 retired by earlier crawls). The 30 entries not marked
+deceased were searched: 10 have a current profile (Annamaria Lusardi, Christine Shoemaker, Alice E. Smith,
+Erica Field, ...), and for the other 20 none could be found (Hal Varian, Paul Krugman, Dorit Hochbaum,
+Julie Swann, Ravi Bapna, ...).
+
 ## Registry and coverage ledger
 
 A comparison with "the fellows in the dataset" is only as good as the part of the roll that is missing, and
@@ -97,22 +109,24 @@ kept, and counted.
 ## Rolls loaded (2027-01-02)
 
 Read from the societies' pages on 2027-01-02: 17 rolls, 3,421 entries, 3,125 different names, 536 of them
-deceased. Of the living, 1,811 names are tied to a Scholar ID (1,718 different profiles; 727 of those IDs
-came from the Google Scholar lookup) and 778 names have none: searched, and either no profile exists or
-none could be told apart from a namesake. When the rolls were loaded, 564 of these people had a profile
-and 1,139 were in the crawl queue. Counts below are roll entries, so a person on two rolls counts twice.
+deceased. Of the living, 1,793 names are tied to a Scholar ID (1,701 different profiles; 737 of those IDs
+came from the Google Scholar lookup) and 796 names have none: searched, and either no profile exists or
+none could be told apart from a namesake. When the rolls were first loaded, 564 of these people had a
+profile and 1,139 went into the crawl queue; by the end of 2027-01-02 the queue had been crawled, and 1,692
+of the 1,701 were profiled (the other 9 are recorded as dead on Wikidata, and are not crawled). Counts
+below are roll entries, so a person on two rolls counts twice.
 
 | Roll (`honor`) | Source | On roll | Deceased | Living, with a Scholar ID | of which from the lookup | Living, none found |
 |---|---|---|---|---|---|---|
-| `econometric_society_fellow` | econometricsociety.org, current + in memoriam | 1,280 | 373 | 736 | 236 | 171 |
-| `informs_fellow` | informs.org, alphabetical list + class pages 2025, 2026 | 469 | 70 | 273 | 61 | 126 |
-| `aom_fellow` | aom.org, active Fellows as of 2025-08-13 + the 2024-2026 induction posts | 232 | not listed | 204 | 105 | 28 |
+| `econometric_society_fellow` | econometricsociety.org, current + in memoriam | 1,280 | 373 | 730 | 240 | 177 |
+| `informs_fellow` | informs.org, alphabetical list + class pages 2025, 2026 | 469 | 70 | 268 | 64 | 131 |
+| `aom_fellow` | aom.org, active Fellows as of 2025-08-13 + the 2024-2026 induction posts | 232 | not listed | 204 | 106 | 28 |
 | `aib_fellow` | aib.world, fellows + deceased fellows; years from AIB's history PDF and cohort posts | 210 | 67 | 118 | 93 | 25 |
-| `aea_distinguished_fellow` | aeaweb.org | 206 | 1 | 78 | 11 | 127 |
-| `ais_fellow` | aisnet.org | 174 | not marked | 143 | 83 | 31 |
+| `aea_distinguished_fellow` | aeaweb.org | 206 | 1 | 73 | 11 | 132 |
+| `ais_fellow` | aisnet.org | 174 | not marked | 140 | 84 | 34 |
 | `accounting_hall_of_fame_member` | aaahq.org | 128 | not marked | 9 | 4 | 119 |
 | `dsi_fellow` | decisionsciences.org | 125 | not marked | 39 | 30 | 86 |
-| `aaa_outstanding_educator` | aaahq.org | 94 | 1 | 28 | 22 | 65 |
+| `aaa_outstanding_educator` | aaahq.org | 94 | 1 | 28 | 23 | 65 |
 | `ama_fellow` | ama.org | 83 | 2 | 65 | 34 | 16 |
 | `afa_fellow` | afajof.org | 78 | 18 | 47 | 16 | 13 |
 | `fma_fellow` | Financial Management Association fellow program | 72 | 14 | 50 | 16 | 8 |
@@ -120,7 +134,7 @@ and 1,139 were in the crawl queue. Counts below are roll entries, so a person on
 | `msom_distinguished_fellow` | informs.org and the MSOM society page | 56 | 0 | 44 | 17 | 12 |
 | `poms_fellow` | poms.org + the society's fellows PDF | 54 | 1 | 35 | 16 | 18 |
 | `acr_fellow` | ACR's public "Fellow Award Process & Info" document (January 2025) | 48 | 0 | 33 | 15 | 15 |
-| `isms_fellow` | INFORMS Society for Marketing Science pages | 43 | 0 | 36 | 19 | 7 |
+| `isms_fellow` | INFORMS Society for Marketing Science pages | 43 | 0 | 35 | 19 | 8 |
 
 Notes on the sources:
 

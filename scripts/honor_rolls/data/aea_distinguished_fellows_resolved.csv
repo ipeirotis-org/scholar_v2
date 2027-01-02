@@ -2,7 +2,7 @@ honor,name,year,deceased,affiliation,scholar_id,match_source,review,note,source_
 aea_distinguished_fellow,Donald Andrews,2026,0,,,,,searched 2027-01-02: no profile found,https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
 aea_distinguished_fellow,Lawrence F. Katz,2026,0,,MAqEdFMAAAAJ,gs_search,lookup,,https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
 aea_distinguished_fellow,N. Gregory Mankiw,2026,0,,Ga0i--0AAAAJ,profiled,auto,,https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
-aea_distinguished_fellow,Robert A. Margo,2026,0,,KI6r-_cAAAAJ,wikidata,auto,,https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
+aea_distinguished_fellow,Robert A. Margo,2026,0,,,,gone,"no profile any more: KI6r-_cAAAAJ (from wikidata), checked 2027-01-02 | searched 2027-01-02: no profile found",https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
 aea_distinguished_fellow,Marjorie McElroy,2026,0,,,,,searched 2027-01-02: no profile found,https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
 aea_distinguished_fellow,Susan M. Collins,2025,0,,,,,searched 2027-01-02: no profile found,https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
 aea_distinguished_fellow,Janet Currie,2025,0,,EEUah_wAAAAJ,gs_search,lookup,,https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
@@ -56,7 +56,7 @@ aea_distinguished_fellow,Richard Thaler,2016,0,,Tvzd5GgAAAAJ,profiled,auto,,http
 aea_distinguished_fellow,Theodore Bergstrom,2015,0,,I9cIWKIAAAAJ,coauthor,auto,,https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
 aea_distinguished_fellow,Gary Chamberlain,2015,0,,zwhNNckAAAAJ,wikidata,auto,,https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
 aea_distinguished_fellow,Thomas Rothenberg,2015,0,,,,,searched 2027-01-02: no profile found,https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
-aea_distinguished_fellow,Hal Varian,2015,0,,WbYQGjcAAAAJ,wikidata,auto,,https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
+aea_distinguished_fellow,Hal Varian,2015,0,,,,gone,"no profile any more: WbYQGjcAAAAJ (from wikidata), checked 2027-01-02 | searched 2027-01-02: no profile found",https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
 aea_distinguished_fellow,Robert J. Barro,2014,0,,xbXfZdkAAAAJ,gs_search,hand,"2027-01-02: from the Google Scholar lookup, checked by hand: profile 'Robert J. Barro', economics papers; no citation count shown",https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
 aea_distinguished_fellow,Gregory C. Chow,2014,0,,,,,searched 2027-01-02: no profile found,https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
 aea_distinguished_fellow,Claudia Goldin,2014,0,,,,,"searched 2027-01-02: 1 candidates, none certain",https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
@@ -91,9 +91,9 @@ aea_distinguished_fellow,Thomas J. Sargent,2008,0,,,,,searched 2027-01-02: no pr
 aea_distinguished_fellow,George A. Akerlof,2007,0,,5uKrHqwAAAAJ,coauthor,auto,,https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
 aea_distinguished_fellow,Orley C. Ashenfelter,2007,0,,,,,searched 2027-01-02: no profile found,https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
 aea_distinguished_fellow,Lloyd S. Shapley,2007,0,,dbF9HlQAAAAJ,wikidata,auto,,https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
-aea_distinguished_fellow,Oliver E. Williamson,2007,0,,TvcKHUwAAAAJ,coauthor,auto,,https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
+aea_distinguished_fellow,Oliver E. Williamson,2007,0,,,,gone,"no profile any more: TvcKHUwAAAAJ (from coauthor), checked 2027-01-02 | searched 2027-01-02: no profile found",https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
 aea_distinguished_fellow,Donald J. Brown,2006,0,,,,,searched 2027-01-02: no profile found,https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
-aea_distinguished_fellow,Richard A. Easterlin,2006,0,,pBYzJL8AAAAJ,coauthor,auto,,https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
+aea_distinguished_fellow,Richard A. Easterlin,2006,0,,,,gone,"no profile any more: pBYzJL8AAAAJ (from coauthor), checked 2027-01-02 | searched 2027-01-02: no profile found",https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
 aea_distinguished_fellow,Daniel McFadden,2006,0,,,,,searched 2027-01-02: no profile found,https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
 aea_distinguished_fellow,Robert B. Wilson,2006,0,,2-JLOBwAAAAJ,gs_search,hand,"2027-01-02: from the Google Scholar lookup, checked by hand: the Stanford profile ('Nonlinear pricing'); the other Robert B. Wilson is in medicine",https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
 aea_distinguished_fellow,Stanley L. Engerman,2005,0,,,,,searched 2027-01-02: no profile found,https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
@@ -130,7 +130,7 @@ aea_distinguished_fellow,Armen A. Alchian,1996,0,,Y-b6uCUAAAAJ,wikidata,auto,,ht
 aea_distinguished_fellow,Robert A. Mundell,1996,0,,,,,searched 2027-01-02: no profile found,https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
 aea_distinguished_fellow,Geoffrey H. Moore,1995,0,,,,,searched 2027-01-02: no profile found,https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
 aea_distinguished_fellow,Walter Oi,1995,0,,,,,searched 2027-01-02: no profile found,https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
-aea_distinguished_fellow,Amartya Sen,1995,0,,sLNFo0sAAAAJ,wikidata,auto,,https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
+aea_distinguished_fellow,Amartya Sen,1995,0,,,,gone,"no profile any more: sLNFo0sAAAAJ (from wikidata), checked 2027-01-02 | searched 2027-01-02: 1 candidates, none certain",https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
 aea_distinguished_fellow,Zvi Griliches,1994,0,,,,,searched 2027-01-02: no profile found,https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
 aea_distinguished_fellow,John C. Harsanyi,1994,0,,,,,searched 2027-01-02: no profile found,https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
 aea_distinguished_fellow,Kelvin J. Lancaster,1994,0,,,,,searched 2027-01-02: no profile found,https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows
