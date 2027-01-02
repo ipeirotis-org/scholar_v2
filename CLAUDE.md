@@ -84,11 +84,12 @@ scholar_v2/
 │   ├── Dockerfile                # Python 3.12-slim
 │   └── tests/
 ├── gs_crawler/                   # Cloud Run Job: Google Scholar profiles via SerpApi → gs_data (DATA_SOURCE=gs)
-│   ├── main.py                   # Modes: refresh (daily, budgeted) / authors / percentiles / materialize / deploy / wikidata / featured / dataset_stats / export
+│   ├── main.py                   # Modes: refresh (daily, budgeted) / authors / percentiles / materialize / deploy / wikidata / honors / featured / dataset_stats / export
 │   ├── serpapi_client.py         # SerpApi Scholar Author API + response validation
 │   ├── crawler.py, parser.py     # Profile pagination; pages → snapshot rows
-│   ├── writer.py, scheduler.py   # GCS raw + BigQuery load; refresh selection within budget (on-demand, new from Wikidata and co-author lists, stalest)
+│   ├── writer.py, scheduler.py   # GCS raw + BigQuery load; refresh selection within budget (on-demand, new from Wikidata (honor holders first) and co-author lists, stalest)
 │   ├── materialize.py            # gs_statistics views / dist tables (deploy_order.txt)
+│   ├── honors.py                 # Wikidata honors (academies, society fellowships, prizes) → gs_data.wikidata_honors, for crawl priority
 │   ├── featured.py               # Homepage featured authors (most-read Wikipedia articles) → Firestore
 │   ├── dataset_stats.py          # Public GS dataset statistics & freshness dashboard (/data) → Firestore
 │   ├── export.py                 # Public CSV of author-level statistics (/data download), rewritten weekly
@@ -119,7 +120,7 @@ scholar_v2/
 │   ├── gs_statistics/            # GS (profiles-only) versions of the non-temporal views
 │   ├── statistics/               # Stats, dist tables, ranked views (Levels 1–7)
 │   └── coauthor_network/         # Co-author graph views
-├── scripts/                      # One-off utility scripts
+├── scripts/                      # One-off utility scripts (honor_rolls/: society fellows → gs_data.honor_rolls + crawl queue)
 ├── docs/                         # Architecture docs, analytics docs
 └── .github/workflows/            # CI/CD (Cloud Run + Cloud Functions)
 ```
@@ -247,7 +248,7 @@ Ranked views default to `active_authors` for user-facing percentiles.
   /data download `all_authors_stats.csv` (one row per profiled GS author, 23 columns, rewritten by
   `gs_crawler/export.py` in the weekly materialize run) and its earlier copies under `archive/`
 - **Cloud Tasks Queues**: `cache-priority`, `cache-batch` (location: `northamerica-northeast1`)
-- **Cloud Scheduler**: `s2-monthly-ingestion` (monthly 1st of month, 02:00 UTC; **paused** 2026-11-02), `gs-daily-refresh` (every 6 hours from 04:17 UTC), `gs-weekly-materialize` (Mon 05:47 UTC), `gs-daily-percentiles` (other days, 05:47 UTC), `gs-monthly-wikidata` (3rd, 03:41 UTC)
+- **Cloud Scheduler**: `s2-monthly-ingestion` (monthly 1st of month, 02:00 UTC; **paused** 2026-11-02), `gs-daily-refresh` (daily, 04:17 UTC), `gs-weekly-materialize` (Mon 05:47 UTC), `gs-daily-percentiles` (other days, 05:47 UTC), `gs-monthly-wikidata` (3rd, 03:41 UTC)
 
 ## CI/CD
 
@@ -269,6 +270,13 @@ Ranked views default to `active_authors` for user-facing percentiles.
   for profiles that are gone (`purge=True`) and by the one-off `invalidate_missing_pip` migration. Until 2026-12-17
   the daily rebuild deleted all four for every author, so the first visitor to each profile each day got the
   "Author Data Processing" page.
+- **Honor holders (GS mode, since 2027-01-02)**: fellows and academy members are brought in ahead of other new
+  authors. `gs_data.wikidata_honors` (82 honors from Wikidata, ~13K people with a GS ID, reloaded in the monthly
+  `wikidata` run) puts its holders first in the scheduler's Wikidata tier. Business-school societies are almost
+  absent from Wikidata, so their rolls (INFORMS, Econometric Society, Academy of Management, AIS, AFA and 12 more)
+  are read from the societies' pages with `scripts/honor_rolls/`, stored in `gs_data.honor_rolls` (`scholar_id`
+  NULL until a name is tied to a profile), and the unprofiled people with a known ID go into
+  `gs_data.refresh_queue`. See `scripts/honor_rolls/README.md`.
 - **Task idempotency**: Cloud Tasks deduplicates naturally (AlreadyExists is caught gracefully)
 - **BigQuery schema**: S2 data stored in native tables; legacy `scholar_raw_data` stored as `{document_id, timestamp, data}` where `data` is a JSON string
 - **Author IDs**: Google Scholar user IDs (12 chars, e.g., `PA9La6oAAAAJ`) in GS mode; S2 numeric IDs (e.g., `2942126`) only when `DATA_SOURCE=s2`

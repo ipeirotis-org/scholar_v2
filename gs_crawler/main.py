@@ -10,7 +10,9 @@ Modes (CRAWL_MODE):
     the public CSV export.
   - deploy: create/replace all gs_statistics views and tables.
   - wikidata: reload gs_data.wikidata_authors (GS IDs from Wikidata, for name search
-    and ingestion priority), then the app's author search index and featured authors.
+    and ingestion priority) and gs_data.wikidata_honors (who holds which scientific
+    honor: those are crawled first), then the app's author search index and featured authors.
+  - honors: reload only gs_data.wikidata_honors.
   - featured: rebuild only the homepage's featured and recent authors.
   - dataset_stats: rebuild only the public GS dataset statistics for /data.
   - export: rewrite only the public CSV of author-level statistics (/data download).
@@ -31,6 +33,7 @@ from gs_crawler import (
     dataset_stats,
     export,
     featured,
+    honors,
     materialize,
     scheduler,
     serpapi_client,
@@ -197,6 +200,16 @@ def refresh_featured():
     return count
 
 
+def refresh_honors():
+    """Reload the Wikidata honors that order the new-author tier; failures are logged
+    (the table then keeps its previous contents)."""
+    try:
+        return honors.run()
+    except Exception:
+        logger.exception("Wikidata honors reload failed")
+        return 0
+
+
 def refresh_export():
     """Rewrite the public CSV of author-level statistics; failures are logged."""
     try:
@@ -267,9 +280,13 @@ def main():
         return
     elif mode == "wikidata":
         logger.info("Wikidata GS IDs loaded: %d", wikidata.run())
+        refresh_honors()
         refresh_search_index()
         refresh_featured()
         refresh_dataset_stats()
+        return
+    elif mode == "honors":
+        logger.info("Wikidata honor holders loaded: %d", honors.run())
         return
     elif mode == "featured":
         count = featured.run()

@@ -32,8 +32,10 @@ gs-weekly-materialize ──► gs-crawler job (CRAWL_MODE=materialize): rebuild
 gs-daily-percentiles ──► gs-crawler job (CRAWL_MODE=percentiles): the tables, the stale marks and the featured / recent
         lists (so their scores match the profile pages), on the other six days
 gs-monthly-wikidata ──► gs-crawler job (CRAWL_MODE=wikidata): Wikidata GS IDs + Wikipedia pageviews
-        └─► gs_data.wikidata_authors ──► search index (unprofiled names) + refresh scheduler (new authors)
-                                         + featured authors (homepage)
+        ├─► gs_data.wikidata_authors ──► search index (unprofiled names) + refresh scheduler (new authors)
+        │                                + featured authors (homepage)
+        └─► gs_data.wikidata_honors  ──► refresh scheduler (honor holders before other new authors)
+scripts/honor_rolls/ (by hand) ──► gs_data.honor_rolls + gs_data.refresh_queue (society fellows Wikidata lacks)
 ```
 
 ## Components
@@ -47,11 +49,13 @@ gs-monthly-wikidata ──► gs-crawler job (CRAWL_MODE=wikidata): Wikidata GS 
 | `gs_crawler/scheduler.py` | Pick authors within the search budget: queued on-demand requests first, then stalest |
 | `gs_crawler/materialize.py` | Deploy `gs_statistics` views / rebuild its tables (`dist_*`, `author_coauthor_fields`) in `deploy_order.txt` order |
 | `gs_crawler/wikidata.py` | GS IDs from Wikidata (P1960) with sitelinks and English Wikipedia pageviews → `gs_data.wikidata_authors` |
+| `gs_crawler/honors.py` | Who holds which scientific honor (82 academies, society fellowships and prizes; Wikidata P166 / P463) among people with a GS ID → `gs_data.wikidata_honors`, read by the scheduler |
 | `gs_crawler/featured.py` | Homepage featured authors: profiled authors with the most-read Wikipedia articles → Firestore `v3_featured_authors/featured_gs` (and refreshes `v3_recent_authors/recent_gs` scores) |
 | `gs_crawler/dataset_stats.py` | Public GS dataset & freshness statistics for `/data` (and `/api/dataset-stats`) → Firestore `v3_dataset_stats/stats_gs` (rebuilt daily with percentiles/materialize and after Wikidata reloads) |
 | `gs_crawler/export.py` | The public CSV behind the app's `/data` page: one row per profiled author (metrics, their percentiles, PiP and PiP-AUC) from `ranked_author_current` and `ranked_author_pip_scores_current`. Rewritten in the weekly materialize run; the replaced copy goes to `archive/`; a result under `EXPORT_MIN_ROWS` is not published |
 | `gs_crawler/cache_invalidate.py` | Marks cached author profiles stale after crawls and percentile rebuilds by deleting their `v3_author_freshness` document: the frontend keeps serving the stored profile and enqueues a refresh on the next view. Deletes all four `v3_author_*` documents only for profiles that are gone (`purge=True`) and in the one-off schema migration (`invalidate_missing_pip`) |
-| `gs_crawler/main.py` | Job entry point: `CRAWL_MODE=refresh \| authors \| percentiles \| materialize \| deploy \| wikidata \| featured \| dataset_stats \| export \| invalidate_legacy_pip` |
+| `gs_crawler/main.py` | Job entry point: `CRAWL_MODE=refresh \| authors \| percentiles \| materialize \| deploy \| wikidata \| honors \| featured \| dataset_stats \| export \| invalidate_legacy_pip` |
+| `scripts/honor_rolls/` | Society rolls Wikidata does not record (INFORMS, Academy of Management, AIS, AFA and others): read the society's page, match names to known GS IDs, load `gs_data.honor_rolls`, queue the unprofiled people. Run by hand; see its README |
 | `bigquery/gs_data/` | Snapshot tables, latest views (`authors_latest` leaves out `retired_profiles`: profiles Google Scholar no longer serves), one-off legacy seed |
 | `bigquery/gs_statistics/` | GS versions of the non-temporal analytics views, PiP peer-standing tables (`dist_pip_thresholds`, `dist_pip_scores`, `pip_standing_json`), field groups (`author_*fields`), and field-relative percentiles (`dist_pip_auc_scores_field`; `field_*` columns on `ranked_author_pip_scores_current` and `ranked_author_current`) |
 
@@ -160,9 +164,11 @@ Names that are in neither still need a pasted profile URL; the empty result says
 to a web search for the profile.
 
 **Ingestion priority.** Each refresh run spends up to `NEW_AUTHOR_SHARE` (25%) of its budget on
-Wikidata authors we have never crawled, most-viewed Wikipedia article first, then by sitelinks.
+Wikidata authors we have never crawled: holders of a scientific honor first (see "Honor holders" below),
+then the rest; within each group, most-viewed Wikipedia article first, then by sitelinks.
 Only living people with a scholarly occupation are eligible (~116K): researcher, engineer, academic,
-university teacher or physician (or a subclass), and not a politician. Unfiltered, the most-viewed
+university teacher or physician (or a subclass), and not a politician. A recorded honor counts as a
+scholarly occupation when Wikidata lists none. Unfiltered, the most-viewed
 candidates were Einstein, Newton, Marx, Xi Jinping and Joe Biden. Search still lists everyone.
 Unused share goes back to refreshes. The share is enforced on actual searches: a new profile's crawl is
 capped at what is left of it, and one too large to fit is cooled down like a failure. Permanent failures (no profile behind the ID) go to
@@ -179,6 +185,26 @@ is enforced for them together on actual searches. People Wikidata records as dea
 left out; an ID with no profile behind it cools down like any other failure. Co-author lists are
 self-curated and cluster around the fields already covered, so this route deepens coverage where it
 exists; Wikidata stays the route to other fields.
+
+**Honor holders.** Ordered by pageviews alone, the Wikidata tier reaches the famous first, and the
+fellows of the learned societies wait behind them. Two routes move them forward (2027-01-02):
+
+- *Wikidata honors* (`gs_crawler/honors.py`, reloaded in the monthly `wikidata` run; `CRAWL_MODE=honors`
+  reloads it alone). 82 honors: national academies, society fellowships (AAAS, IEEE, ACM, APS, ASA, AMS,
+  IMS, SIAM, Econometric Society, ...) and major prizes, the list curated for the paper's validation
+  (`paper/honors/fetch_wikidata_honors.py`) plus economics and operations research prizes. 13,188 people
+  with a GS ID hold at least one; 2,571 had a profile and 9,536 were living and unprofiled, about 33,000
+  searches. The scheduler takes them before every other Wikidata candidate. At the tier's usual pace
+  (half of the new-author share, ~56 searches a day) that is about 16 people a day, some 20 months;
+  `NEW_AUTHOR_SHARE` and `COAUTHOR_NEW_SHARE` set the pace. One query on QLever, else one query per honor
+  and property on the Wikidata Query Service (~3 min; all honors in one query there hit the 60 s limit and
+  come back cut short). A load under 6,000 people, or under half the table, is refused.
+- *Society rolls* (`scripts/honor_rolls/`). Wikidata records almost none of the business-school
+  fellowships: no INFORMS, Academy of Management, AIS, AFA or POMS honor has even 5 holders with a GS ID.
+  Those rolls are read from the societies' pages, matched by name to GS IDs already known (profiles,
+  Wikidata, co-author lists) and loaded into `gs_data.honor_rolls`; unprofiled people with an ID go into
+  `gs_data.refresh_queue`, which a refresh run serves first. 17 rolls, 3,125 names: 369 living people
+  already profiled, 658 queued, 1,603 still without a GS ID (a paid name lookup each; not built).
 
 ## Budget (SerpApi Production plan, $150/month, 15,000 searches/month, since 2026-12-29)
 

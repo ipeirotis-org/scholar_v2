@@ -71,6 +71,7 @@ class Config:
     REFRESH_QUEUE_TABLE = "refresh_queue"
     CRAWL_FAILURES_TABLE = "crawl_failures"
     WIKIDATA_AUTHORS_TABLE = "wikidata_authors"  # GS IDs from Wikidata P1960, for name search
+    WIKIDATA_HONORS_TABLE = "wikidata_honors"  # who holds which honor (honors.py), for ingestion priority
     BQ_STATS_DATASET = os.environ.get("BQ_GS_STATS_DATASET", "gs_statistics")
 
     @classmethod

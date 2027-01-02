@@ -28,6 +28,7 @@ on:
           - 'dataset_stats'
           - 'export'
           - 'featured'
+          - 'honors'
           - 'materialize'
           - 'percentiles'
           - 'deploy'

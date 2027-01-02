@@ -307,6 +307,39 @@ via a managed scraping API instead of `scholarly`. Vendor evaluation: [docs/goog
 
 ---
 
+## Honor holders: fellows, academies, prizes (started 2027-01-02)
+
+Goal: the people a promotion committee compares against (society fellows, academy members) should all be in the
+dataset, with business-school fields covered as well as the sciences. Process and per-roll numbers:
+[`scripts/honor_rolls/README.md`](scripts/honor_rolls/README.md); crawler side: "Honor holders" in
+[`docs/architecture-gs-crawler.md`](docs/architecture-gs-crawler.md).
+
+- [x] **Society rolls read and loaded** into `gs_data.honor_rolls`: 17 rolls, 3,421 entries, 3,125 names (INFORMS,
+  Econometric Society, AEA Distinguished Fellows, AFA, FMA, Accounting Hall of Fame, AAA Outstanding Educator, POMS,
+  MSOM, ISMS, AMA, ACR, Academy of Management, AIS Fellows, AIS LEO, AIB, Decision Sciences)
+- [x] **Names matched to Scholar IDs already known** (profiles, Wikidata, co-author lists): 369 living people already
+  profiled; **658 queued** in `gs_data.refresh_queue` (~2,000 searches, served first by the daily refresh run once the
+  SerpApi plan renews, about five runs)
+- [x] **Wikidata honors drive the new-author order** (`gs_crawler/honors.py`, `gs_data.wikidata_honors`): 13,188
+  holders of 82 honors with a GS ID, 9,536 of them living and unprofiled. Table loaded 2027-01-02; the scheduler
+  change takes effect when this branch is deployed
+- [ ] **Pace for the 9.5K Wikidata honor holders**: about 33,000 searches. At the current share (half of
+  `NEW_AUTHOR_SHARE=0.25`, ~56 searches a day) about 20 months. Options: give the whole new-author share to Wikidata
+  for a while (`COAUTHOR_NEW_SHARE=0`, ~10 months), raise `NEW_AUTHOR_SHARE` (slower refreshes; profiles older than
+  365 days drop out of the reference population), or one or two months on the Big Data plan
+- [ ] **1,603 living names without a Scholar ID** (187 INFORMS, 409 Econometric Society, 133 Academy of Management,
+  115 AIS, ...): look each up on Google Scholar through SerpApi (`author_search/gs_search_client.py`, one paid search
+  a name), accept a profile only when institution or field agrees, then queue. Many senior fellows have no profile
+- [ ] **Hand review of the `review` tier** for the 16 rolls after INFORMS (`*_candidates.csv`, written by
+  `match_roll.py`): on INFORMS the hand review confirmed 74 of 95 such names
+- [ ] **After the queue is crawled**: check `auto` matches for namesakes (first paper later than the honor year,
+  field far from the society's) and clear the wrong IDs in `gs_data.honor_rolls`
+- [ ] **Rolls not read yet**: Strategic Management Society (site refused automated requests), Academy of Management
+  deceased and inactive Fellows (not published), NBER research associates, Sloan Research Fellows beyond Wikidata's
+- [ ] **Use on the site** (not decided): honors on the profile page, fellows of a society as a comparison group
+
+---
+
 ## BigQuery Cache Layer (Architecture Change)
 
 Decouple the frontend from BigQuery by introducing a dedicated **cache_layer** component. The frontend becomes a pure Firestore reader; all BigQuery queries and cache writes are owned by the cache layer, triggered via Cloud Tasks queues.

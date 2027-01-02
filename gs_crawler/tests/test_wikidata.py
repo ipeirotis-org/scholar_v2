@@ -374,7 +374,8 @@ class TestNewAuthorShare:
         client = _Client(self.ROWS)
         scheduler.select_batch(20, client=client)
         assert "ADD COLUMN IF NOT EXISTS is_scholarly BOOL" in client.sqls[0]
-        assert "new_authors AS" in client.sqls[1]
+        assert "CREATE TABLE IF NOT EXISTS" in client.sqls[1] and "wikidata_honors" in client.sqls[1]
+        assert "new_authors AS" in client.sqls[2]
 
     def test_failed_migration_does_not_stop_selection(self):
         client = _Client(self.ROWS)
