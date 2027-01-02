@@ -486,7 +486,7 @@ class TestBuild:
         assert report["summary"] == {
             "statements": 19, "people": 9, "honors_on_wikidata": 9,
             "honors_seen": 7, "tracked": 1, "rejected_seen": 1,
-            "candidates": 1, "new": 0, "related": 1, "screened": 3,
+            "candidates": 1, "new": 0, "people_added": 2, "people_to_crawl": 1, "related": 1, "screened": 3,
             "leads": 2, "rejected": 1,
         }
         assert _build(first_seen={})["summary"]["new"] == 1
@@ -658,6 +658,7 @@ class TestMarkdown:
                         "### Computer Science", "## Set apart by the screen"):
             assert heading in text
         assert "**1 candidates** (0 new in this run)" in text
+        assert "Together they would add 2 living people with a Scholar ID who hold no tracked honor, 1 of them" in text
 
     def test_a_candidate_links_to_wikidata(self):
         text = discovery.markdown(_build())

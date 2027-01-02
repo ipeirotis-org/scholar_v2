@@ -499,7 +499,7 @@ def field_guess(field_counts, item):
 def holder_counts(people, authors, tracked_people):
     """Counts for a set of holders (an entry of census()): people with a Scholar ID, the living, those in
     the dataset, the living without a tracked honor and those of them not in the dataset; plus the
-    profiled holders themselves."""
+    profiled holders themselves, and the people behind the last two counts."""
     profiled = []   # one entry per holder in the dataset, whichever of their Scholar IDs is profiled
     for entry in people.values():
         known = sorted(scholar_id for scholar_id in entry["ids"] if scholar_id in authors)
@@ -508,15 +508,15 @@ def holder_counts(people, authors, tracked_people):
     living = {person for person, entry in people.items() if not entry["died"]}
     untracked = living - tracked_people
     to_crawl = {person for person in untracked if not any(i in authors for i in people[person]["ids"])}
-    return {"with_scholar_id": len(people), "living": len(living), "in_dataset": len(profiled),
-            "without_tracked_honor": len(untracked), "to_crawl": len(to_crawl)}, profiled
+    return ({"with_scholar_id": len(people), "living": len(living), "in_dataset": len(profiled),
+             "without_tracked_honor": len(untracked), "to_crawl": len(to_crawl)}, profiled, (untracked, to_crawl))
 
 
 def candidate_row(item, people, authors, tracked_people, related="", related_kind=None):
     """One honor's line of the report. `people` is its entry in census(); `authors` the profiled authors
     {scholar_id: {"field_group", "percentile"}}; `tracked_people` the Wikidata people who hold a tracked honor."""
     member_share = _member_share(people)
-    counts, profiled = holder_counts(people, authors, tracked_people)
+    counts, profiled, _ = holder_counts(people, authors, tracked_people)
     percentiles = [a["percentile"] for a in profiled if a.get("percentile") is not None]
     field, field_source = field_guess(Counter(a["field_group"] for a in profiled if a.get("field_group")), item)
     kind = kind_guess(item, member_share)
@@ -664,11 +664,16 @@ def build(statements, items, authors, tracked_ids, registry, reviewed, first_see
     undecided = {honor: people for honor, people in seen.items()
                  if honor not in tracked_items and honor not in rejected_items}
     candidates = []
+    added, to_crawl = set(), set()   # the people the proposed candidates would add, each counted once
     for item, people in merge_same_honor(undecided, items):
         related = related_honor(item, kind_guess(item, _member_share(people)), names, bodies, tracked)
         row = candidate_row(item, people, authors, tracked_people, related, kinds.get(related))
         row["first_seen"] = first_seen.get(item.qid, today)
         candidates.append(row)
+        if not row["screen"] and not row["related"]:
+            untracked, uncrawled = holder_counts(people, authors, tracked_people)[2]
+            added |= untracked
+            to_crawl |= uncrawled
     candidates.sort(key=lambda c: (-c["to_crawl"], -c["without_tracked_honor"], c["name"], c["item"]))
 
     proposed = [c for c in candidates if not c["screen"] and not c["related"]]
@@ -705,6 +710,8 @@ def build(statements, items, authors, tracked_ids, registry, reviewed, first_see
             "rejected_seen": sum(1 for honor in seen if honor in rejected_items),
             "candidates": len(proposed),
             "new": sum(1 for c in proposed if c["first_seen"] == today),
+            "people_added": len(added),
+            "people_to_crawl": len(to_crawl),
             "related": sum(1 for c in candidates if c["related"] and not c["screen"]),
             "screened": sum(1 for c in candidates if c["screen"]),
             "leads": len(leads),
@@ -834,7 +841,9 @@ def markdown(report, per_reason=6):
         f"{summary['rejected_seen']} were rejected before, and the rest come to",
         "",
         f"- **{summary['candidates']} candidates** ({summary['new']} new in this run): {len(rolls)} academies "
-        f"and fellowships, {len(prizes)} prizes,",
+        f"and fellowships, {len(prizes)} prizes. Together they would add {summary['people_added']:,} living "
+        f"people with a Scholar ID who hold no tracked honor, {summary['people_to_crawl']:,} of them not in "
+        "the dataset,",
         f"- {summary['related']} that look like a second Wikidata item of an honor already tracked,",
         f"- {summary['screened']} set apart by the screen (orders, grants, plain memberships, honors that "
         "would add few people).",

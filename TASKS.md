@@ -392,14 +392,14 @@ the business school. Design: "Registry, full rosters, coverage ledger" in
   field, the untracked honors its top authors hold and how many of them hold any tracked honor; (c) leads from
   a web search per field and rejections, in `gs_crawler/honors_reviewed.csv`. Nothing enters the registry by
   itself. First run 2027-01-02: 86 candidates (63 academies and fellowships, 23 prizes) that would add 2,894
-  living people with a GS ID (2,766 not crawled), 7 second items of tracked honors (90 people), 50 leads for
+  living people with a GS ID (2,766 not crawled), 7 second items of tracked honors (about 90 people), 50 leads for
   the eight fields outside CS, business and mathematics, 10 rejections (media lists, a teaching credential, a
   best-paper award, Clarivate Citation Laureates and the like)
 - [ ] **Decide on the first report** (a person's call, it changes what is crawled first):
   - the 7 second Wikidata items of tracked honors (National Academy of Medicine, Academy of Social Sciences,
     British Academy corresponding fellows, National Academy of Engineering, TWAS, Australian Academy of
     Science, Academy of Medical Sciences): add each to its row's `wikidata` column
-  - the academies and fellowships whose roster Wikidata holds: the ten largest would add 1,123 people (the
+  - the academies and fellowships whose roster Wikidata holds: the ten largest would add about 1,100 people (the
     academies of South Africa, New Zealand, Africa and Denmark, three Australian academies, the Royal Academy
     of Engineering, BMES and AIMBE fellowships); national academies of smaller countries further down the list
     need a rule (all of them, or none below a size)

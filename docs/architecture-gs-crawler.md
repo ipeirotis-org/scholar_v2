@@ -259,7 +259,7 @@ every monthly `wikidata` run (`CRAWL_MODE=honor_discovery` runs it alone) and le
 person: nothing enters the registry by itself.
 
 - *Census.* One QLever query reads every award (P166) and membership (P463) of every person with a GS ID
-  on Wikidata: 73,775 statements, 10,657 honors, 29,249 people. 1,109 honors have 10 such holders or more;
+  on Wikidata: 73,780 statements, 10,661 honors, 29,250 people. 1,109 honors have 10 such holders or more;
   76 are in the registry. For each of the others a second query brings name, class, conferring body,
   country and the number of all holders. QLever meters query time per client address (600 s an hour) and
   answers 429 once it is spent; the module waits as long as the answer says, up to four times, which is
@@ -276,11 +276,11 @@ person: nothing enters the registry by itself.
 - *One honor, several items.* A body (held under "member of") and its fellowship (under "award received")
   are merged when the names agree once "Fellow of" and the like are set aside and the body is an academy.
   An item that matches an honor already tracked (same body, same name, or conferred by a tracked academy)
-  is listed as a possible second item of that honor: 7 on 2027-01-02, with 90 people the rosters miss
+  is listed as a possible second item of that honor: 7 on 2027-01-02, with about 90 people the rosters miss
   ("Member of the National Academy of Medicine", "Fellow of the Academy of Social Sciences", "TWAS fellow"
   and four more).
 - *Per field.* How many of the field's top authors (90th PiP percentile and up) hold a tracked honor, hold
-  only a candidate one, and are on Wikidata at all (49% in Medicine & Health, 74% in Social Sciences &
+  only a candidate one, and are on Wikidata at all (51% in Medicine & Health, 74% in Social Sciences &
   Humanities), and the untracked honors most of them hold, whatever those would add: for Psychology &
   Cognitive Science, which has no honor in the registry, the William James Fellow Award, the APA
   Distinguished Scientific Contribution award and the Cognitive Science Society and Society of Experimental
@@ -295,7 +295,7 @@ person: nothing enters the registry by itself.
   new candidates are the rows with `first_seen = DATE(computed_at)`, and the job's log names them.
   `python3 -m gs_crawler.honor_discovery --out report.md` writes the whole report for reading.
   First run: 86 candidates (63 academies and fellowships, 23 prizes) that would add 2,894 living people
-  with a GS ID, 2,766 of them not crawled; the ten largest rolls account for 1,123 (the academies of South
+  with a GS ID, 2,766 of them not crawled; the ten largest rolls account for about 1,100 (the academies of South
   Africa, New Zealand, Africa, Denmark, the Australian academies of social sciences, of health and medical
   sciences and of technology and engineering, the Royal Academy of Engineering, the Biomedical Engineering
   Society and AIMBE fellowships).
