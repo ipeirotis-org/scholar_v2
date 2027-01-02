@@ -252,6 +252,7 @@ class TestJobModes:
         monkeypatch.setenv("CRAWL_MODE", "wikidata")
         with patch.object(main.wikidata, "run", return_value=1), \
              patch.object(main, "refresh_honors") as refresh, \
+             patch.object(main, "refresh_honor_discovery"), \
              patch.object(main, "refresh_search_index"), \
              patch.object(main, "refresh_featured"), \
              patch.object(main, "refresh_dataset_stats"):

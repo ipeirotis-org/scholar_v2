@@ -77,6 +77,7 @@ class Config:
     WIKIDATA_HONOR_HOLDERS_TABLE = "wikidata_honor_holders"
     HONOR_ROLLS_TABLE = "honor_rolls"  # society rolls read by scripts/honor_rolls/
     HONOR_COVERAGE_TABLE = "honor_coverage"  # the ledger, one row per honor per run (honor_coverage.py)
+    HONOR_CANDIDATES_TABLE = "honor_candidates"  # honors not in the registry yet (honor_discovery.py)
     BQ_STATS_DATASET = os.environ.get("BQ_GS_STATS_DATASET", "gs_statistics")
 
     @classmethod

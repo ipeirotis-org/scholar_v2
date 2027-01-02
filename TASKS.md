@@ -390,9 +390,36 @@ the business school. Design: "Registry, full rosters, coverage ledger" in
   technology and engineering, Spinoza, Gödel and Israel prizes.
   Not honors of distinction, leave out: plain memberships (ACM, IAU, AMS members), state orders, Rhodes and
   Fulbright, honorary doctorates, Clarivate Citation Laureates
-- [ ] **Discovery report, monthly**: (a) the Wikidata census above, new candidates only; (b) honors that many of our
-  own top authors in a field hold and the registry lacks; (c) a per-field search for societies with a fellows
-  programme. Output is a list for a person to accept or reject; nothing enters the registry automatically
+- [x] **Discovery report, monthly** (`gs_crawler/honor_discovery.py`, end of the monthly `wikidata` run;
+  `python3 -m gs_crawler.honor_discovery --out report.md` to read it): (a) the Wikidata census, screened, with the
+  people each honor would add, in `gs_data.honor_candidates` (`first_seen` marks a month's new ones); (b) per
+  field, the untracked honors its top authors hold and how many of them hold any tracked honor; (c) leads from
+  a web search per field and rejections, in `gs_crawler/honors_reviewed.csv`. Nothing enters the registry by
+  itself. First run 2027-01-02: 87 candidates (64 academies and fellowships, 23 prizes) that would add 2,908
+  living people with a GS ID (2,778 not crawled), 7 second items of tracked honors (about 90 people), 50 leads for
+  the eight fields outside CS, business and mathematics, 10 rejections (media lists, a teaching credential, a
+  best-paper award, Clarivate Citation Laureates and the like)
+- [ ] **Decide on the first report** (a person's call, it changes what is crawled first):
+  - the 7 second Wikidata items of tracked honors (National Academy of Medicine, Academy of Social Sciences,
+    British Academy corresponding fellows, National Academy of Engineering, TWAS, Australian Academy of
+    Science, Academy of Medical Sciences): add each to its row's `wikidata` column
+  - the academies and fellowships whose roster Wikidata holds: the ten largest would add about 1,100 people (the
+    academies of South Africa, New Zealand, Africa and Denmark, three Australian academies, the Royal Academy
+    of Engineering, BMES and AIMBE fellowships); national academies of smaller countries further down the list
+    need a rule (all of them, or none below a size)
+  - the prizes: most of the 23 are early- or mid-career prizes the screen cannot tell from career prizes
+    (CNRS bronze medal, Krill Prize, Troland Awards, Macelwane Medal, Harrison-Meldola and Corday-Morgan
+    prizes); reject those, keep the career prizes (Israel Prize, Shanti Swarup Bhatnagar Prize)
+  - Psychology & Cognitive Science still has no honor: its top authors hold the William James Fellow Award,
+    the APA Distinguished Scientific Contribution award and the Cognitive Science Society and Society of
+    Experimental Psychologists fellowships; these add almost nobody to the crawl (their holders are academy
+    members) but give the field a roll for the ledger
+- [ ] **Read the fellowship rolls among the leads** from the bodies' pages (`scripts/honor_rolls/`): Wikidata
+  holds a small part of them (15 AIAA Fellows with a GS ID of about 2,100 elected). Largest stated rolls:
+  ASCI (3,613), American Academy of Nursing (over 3,200), Association of American Physicians (2,700), American
+  Academy of Microbiology (over 2,600), AIAA, IVA (about 1,300), SIOP (about 1,000), AERA (791), ASSA (792),
+  SPSP (766), Mineralogical Society of America, ECS, GSA, AMS (meteorology). The prizes among the leads would
+  add at most 9 people each
 - [ ] **External check per field**: compare against a list we did not build (most-cited researchers of a field,
   editorial boards of its top journals) and report how many are profiled. This catches fields where the honors
   themselves are the wrong yardstick

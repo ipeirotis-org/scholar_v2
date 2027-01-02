@@ -84,7 +84,7 @@ scholar_v2/
 │   ├── Dockerfile                # Python 3.12-slim
 │   └── tests/
 ├── gs_crawler/                   # Cloud Run Job: Google Scholar profiles via SerpApi → gs_data (DATA_SOURCE=gs)
-│   ├── main.py                   # Modes: refresh (twice a day, budgeted) / authors / percentiles / materialize / deploy / wikidata / honors / featured / dataset_stats / export
+│   ├── main.py                   # Modes: refresh (twice a day, budgeted) / authors / percentiles / materialize / deploy / wikidata / honors / honor_discovery / featured / dataset_stats / export
 │   ├── serpapi_client.py         # SerpApi Scholar Author API + response validation
 │   ├── crawler.py, parser.py     # Profile pagination; pages → snapshot rows
 │   ├── writer.py, scheduler.py   # GCS raw + BigQuery load; refresh selection within budget (on-demand, new from Wikidata (honor holders first) and co-author lists, stalest)
@@ -92,6 +92,8 @@ scholar_v2/
 │   ├── honors.py                 # Wikidata honors (academies, society fellowships, prizes): every holder → gs_data.wikidata_honor_holders; those with a GS ID → gs_data.wikidata_honors, for crawl priority
 │   ├── honors_registry.py, .csv  # The honors tracked: kind, field, roster source, the awarding body's own count
 │   ├── honor_coverage.py         # Honor coverage ledger (how much of each roll is in the dataset) → /data + gs_data.honor_coverage
+│   ├── honor_discovery.py        # Discovery report: honors the registry lacks (Wikidata census + leads on file) → gs_data.honor_candidates
+│   ├── honors_reviewed.py, .csv  # Honors looked at and not in the registry: leads from web searches, rejections with the reason
 │   ├── featured.py               # Homepage featured authors (most-read Wikipedia articles) → Firestore
 │   ├── dataset_stats.py          # Public GS dataset statistics & freshness dashboard (/data) → Firestore
 │   ├── export.py                 # Public CSV of author-level statistics (/data download), rewritten weekly
@@ -289,6 +291,13 @@ Ranked views default to `active_authors` for user-facing percentiles.
   hold a tracked honor. It runs with the dataset statistics, is shown on `/data` ("Honor Rolls & Coverage") and
   appends to `gs_data.honor_coverage`. To add an honor, add a registry row; a society roll needs one before
   `queue_roll.py` loads it.
+- **Honor discovery report (GS mode, since 2027-01-02)**: `gs_crawler/honor_discovery.py` looks for honors the
+  registry lacks, at the end of the monthly `wikidata` run. It reads every award and membership that people with
+  a GS ID hold on Wikidata (10.7K honors), sets apart orders, grants, plain memberships and honors that would add
+  few people, and stores the rest in `gs_data.honor_candidates` with the number of people each would add (first
+  run: 87 candidates, 2,908 people). `gs_crawler/honors_reviewed.csv` keeps the leads found by web search (50)
+  and the rejections (10). Nothing enters the registry by itself: a person adds a registry row or a rejection.
+  `python3 -m gs_crawler.honor_discovery --out report.md` writes the report; see `scripts/honor_rolls/README.md`.
 - **Task idempotency**: Cloud Tasks deduplicates naturally (AlreadyExists is caught gracefully)
 - **BigQuery schema**: S2 data stored in native tables; legacy `scholar_raw_data` stored as `{document_id, timestamp, data}` where `data` is a JSON string
 - **Author IDs**: Google Scholar user IDs (12 chars, e.g., `PA9La6oAAAAJ`) in GS mode; S2 numeric IDs (e.g., `2942126`) only when `DATA_SOURCE=s2`
