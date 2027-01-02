@@ -1,14 +1,18 @@
 """Name matching of the honor-roll scripts (scripts/honor_rolls): wrong matches put the wrong person in the
 crawl queue, so the rules are tested here, where CI runs."""
+import csv
+import glob
 import os
 import sys
 
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts", "honor_rolls"))
+ROLLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts", "honor_rolls")
+sys.path.insert(0, ROLLS)
 
 import lookup_roll  # noqa: E402
 import match_roll  # noqa: E402
+import queue_roll  # noqa: E402
 
 
 def given(a, b):
@@ -173,3 +177,102 @@ def test_what_a_lone_profile_says_of_itself_has_to_fit():
     assert judge("Jane Smith", [fits], found, surname_count=100)[0] == "high"
     silent = profile("A", "Jane Smith")
     assert judge("Jane Smith", [silent], found, surname_count=1)[0] == "high"
+
+
+# --- one profile, one person ---
+
+@pytest.mark.parametrize("a, b", [
+    ("Darrell Duffie", "Darell Duffie"),
+    ("Rudy Hirschheim", "Rudy Hirscheim"),
+    ("Marshall L. Fisher", "Marshall J. Fisher"),
+    ("Luk Van Wassenhove", "Luk Von Wassenhove"),
+    ("Bill Cooper", "William W. Cooper"),
+    ("Nancy Adler", "Nancy Adler"),
+])
+def test_two_spellings_of_one_name(a, b):
+    assert match_roll.one_person(a, b)
+
+
+@pytest.mark.parametrize("a, b", [
+    ("David Romer", "Paul Romer"),
+    ("David Romer", "Christina Romer"),
+    ("David Romer", "David Kreps"),
+    ("David Romer", "Daniel Romer"),
+])
+def test_two_people(a, b):
+    assert not match_roll.one_person(a, b)
+
+
+def test_an_id_under_two_people_is_reported():
+    rows = [{"name": "David Romer", "scholar_id": "b5oj894AAAAJ"}, {"name": "Paul Romer", "scholar_id": "b5oj894AAAAJ"},
+            {"name": "Darrell Duffie", "scholar_id": "ElAtiUsAAAAJ"}, {"name": "Darell Duffie", "scholar_id": "ElAtiUsAAAAJ"},
+            {"name": "Christina Romer", "scholar_id": ""}, {"name": "Claudia Goldin", "scholar_id": ""}]
+    assert match_roll.shared_ids(rows) == [("b5oj894AAAAJ", ["David Romer", "Paul Romer"])]
+
+
+def test_no_profile_stands_for_two_people_on_the_committed_rolls():
+    rows = []
+    for path in sorted(glob.glob(os.path.join(ROLLS, "data", "*_resolved.csv"))):
+        with open(path, encoding="utf-8") as f:
+            rows += list(csv.DictReader(f))
+    assert len(rows) > 3000
+    assert match_roll.shared_ids(rows) == []
+
+
+def test_a_roll_with_an_id_under_two_people_is_not_loaded(tmp_path):
+    path = tmp_path / "x_resolved.csv"
+    path.write_text("honor,name,year,deceased,affiliation,scholar_id,match_source,review,note,source_url\n"
+                    "x_fellow,David Romer,,0,,b5oj894AAAAJ,gs_search,hand,,\n"
+                    "x_fellow,Paul Romer,,0,,b5oj894AAAAJ,gs_search,lookup,,\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="b5oj894AAAAJ: David Romer, Paul Romer"):
+        queue_roll.read_roll(str(path))
+
+
+# --- lookup_roll: which rows a run touches ---
+
+def roll_row(name, scholar_id="", review="", note="", deceased="0"):
+    return {"honor": "informs_fellow", "name": name, "year": "", "deceased": deceased, "affiliation": "",
+            "scholar_id": scholar_id, "match_source": "gs_search" if review == "lookup" else "", "review": review,
+            "note": note, "source_url": ""}
+
+
+def test_only_unsearched_living_names_are_looked_up():
+    rows = [roll_row("Ann Queue"), roll_row("Ben Queue", note="searched 2027-01-02: no profile found"),
+            roll_row("Cal Queue", "cccccccAAAAJ", "lookup"), roll_row("Dee Queue", "dddddddAAAAJ", "auto"),
+            roll_row("Eve Queue", deceased="1"), roll_row("Madonna")]
+    assert [r["name"] for r in lookup_roll.to_look_up(rows)] == ["Ann Queue"]
+    assert [r["name"] for r in lookup_roll.to_look_up(rows, again=True)] == ["Ann Queue", "Ben Queue", "Cal Queue"]
+
+
+def test_a_limited_rerun_leaves_the_other_rows_as_they_were():
+    rows = [roll_row("Ann Queue", "aaaaaaaAAAAJ", "lookup"), roll_row("Cal Queue", "cccccccAAAAJ", "lookup"),
+            roll_row("Fay Queue", "fffffffAAAAJ", "lookup", lookup_roll.HAND_PREFIX + "the candidate is a namesake")]
+    before = [dict(r) for r in rows]
+    todo = lookup_roll.to_look_up(rows, again=True, limit=1)
+    assert [r["name"] for r in todo] == ["Ann Queue"]
+    assert rows == before  # choosing the batch changes nothing: a failed search leaves an earlier match too
+    found = {"candidates": [profile("aaaaaaaAAAAJ", "Ann Queue")], "papers": []}
+    level, _ = lookup_roll.judge(rows[0], found, rows, ["operations"], FIELD, 100, "2027-01-03")
+    assert level == "review"  # judged anew: no papers in the field this time
+    assert rows[0]["scholar_id"] == "" and rows[0]["note"] == "searched 2027-01-03: 1 candidates, none certain"
+    assert rows[1:] == before[1:]
+
+
+def test_a_rerun_restores_the_hand_review_that_a_lookup_replaced():
+    row = roll_row("Fay Queue", "fffffffAAAAJ", "lookup",
+                   lookup_roll.HAND_PREFIX + "the candidate (gggggggAAAAJ) is a namesake")
+    level, _ = lookup_roll.judge(row, {"candidates": [], "papers": []}, [row], ["operations"], FIELD, 100,
+                                 "2027-01-03")
+    assert level == "none"
+    assert (row["scholar_id"], row["review"]) == ("", "hand")
+    assert row["note"] == "the candidate (gggggggAAAAJ) is a namesake | searched 2027-01-03: no profile found"
+
+
+def test_an_id_held_by_another_person_on_the_roll_is_not_accepted():
+    found = {"candidates": [byline("ppppppqAAAAJ", "DH Queue")],
+             "papers": papers("ppppppqAAAAJ", "A queue | DH Queue - Operations Research", "An inventory | DH Queue")}
+    alone = roll_row("David H. Queue")
+    assert lookup_roll.judge(alone, found, [alone], ["operations"], FIELD, 100, "2027-01-03")[0] == "high"
+    other, row = roll_row("Paul Queue", "ppppppqAAAAJ", "lookup"), roll_row("David H. Queue")
+    assert lookup_roll.judge(row, found, [other, row], ["operations"], FIELD, 100, "2027-01-03")[0] == "review"
+    assert row["scholar_id"] == "" and other["scholar_id"] == "ppppppqAAAAJ"

@@ -206,8 +206,8 @@ fellows of the learned societies wait behind them. Two routes move them forward 
   `gs_data.refresh_queue`, which a refresh run serves first. Names the system has never seen are looked up
   on Google Scholar (`lookup_roll.py`, one paid search a name) and accepted only when the papers listed
   under the profile are in the society's field, or its institution agrees. 17 rolls, 3,125 names
-  (2027-01-02): 1,717 living people tied to a GS ID (727 of them through the lookup, 1,612 searches), of
-  whom 564 were profiled and 1,139 queued; 777 living names have no profile that could be found.
+  (2027-01-02): 1,718 living people tied to a GS ID (727 of them through the lookup, 1,612 searches), of
+  whom 564 were profiled and 1,139 queued; 778 living names have no profile that could be found.
 
 ## Budget (SerpApi Big Data plan, $275/month, 30,000 searches/month, since 2027-01-02)
 

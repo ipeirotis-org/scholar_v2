@@ -322,8 +322,9 @@ dataset, with business-school fields covered as well as the sciences. Process an
   03:34 UTC, stored 120 fellows)
 - [x] **Names the system did not know, looked up on Google Scholar** (`scripts/honor_rolls/lookup_roll.py`, 1,612
   paid searches on 2027-01-02, all 17 rolls): 727 more people tied to a profile, accepted on papers in the
-  society's field or on the institution, the doubtful ones read by hand. Now 1,717 living people with a Scholar ID:
-  564 profiled, **1,139 in the queue** (~4,000 searches, about four days of runs at the Big Data settings)
+  society's field or on the institution, the doubtful ones read by hand. Now 1,718 living people with a Scholar ID;
+  when the rolls were loaded 564 were profiled and **1,139 were in the queue** (~4,000 searches, about four days of
+  runs at the Big Data settings)
 - [x] **Wikidata honors drive the new-author order** (`gs_crawler/honors.py`, `gs_data.wikidata_honors`): 13,188
   holders of 82 honors with a GS ID, 9,536 of them living and unprofiled. Table loaded 2027-01-02; the scheduler
   change takes effect when this branch is deployed
@@ -337,7 +338,7 @@ dataset, with business-school fields covered as well as the sciences. Process an
     NOT TRUE AND w.is_politician IS NOT TRUE`
   - [ ] The reference population gains ~10K fellows and academy members (now ~18K, mostly faculty), so the
     percentile scale moves: recompute the GS medians quoted in CLAUDE.md once they are in
-- [ ] **777 living names still without a Scholar ID** (170 Econometric Society, 127 AEA, 126 INFORMS, 119
+- [ ] **778 living names still without a Scholar ID** (171 Econometric Society, 127 AEA, 126 INFORMS, 119
   Accounting Hall of Fame, 86 Decision Sciences, ...): each was searched; most have no Google Scholar profile
   (many on the older rolls are dead, which those rolls do not mark), about 100 have candidates that could not be
   told from namesakes (`*_lookups.csv`, confidence `review`). A search with the institution added to the name, or
@@ -346,8 +347,10 @@ dataset, with business-school fields covered as well as the sciences. Process an
   candidates among people the system already knew): on INFORMS the hand review confirmed 74 of 95 such names. The
   lookup found many of these people anyway; what is left is small
 - [ ] **After the queue is crawled**: check `auto` and `lookup` matches for namesakes (first paper later than the
-  honor year, field group far from the society's) and clear the wrong IDs in `gs_data.honor_rolls`; expect about
-  one in a hundred
+  honor year, field group far from the society's, a profile name that is not the roll's) and clear the wrong IDs
+  in `gs_data.honor_rolls`; expect about one in a hundred. The name comparison was run for the 779 entries
+  profiled on 2027-01-02 (none differ); one wrong ID came from a paper linked to another person's profile
+  (David Romer's textbook on Paul Romer's profile), and `queue_roll.py` now refuses one ID under two people
 - [ ] **Rolls not read yet**: Strategic Management Society (site refused automated requests), Academy of Management
   deceased and inactive Fellows (not published), NBER research associates, Sloan Research Fellows beyond Wikidata's
 - [ ] **Use on the site** (not decided): honors on the profile page, fellows of a society as a comparison group

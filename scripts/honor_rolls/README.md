@@ -51,23 +51,34 @@ description agrees, as in step 2; a profile that describes itself as something e
 Linguistics") never is. Names with no certain match stay in `gs_data.honor_rolls` with `scholar_id` NULL and
 a note that they were searched, so they are not paid for twice; many senior fellows have no Google Scholar
 profile. On the 17 rolls (1,612 searches, 2027-01-02) the rule accepted 718 roll entries, and a read of
-the review tier added 94 by hand, mostly people with two profiles of their own or a namesake in another
+the review tier added 93 by hand, mostly people with two profiles of their own or a namesake in another
 field. Reading the weaker matches while the rule was being set caught five wrong people: the rule now
 leaves three of them for review (a sociologist, a linguist, a public-health researcher) and two are
 rejected by hand (an anthropologist, a namesake at another university). A hand rejection that names the
 rejected ID in its note keeps that ID from being proposed again.
 
+**One profile, one person.** A paper's author link can point at the wrong profile: Google Scholar links
+David Romer's textbook to Paul Romer's profile, and a hand review took that link for David Romer's own, so
+for a while both economists carried one ID (found in the review of the pull request; David Romer has no
+profile). `queue_roll.py` now refuses a roll in which one Scholar ID stands under two different people,
+`lookup_roll.py` does not give a row an ID that another row holds under another name, and a test reads
+all the committed rolls for such pairs. Rolls spell a name differently now and then ("Darrell Duffie",
+"Darell Duffie"), so two entries count as one person when the surnames are nearly the same and the given
+names agree, share a word or nearly do (`match_roll.one_person`). For the 779 entries whose profile was
+already crawled on 2027-01-02, the profile's own name was compared with the roll's: none belongs to
+someone else.
+
 ## Rolls loaded (2027-01-02)
 
 Read from the societies' pages on 2027-01-02: 17 rolls, 3,421 entries, 3,125 different names, 536 of them
-deceased. Of the living, 1,812 names are tied to a Scholar ID (1,717 different profiles; 727 of those IDs
-came from the Google Scholar lookup) and 777 names have none: searched, and either no profile exists or
-none could be told apart from a namesake. When the rolls were loaded, 564 of the 1,717 people had a profile
+deceased. Of the living, 1,811 names are tied to a Scholar ID (1,718 different profiles; 727 of those IDs
+came from the Google Scholar lookup) and 778 names have none: searched, and either no profile exists or
+none could be told apart from a namesake. When the rolls were loaded, 564 of these people had a profile
 and 1,139 were in the crawl queue. Counts below are roll entries, so a person on two rolls counts twice.
 
 | Roll (`honor`) | Source | On roll | Deceased | Living, with a Scholar ID | of which from the lookup | Living, none found |
 |---|---|---|---|---|---|---|
-| `econometric_society_fellow` | econometricsociety.org, current + in memoriam | 1,280 | 373 | 737 | 237 | 170 |
+| `econometric_society_fellow` | econometricsociety.org, current + in memoriam | 1,280 | 373 | 736 | 236 | 171 |
 | `informs_fellow` | informs.org, alphabetical list + class pages 2025, 2026 | 469 | 70 | 273 | 61 | 126 |
 | `aom_fellow` | aom.org, active Fellows as of 2025-08-13 + the 2024-2026 induction posts | 232 | not listed | 204 | 105 | 28 |
 | `aib_fellow` | aib.world, fellows + deceased fellows; years from AIB's history PDF and cohort posts | 210 | 67 | 118 | 93 | 25 |

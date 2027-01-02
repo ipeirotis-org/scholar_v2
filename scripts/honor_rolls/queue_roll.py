@@ -2,7 +2,8 @@
 """Load a resolved honor roll into `gs_data.honor_rolls` and queue its unprofiled people for crawling.
 
 Input: a `*_resolved.csv` (honor, name, year, deceased, affiliation, scholar_id, match_source, review, note,
-source_url). Rows without a scholar_id are loaded too: they are the names still to be looked up.
+source_url). Rows without a scholar_id are loaded too: they are the names still to be looked up. A roll in
+which one Scholar ID stands under two different people is refused.
 
 Queued: people with a scholar_id who are not marked deceased (by the society or on Wikidata), have no profile
 in `gs_data.authors_latest`, were not retired (profile gone from Google Scholar), and are not already waiting
@@ -21,6 +22,8 @@ import re
 import subprocess
 import tempfile
 from datetime import datetime, timezone
+
+from match_roll import shared_ids
 
 PROJECT = "scholar-version2"
 ROLLS = f"{PROJECT}.gs_data.honor_rolls"
@@ -57,6 +60,12 @@ def read_roll(path):
         if r["scholar_id"] and not GS_ID.match(r["scholar_id"]):
             raise SystemExit(f"{path}: {r['name']}: '{r['scholar_id']}' is not a Google Scholar ID")
         r["deceased"] = "true" if r["deceased"] in ("1", "true", "True") else "false"
+    shared = shared_ids(rows)
+    if shared:
+        raise SystemExit(f"{path}: one Scholar ID under two different people, so one of them is wrong: "
+                         + "; ".join(f"{scholar_id}: {', '.join(names)}" for scholar_id, names in shared)
+                         + ". Clear the wrong one (or, for one person under two names, add the short form "
+                           "to SHORT_FORMS in match_roll.py).")
     return next(iter(honors)), rows
 
 

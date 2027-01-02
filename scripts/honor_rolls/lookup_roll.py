@@ -21,8 +21,10 @@ The roll's *_resolved.csv is updated in place: an accepted profile gets match_so
 "lookup"; a name searched without a certain match gets a note "searched <date>: ...", so it is not paid for
 again (--again judges every searched name anew, from the cache while it lasts). A row whose hand review left
 it without an ID (the candidates known then were namesakes) is searched too: its note is kept, and an ID the
-note names is never proposed again. Raw results are cached in --cache, so a name on several rolls is searched
-once. Then run queue_roll.py as usual.
+note names is never proposed again. An ID that another row of the roll holds under a different name is not
+accepted either: a profile belongs to one person. A row changes only once its own search has come back, so
+--limit and a failed search leave the other rows as they were. Raw results are cached in --cache, so a name
+on several rolls is searched once. Then run queue_roll.py as usual.
 
 Usage:
   python3 scripts/honor_rolls/lookup_roll.py data/ais_fellows_resolved.csv [--limit 20] [--dry-run]
@@ -47,7 +49,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from author_search.gs_search_client import SERPAPI_SEARCH_URL, parse_profiles  # noqa: E402
 from match_roll import (  # noqa: E402
     AFFILIATION_SHARE, RARE_SURNAME, RESOLVED_FIELDS, confidence, export_pools, field_keywords, given_match,
-    institution_words, load_pools, name_words, same_middle, surname,
+    institution_words, load_pools, name_words, one_person, same_middle, surname,
 )
 
 PROJECT = "scholar-version2"
@@ -199,6 +201,58 @@ def lookup_confidence(ranked, surname_count, roll_names_institution):
     return confidence([in_words], surname_count, roll_names_institution)
 
 
+def to_look_up(rows, again=False, limit=None):
+    """The rows to search: living people without a Scholar ID who were not searched before. With `again`,
+    also those searched before, with or without a match. Nothing changes here: a row keeps what it has
+    until its own search has come back (judge), so rows beyond `limit` and rows whose search fails stay
+    as they were."""
+    todo = [r for r in rows
+            if r.get("deceased", "0").lower() not in ("1", "true") and len(name_words(r["name"])) >= 2
+            and (again and r.get("review") == "lookup"
+                 or not r["scholar_id"] and (again or SEARCHED not in r.get("note", "")))]
+    return todo if limit is None else todo[:limit]
+
+
+def without_lookup(row):
+    """Put a row back as it stood before a lookup gave it an ID, a hand review that had left it without
+    one included."""
+    if row.get("review") != "lookup":
+        return
+    note = row.get("note", "")
+    by_hand = note.startswith(HAND_PREFIX)
+    row.update(scholar_id="", match_source="", review="hand" if by_hand else "",
+               note=note[len(HAND_PREFIX):] if by_hand else note)
+
+
+def judge(row, found, rows, keywords, paper_keywords, surname_count, today):
+    """Decide one row from what its search returned, and update it. Returns (confidence, ranked)."""
+    without_lookup(row)
+    # A row without an ID that carries a hand review: the candidates known then were rejected. It is
+    # searched like the others, its note is kept, and an ID that the note names is not proposed again.
+    by_hand = row.get("review") == "hand"
+    earlier = row.get("note", "").split(f" | {SEARCHED}")[0] if by_hand else ""
+    rejected = set(GS_ID_IN_NOTE.findall(earlier))
+    ranked = [c for c in rank(row, found, keywords, paper_keywords) if c["scholar_id"] not in rejected]
+    level = lookup_confidence(ranked, surname_count, bool(institution_words(row)))
+    if level == "high":
+        # A profile belongs to one person. When another row of the roll holds this ID under another name,
+        # one of the two is wrong (a byline linked to a namesake's profile): both need a look.
+        holder = next((r for r in rows if r is not row and r["scholar_id"] == ranked[0]["scholar_id"]
+                       and not one_person(r["name"], row["name"])), None)
+        if holder:
+            print(f"  {row['name']}: {ranked[0]['scholar_id']} is already the ID of {holder['name']}; "
+                  "left for review, check both", file=sys.stderr)
+            level = "review"
+    if level == "high":
+        row.update(scholar_id=ranked[0]["scholar_id"], match_source="gs_search", review="lookup",
+                   note=HAND_PREFIX + earlier if by_hand else "")
+    else:
+        outcome = (f"{SEARCHED}{today}: {len(ranked)} candidates, none certain" if ranked
+                   else f"{SEARCHED}{today}: no profile found")
+        row["note"] = f"{earlier} | {outcome}" if by_hand else outcome
+    return level, ranked
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("resolved", help="the roll's *_resolved.csv (updated in place)")
@@ -222,20 +276,8 @@ def main():
     if not keywords or not paper_keywords:
         raise SystemExit(f"no field words for {honor!r}: add it to keywords.json or pass --keywords and "
                          "--paper-keywords")
-    if args.again:  # judge the earlier lookups anew, from the cache
-        for r in rows:
-            if r.get("review") == "lookup":
-                note = r.get("note", "")
-                by_hand = note.startswith(HAND_PREFIX)
-                r.update(scholar_id="", match_source="", review="hand" if by_hand else "",
-                         note=note[len(HAND_PREFIX):] if by_hand else note)
-    todo = [r for r in rows
-            if not r["scholar_id"] and r.get("deceased", "0").lower() not in ("1", "true")
-            and (args.again or SEARCHED not in r.get("note", "")) and len(name_words(r["name"])) >= 2]
+    todo = to_look_up(rows, args.again, args.limit)
     cached = sum(os.path.exists(cache_path(args.cache, query_for(r["name"]))) for r in todo)
-    if args.limit is not None:
-        todo = todo[:args.limit]
-        cached = sum(os.path.exists(cache_path(args.cache, query_for(r["name"]))) for r in todo)
     print(f"{len(todo)} names to look up, {cached} already in the cache: up to {len(todo) - cached} paid searches")
     if args.dry_run or not todo:
         return
@@ -253,24 +295,11 @@ def main():
         paid += was_paid
         if found is None:
             counts["failed"] += 1
-            continue
-        # A row without an ID that carries a hand review: the candidates known then were rejected. It is
-        # searched like the others, its note is kept, and an ID that the note names is not proposed again.
-        by_hand = row.get("review") == "hand"
-        earlier = row.get("note", "").split(f" | {SEARCHED}")[0] if by_hand else ""
-        rejected = set(GS_ID_IN_NOTE.findall(earlier))
-        ranked = [c for c in rank(row, found, keywords, paper_keywords) if c["scholar_id"] not in rejected]
+            continue  # the row stays as it was, with any ID an earlier lookup gave it
         people = len({c["scholar_id"] for c in by_surname.get(surname(name_words(row["name"])), [])})
-        level = lookup_confidence(ranked, people, bool(institution_words(row)))
+        level, ranked = judge(row, found, rows, keywords, paper_keywords, people, today)
         counts[level] += 1
         best = ranked[0] if ranked else {}
-        if level == "high":
-            row.update(scholar_id=best["scholar_id"], match_source="gs_search", review="lookup",
-                       note=HAND_PREFIX + earlier if by_hand else "")
-        else:
-            outcome = (f"{SEARCHED}{today}: {len(ranked)} candidates, none certain" if ranked
-                       else f"{SEARCHED}{today}: no profile found")
-            row["note"] = f"{earlier} | {outcome}" if by_hand else outcome
         others = " || ".join(f"{c['scholar_id']} {c['name']} [{c['kind']}, {c['citedby']}] {c['info'][:60]}"
                              for c in ranked[1:5])
         report.append({"name": row["name"], "affiliation": row.get("affiliation", ""), "confidence": level,

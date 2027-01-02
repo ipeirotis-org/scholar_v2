@@ -34,6 +34,7 @@ Usage:
 import argparse
 import collections
 import csv
+import difflib
 import json
 import os
 import re
@@ -44,6 +45,7 @@ PROJECT = "scholar-version2"
 RARE_SURNAME = 3
 COMMON_SURNAME = 30  # a shared middle initial says little for a Hall or a Smith
 AFFILIATION_SHARE = 0.6  # "California, Los Angeles" against "Southern California" is not a match
+NEARLY_THE_SAME = 0.85  # two spellings of a name, by difflib's ratio ("hirschheim" / "hirscheim": 0.95)
 POOL_QUERIES = {
     "profiled": f"""SELECT scholar_id, name, affiliation, email_domain, ARRAY_TO_STRING(interests, '; ') AS interests
                     FROM `{PROJECT}.gs_data.authors_latest`""",
@@ -133,6 +135,35 @@ def given_match(a, b):
     initials_a, initials_b = [w[0] for w in a], [w[0] for w in b]
     short, long_ = (initials_a, initials_b) if not full_a else (initials_b, initials_a)
     return 1 if short == long_[:len(short)] else 0
+
+
+def one_person(a, b):
+    """Could two roll entries name the same person? Rolls spell a name differently now and then ("Darrell
+    Duffie" and "Darell Duffie", "Rudy Hirschheim" and "Rudy Hirscheim", "Marshall L. Fisher" and "Marshall
+    J. Fisher"), so this is looser than given_match: surnames that are nearly the same, and given names that
+    agree, share a full word, or start with nearly the same word."""
+    a, b = name_words(a), name_words(b)
+    if len(a) < 2 or len(b) < 2:
+        return a == b
+    if difflib.SequenceMatcher(None, surname(a), surname(b)).ratio() < NEARLY_THE_SAME:
+        return False
+    given_a, given_b = [SHORT_FORMS.get(w, w) for w in a[:-1]], [SHORT_FORMS.get(w, w) for w in b[:-1]]
+    if {w for w in given_a if len(w) > 1} & {w for w in given_b if len(w) > 1}:
+        return True
+    return (bool(given_match(given_a, given_b))
+            or difflib.SequenceMatcher(None, given_a[0], given_b[0]).ratio() >= NEARLY_THE_SAME)
+
+
+def shared_ids(rows):
+    """Scholar IDs that stand under two different people, as [(scholar_id, [names])]. A profile belongs to
+    one person, so at least one of the rows is wrong: Google Scholar linked David Romer's textbook to Paul
+    Romer's profile, and for a while both economists carried that ID."""
+    names = collections.defaultdict(list)
+    for r in rows:
+        if r.get("scholar_id") and r["name"] not in names[r["scholar_id"]]:
+            names[r["scholar_id"]].append(r["name"])
+    return [(scholar_id, held) for scholar_id, held in names.items()
+            if any(not one_person(x, y) for i, x in enumerate(held) for y in held[i + 1:])]
 
 
 def same_middle(a, b):
