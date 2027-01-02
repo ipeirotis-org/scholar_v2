@@ -144,6 +144,87 @@ def test_data_page_renders_gs_dashboard_above_export(make_client):
     assert "plotly-basic-2.35.2.min.js" in html
 
 
+HONORS = {
+    "generated_at": "2027-01-02T05:00:00+00:00",
+    "summary": {"honors": 87, "with_official_count": 12, "living": 64609, "with_scholar_id": 21626, "crawled": 6019,
+                "scholar_ids_known": 14478, "authors_with_honor": 2917,
+                "wikidata_fetched_at": "2027-01-02T04:16:00+00:00"},
+    "rolls": [
+        {"honor": "nas_member", "name": "National Academy of Sciences (US)", "kind": "academy", "field": "All fields",
+         "roster": "wikidata", "source_url": None, "on_roll": 6310, "deceased": 3841, "living": 2469,
+         "with_scholar_id": 1116, "crawled": 416, "gone": 3, "waiting": 697, "no_scholar_id": 1353,
+         "latest_year": 2026, "wikidata_on_roll": None, "official_count": 3262, "official_scope": "living",
+         "official_as_of": "2026-04-28", "official_source": "https://www.nasonline.org/news/2026-nas-election/",
+         "roster_share": 0.7569, "denominator": 3262, "denominator_source": "official", "coverage": 0.1275,
+         "note": None},
+        {"honor": "informs_fellow", "name": "INFORMS Fellow", "kind": "fellowship", "field": "Economics & Business",
+         "roster": "society", "source_url": "https://www.informs.org/fellows", "on_roll": 469, "deceased": 71,
+         "living": 398, "with_scholar_id": 263, "crawled": 180, "gone": 6, "waiting": 77, "no_scholar_id": 135,
+         "latest_year": 2026, "wikidata_on_roll": None, "official_count": None, "official_scope": None,
+         "official_as_of": None, "official_source": None, "roster_share": None, "denominator": 398,
+         "denominator_source": "roster", "coverage": 0.4523, "note": None},
+        {"honor": "new_honor", "name": "An honor with no roll yet", "kind": "prize", "field": "Engineering",
+         "roster": "wikidata", "source_url": None, "on_roll": 0, "deceased": 0, "living": 0, "with_scholar_id": 0,
+         "crawled": 0, "gone": 0, "waiting": 0, "no_scholar_id": 0, "latest_year": None, "wikidata_on_roll": None,
+         "official_count": None, "official_scope": None, "official_as_of": None, "official_source": None,
+         "roster_share": None, "denominator": 0, "denominator_source": "roster", "coverage": None, "note": None},
+    ],
+    "fields": [
+        {"field_group": "Computer Science", "authors": 3673, "honor_holders": 914, "share": 0.2488, "field_honors": 5},
+        {"field_group": "Medicine & Health", "authors": 2889, "honor_holders": 141, "share": 0.0488, "field_honors": 5},
+    ],
+}
+
+
+def test_data_page_shows_the_honor_rolls(make_client):
+    html = make_client({**SAMPLE_STATS, "honors": HONORS})[0].get("/data").get_data(as_text=True)
+
+    assert "Honor Rolls &amp; Coverage" in html
+    assert html.index("Academic Fields") < html.index("Honor Rolls") < html.index("Metric Distributions")
+    # Summary: honors tracked, holders with a known Scholar ID, and how many of them are profiled (2,917 / 14,478).
+    assert "14,478" in html and "2,917" in html and "20% of them" in html
+    assert "read on <strong>2027-01-02</strong>" in html
+    # Per field: the share of profiled authors who hold a tracked honor.
+    assert "24.9%" in html and "4.9%" in html
+    # Per honor: coverage against the academy's own count (416 of 3,262), linked to its source.
+    assert "All 3 honor rolls" in html
+    assert "National Academy of Sciences (US)" in html
+    assert '<a href="https://www.nasonline.org/news/2026-nas-election/" rel="noopener noreferrer">3,262</a>' in html
+    assert "living, 2026" in html
+    assert 'aria-label="National Academy of Sciences (US): 13% of living holders in the dataset"' in html
+    # A society roll links to the society's page and says where the roll comes from.
+    assert '<a href="https://www.informs.org/fellows" rel="noopener noreferrer">INFORMS Fellow</a>' in html
+    assert "Economics &amp; Business &middot; society page &middot; to 2026" in html
+    assert "45%" in html
+    assert "crawled ahead of other new authors" in html
+
+
+def test_honor_rolls_stay_out_of_the_chart_script_and_in_the_api(make_client):
+    client, _ = make_client({**SAMPLE_STATS, "honors": HONORS})
+    html = client.get("/data").get_data(as_text=True)
+    script = html[html.index("window.initDatasetDashboard("):]
+    assert "nas_member" not in script and '"overview"' in script
+    assert client.get("/api/dataset-stats").get_json()["honors"]["rolls"][0]["honor"] == "nas_member"
+
+
+@pytest.mark.parametrize("honors", [None, {}, {"summary": {}, "rolls": [], "fields": []}, {"rolls": [{"name": "x"}]}])
+def test_data_page_without_a_ledger_has_no_honor_section(make_client, honors):
+    response = make_client({**SAMPLE_STATS, "honors": honors})[0].get("/data")
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert "Honor Rolls" not in html and "Author Freshness" in html
+
+
+def test_honor_roll_text_and_links_are_escaped(make_client):
+    evil = {**HONORS, "rolls": [{**HONORS["rolls"][1], "name": "<script>alert(1)</script>",
+                                 "source_url": "javascript:alert(1)", "official_count": 10,
+                                 "official_scope": "living", "official_as_of": "2026",
+                                 "official_source": "javascript:alert(2)"}]}
+    html = make_client({**SAMPLE_STATS, "honors": evil})[0].get("/data").get_data(as_text=True)
+    assert "<script>alert(1)</script>" not in html
+    assert "javascript:alert" not in html
+
+
 def test_data_page_degrades_gracefully_without_stats(make_client):
     client, _ = make_client(None)
     response = client.get("/data")

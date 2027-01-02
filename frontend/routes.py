@@ -866,11 +866,14 @@ def register_routes(app) -> None:
 
     @app.route("/data")
     def data():
+        stats = _read_dataset_stats()
         return render_template(
             "data.html",
             export_url=EXPORT_CSV_URL,
             export=_get_export_info(),
-            dataset_stats=_read_dataset_stats(),
+            dataset_stats=stats,
+            # The charts' script needs no honor rolls: those are tables, rendered in the template.
+            chart_stats={k: v for k, v in stats.items() if k != "honors"} if stats else None,
         )
 
     @app.route("/api/dataset-stats")

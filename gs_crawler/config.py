@@ -72,6 +72,11 @@ class Config:
     CRAWL_FAILURES_TABLE = "crawl_failures"
     WIKIDATA_AUTHORS_TABLE = "wikidata_authors"  # GS IDs from Wikidata P1960, for name search
     WIKIDATA_HONORS_TABLE = "wikidata_honors"  # who holds which honor (honors.py), for ingestion priority
+    # Every Wikidata holder of a registry honor, with or without a GS ID (honors.py): the roster the
+    # coverage ledger counts against.
+    WIKIDATA_HONOR_HOLDERS_TABLE = "wikidata_honor_holders"
+    HONOR_ROLLS_TABLE = "honor_rolls"  # society rolls read by scripts/honor_rolls/
+    HONOR_COVERAGE_TABLE = "honor_coverage"  # the ledger, one row per honor per run (honor_coverage.py)
     BQ_STATS_DATASET = os.environ.get("BQ_GS_STATS_DATASET", "gs_statistics")
 
     @classmethod

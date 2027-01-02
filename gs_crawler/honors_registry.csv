@@ -1,0 +1,88 @@
+honor,name,kind,field,roster,wikidata,source_url,official_count,official_scope,official_as_of,official_source,note
+nas_member,National Academy of Sciences (US),academy,All fields,wikidata,Q270794,,3262,living,2026-04-28,https://www.nasonline.org/news/2026-nas-election/,"Official count: 2,705 members and 557 international members"
+nae_member,National Academy of Engineering (US),academy,Engineering,wikidata,Q1493021,,,,,,
+nam_member,National Academy of Medicine (US),academy,Medicine & Health,wikidata,Q4352382,,2600,living,2026-10-19,https://nam.edu/news-and-insights/nam-announces-100-new-members-for-2026/,"Official count stated as more than 2,600"
+american_academy_member,American Academy of Arts and Sciences,academy,All fields,wikidata,Q463303|Q52382875,,6566,living,2027-01-02,https://www.amacad.org/directory?field_deceased=1,"Official count: the Academy's member directory filtered to living members; it states more than 14,500 elected since 1780"
+aaas_fellow,Fellow of the American Association for the Advancement of Science,fellowship,All fields,wikidata,Q5442484,,,,,,
+american_philosophical_society_member,American Philosophical Society,academy,All fields,wikidata,Q466089,,,,,,
+royal_society_fellow,Fellow or Foreign Member of the Royal Society,academy,All fields,wikidata,Q123885|Q15631401|Q14906020,,1900,living,2027-01-02,https://www.royalsociety.org/about-us/who-we-are/mission-priorities/,"Official count stated as approximately 1,900 Fellows"
+british_academy_fellow,Fellow of the British Academy,academy,Social Sciences & Humanities,wikidata,Q723551|Q27988727,,,,,,
+academy_medical_sciences_fellow,Fellow of the Academy of Medical Sciences (UK),academy,Medicine & Health,wikidata,Q24081923,,1500,living,2026-05-21,https://acmedsci.ac.uk/news-and-insights/news/new-fellows-2026-announced,"Official count stated as over 1,500"
+academy_social_sciences_fellow,Academy of Social Sciences (UK),academy,Social Sciences & Humanities,wikidata,Q4671531,,,,,,
+royal_society_edinburgh_fellow,Fellow of the Royal Society of Edinburgh,academy,All fields,wikidata,Q117467|Q5438598,,,,,,
+learned_society_wales_fellow,Fellow of the Learned Society of Wales,academy,All fields,wikidata,Q371160|Q59772620,,,,,,
+royal_irish_academy_member,Royal Irish Academy,academy,All fields,wikidata,Q110587,,,,,,
+royal_society_canada_fellow,Fellow of the Royal Society of Canada,academy,All fields,wikidata,Q94301|Q3305342,,2769,living,2027-01-02,https://rsc-src.ca/en/fellows,Official count: active Fellows
+australian_academy_science_fellow,Fellow of the Australian Academy of Science,academy,All fields,wikidata,Q59260322,,646,living,2026-06-30,https://science.org.au/about-us/academy-fellows/election-academy,
+australian_academy_humanities_fellow,Fellow of the Australian Academy of the Humanities,academy,Social Sciences & Humanities,wikidata,Q59771847,,,,,,
+academia_europaea_member,Academia Europaea,academy,All fields,wikidata,Q337234,,6000,living,2026,https://ae-info.org/attach/Acad_Main/List_of_Members/2025%20New%20members%20information%20page/Directory_AE_2026v3.pdf,Official count stated as about 6000 elected Members
+leopoldina_member,German Academy of Sciences Leopoldina,academy,All fields,wikidata,Q543804,,1700,living,2025,https://www.leopoldina.org/fileadmin/Daten/Publikationen/Dokumente/2025_Leopoldina-Infobroschuere_EN_web.pdf,"Official count stated as around 1,700; 7,000 appointed since 1652"
+bbaw_member,Berlin-Brandenburg Academy of Sciences and Humanities,academy,All fields,wikidata,Q219989,,,,,,
+bavarian_academy_member,Bavarian Academy of Sciences and Humanities,academy,All fields,wikidata,Q684415,,,,,,
+goettingen_academy_member,Göttingen Academy of Sciences and Humanities,academy,All fields,wikidata,Q414188,,,,,,
+acatech_member,German Academy of Science and Engineering (acatech),academy,Engineering,wikidata,Q1202021,,,,,,
+french_academy_sciences_member,French Academy of Sciences,academy,All fields,wikidata,Q188771,,,,,,
+aibl_member,Académie des Inscriptions et Belles-Lettres,academy,Social Sciences & Humanities,wikidata,Q337526,,,,,,
+knaw_member,Royal Netherlands Academy of Arts and Sciences,academy,All fields,wikidata,Q253439,,,,,,
+royal_swedish_academy_member,Royal Swedish Academy of Sciences,academy,All fields,wikidata,Q191583,,,,,,
+austrian_academy_member,Austrian Academy of Sciences,academy,All fields,wikidata,Q299015,,,,,,
+lincei_member,Accademia Nazionale dei Lincei,academy,All fields,wikidata,Q338432,,,,,,
+hungarian_academy_member,Hungarian Academy of Sciences,academy,All fields,wikidata,Q265058,,,,,,
+russian_academy_member,Russian Academy of Sciences,academy,All fields,wikidata,Q83172,,,,,,
+chinese_academy_member,Chinese Academy of Sciences,academy,All fields,wikidata,Q530471,,,,,,
+twas_fellow,The World Academy of Sciences,academy,All fields,wikidata,Q337352,,,,,,
+embo_member,EMBO Member,academy,Biology & Neuroscience,wikidata,Q26268243|Q1376791,,2200,living,2026-06-30,https://www.embo.org/press-releases/seventy-one-leading-scientists-elected-to-the-embo-membership/,"Official count stated as more than 2,200, Members and Associate Members together"
+ieee_fellow,IEEE Fellow,fellowship,Engineering|Computer Science,wikidata,Q111734,,7867,living,2025,https://sagroups.ieee.org/felcom/wp-content/uploads/sites/444/2025/12/Introducing-the-IEEE-Fellow-Standards-Contributor-Category.pdf,Official count: Fellows in the IEEE Fellow Directory in October 2025
+acm_fellow,ACM Fellow,fellowship,Computer Science,wikidata,Q18748039,,,,,,
+acm_distinguished_member,ACM Distinguished Member,fellowship,Computer Science,wikidata,Q61679753,,,,,,
+aaai_fellow,AAAI Fellow,fellowship,Computer Science,wikidata,Q18748042,,,,,,
+aps_fellow,Fellow of the American Physical Society,fellowship,Physics & Astronomy,wikidata,Q41955909,,,,,,
+acs_fellow,Fellow of the American Chemical Society,fellowship,Chemistry & Materials,wikidata,Q61744405,,,,,,
+ams_fellow,Fellow of the American Mathematical Society,fellowship,Mathematics & Statistics,wikidata,Q61744980,,,,,,
+siam_fellow,Fellow of the Society for Industrial and Applied Mathematics,fellowship,Mathematics & Statistics,wikidata,Q30636749,,,,,,
+asa_fellow,Fellow of the American Statistical Association,fellowship,Mathematics & Statistics,wikidata,Q61744587,,,,,,
+ims_fellow,Fellow of the Institute of Mathematical Statistics,fellowship,Mathematics & Statistics,wikidata,Q59767712,,,,,,
+agu_fellow,Fellow of the American Geophysical Union,fellowship,Earth & Environmental Sciences,wikidata,Q61663688,,1400,living,2017-07-27,https://fromtheprow.agu.org/announcing-college-fellows-program-collectively-support-members-career-development-promoting-excellence-earth-space-sciences/,"Official count stated as nearly 1,400 living Fellows, in 2017"
+medieval_academy_fellow,Fellow of the Medieval Academy of America,fellowship,Social Sciences & Humanities,wikidata,Q117311892,,,,,,
+nobel_economics,Prize in Economic Sciences in Memory of Alfred Nobel,prize,Economics & Business,wikidata,Q47170,,,,,,
+nobel_physics,Nobel Prize in Physics,prize,Physics & Astronomy,wikidata,Q38104,,,,,,
+nobel_chemistry,Nobel Prize in Chemistry,prize,Chemistry & Materials,wikidata,Q44585,,,,,,
+nobel_medicine,Nobel Prize in Physiology or Medicine,prize,Medicine & Health|Biology & Neuroscience,wikidata,Q80061,,,,,,
+turing_award,Turing Award,prize,Computer Science,wikidata,Q185667,,,,,,
+fields_medal,Fields Medal,prize,Mathematics & Statistics,wikidata,Q28835,,,,,,
+abel_prize,Abel Prize,prize,Mathematics & Statistics,wikidata,Q188184,,,,,,
+clark_medal,John Bates Clark Medal,prize,Economics & Business,wikidata,Q839677,,,,,,
+frisch_medal,Frisch Medal,prize,Economics & Business,wikidata,Q1320666,,,,,,
+fischer_black_prize,Fischer Black Prize,prize,Economics & Business,wikidata,Q741683,,,,,,
+von_neumann_theory_prize,John von Neumann Theory Prize,prize,Economics & Business|Mathematics & Statistics,wikidata,Q511102,,,,,,
+lanchester_prize,Frederick W. Lanchester Prize,prize,Economics & Business|Mathematics & Statistics,wikidata,Q1452764,,,,,,
+national_medal_of_science,National Medal of Science (US),prize,All fields,wikidata,Q737051,,,,,,
+macarthur_fellow,MacArthur Fellows Program,prize,All fields,wikidata,Q1543268,,,,,,
+guggenheim_fellow,Guggenheim Fellowship,prize,All fields,wikidata,Q1316544,,,,,,"Includes artists and writers, who have no Google Scholar profile"
+sloan_research_fellow,Sloan Research Fellowship,early_career,All fields,wikidata,Q7541057|Q60667392,,,,,,
+leibniz_prize,Gottfried Wilhelm Leibniz Prize,prize,All fields,wikidata,Q703205,,,,,,
+humboldt_prize,Humboldt Prize,prize,All fields,wikidata,Q873412,,,,,,
+cnrs_silver_medal,CNRS silver medal,prize,All fields,wikidata,Q3332287,,,,,,
+bbva_frontiers_award,BBVA Foundation Frontiers of Knowledge Award,prize,All fields,wikidata,Q6085042,,,,,,
+gairdner_international_award,Canada Gairdner International Award,prize,Medicine & Health|Biology & Neuroscience,wikidata,Q1031994,,,,,,
+breakthrough_prize_life_sciences,Breakthrough Prize in Life Sciences,prize,Biology & Neuroscience|Medicine & Health,wikidata,Q5019489,,,,,,
+brain_prize,The Brain Prize,prize,Biology & Neuroscience,wikidata,Q18357422,,,,,,
+penrose_medal,Penrose Medal,prize,Earth & Environmental Sciences,wikidata,Q1630682,,,,,,
+twenhofel_medal,William H. Twenhofel Medal,prize,Earth & Environmental Sciences,wikidata,Q8010631,,,,,,
+econometric_society_fellow,Fellow of the Econometric Society,fellowship,Economics & Business,society,Q59766840,https://www.econometricsociety.org/society/organization-and-governance/fellows/current,,,,,
+aea_distinguished_fellow,Distinguished Fellow of the American Economic Association,fellowship,Economics & Business,society,Q59766247,https://www.aeaweb.org/about-aea/honors-awards/distinguished-fellows,,,,,"The roll does not mark deceased members, so the living count is too high"
+aib_fellow,Fellow of the Academy of International Business,fellowship,Economics & Business,society,Q126308454,https://www.aib.world/about/aib-fellows/,,,,,
+informs_fellow,INFORMS Fellow,fellowship,Economics & Business|Engineering,society,,https://www.informs.org/Recognizing-Excellence/Fellows/Fellows-Alphabetical-List,,,,,
+aom_fellow,Fellow of the Academy of Management,fellowship,Economics & Business,society,,https://www.aom.org/about-aom/directories/fellows-group-of-the-academy-of-management/,,,,,The society lists only its active Fellows: deceased and inactive Fellows are not on the roll
+ais_fellow,AIS Fellow (Association for Information Systems),fellowship,Economics & Business,society,,https://aisnet.org/about-ais/awards/ais-fellow-award-2/,,,,,"The roll does not mark deceased members, so the living count is too high"
+ais_leo_award,AIS LEO Award,prize,Economics & Business,society,,https://aisnet.org/about-ais/awards/ais-leo-award/,,,,,"The roll does not mark deceased members, so the living count is too high"
+afa_fellow,Fellow of the American Finance Association,fellowship,Economics & Business,society,,https://afajof.org/fellows/,,,,,
+fma_fellow,Fellow of the Financial Management Association,fellowship,Economics & Business,society,,https://fmai.memberclicks.net/fellow-program,,,,,
+accounting_hall_of_fame_member,Accounting Hall of Fame,prize,Economics & Business,society,,https://aaahq.org/Accounting-Hall-of-Fame/Members,,,,,"The roll does not mark deceased members and goes back to 1950, so the living count is far too high"
+aaa_outstanding_educator,AAA Outstanding Accounting Educator Award,prize,Economics & Business,society,,https://aaahq.org/About/Directories/Outstanding-Accounting-Educator-Award,,,,,
+poms_fellow,POMS Fellow (Production and Operations Management Society),fellowship,Economics & Business,society,,https://www.poms.org/pomsocietyawards/pomsfellowsaward,,,,,
+msom_distinguished_fellow,MSOM Distinguished Fellow,fellowship,Economics & Business,society,,https://www.informs.org/Recognizing-Excellence/Community-Prizes/Manufacturing-and-Service-Operations-Management/MSOM-Distinguished-Fellows-Award,,,,,
+isms_fellow,ISMS Fellow (INFORMS Society for Marketing Science),fellowship,Economics & Business,society,,https://connect.informs.org/isms/awards/isms-fellows,,,,,
+ama_fellow,AMA Fellow (American Marketing Association),fellowship,Economics & Business,society,,https://www.ama.org/about-the-ama-fellows/,,,,,
+acr_fellow,ACR Fellow (Association for Consumer Research),fellowship,Economics & Business,society,,https://docs.google.com/document/d/1CXPvWjGPbHIWvie25vF4n9BFw60wxBQoMcPPRc3aECQ/edit?usp=sharing,,,,,
+dsi_fellow,Fellow of the Decision Sciences Institute,fellowship,Economics & Business,society,,https://decisionsciences.org/fellows/,,,,,"The roll does not mark deceased members, so the living count is too high"

@@ -32,6 +32,15 @@ QUEUE = f"{PROJECT}.gs_data.refresh_queue"
 COLUMNS = ["honor", "name", "year", "deceased", "affiliation", "scholar_id", "match_source", "review", "note",
            "source_url", "loaded_at"]
 GS_ID = re.compile(r"^[A-Za-z0-9_-]{12}$")
+# Every honor the project tracks (gs_crawler/honors_registry.py). The coverage ledger reads an honor's
+# counts from gs_data.honor_rolls only when its registry row says `roster` = `society`.
+REGISTRY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "gs_crawler", "honors_registry.csv")
+
+
+def registered_roster(honor, registry=REGISTRY):
+    """The registry's roster for this honor ('society' or 'wikidata'), or None if it is not registered."""
+    with open(registry, encoding="utf-8", newline="") as f:
+        return next((row["roster"] for row in csv.DictReader(f) if row["honor"] == honor), None)
 
 
 def bq(*args, stdin=None):
@@ -66,7 +75,11 @@ def read_roll(path):
                          + "; ".join(f"{scholar_id}: {', '.join(names)}" for scholar_id, names in shared)
                          + ". Clear the wrong one (or, for one person under two names, add the short form "
                            "to SHORT_FORMS in match_roll.py).")
-    return next(iter(honors)), rows
+    honor = next(iter(honors))
+    if registered_roster(honor) != "society":
+        raise SystemExit(f"{path}: '{honor}' has no row with roster 'society' in gs_crawler/honors_registry.csv. "
+                         "Add it there first (name, kind, field, source_url), so the coverage ledger counts this roll.")
+    return honor, rows
 
 
 def eligible_sql(honor, count_only):

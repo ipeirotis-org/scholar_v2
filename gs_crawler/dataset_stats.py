@@ -3,7 +3,9 @@
 Computes freshness, coverage, discovery-pool, field, career-cohort, metric-quantile
 and top-domain aggregates from BigQuery (`gs_data` and `gs_statistics`) plus the
 packed search-index size from Firestore, and stores the compact summary document
-in Firestore (`v3_dataset_stats/stats_gs`).
+in Firestore (`v3_dataset_stats/stats_gs`). The honor coverage ledger
+(honor_coverage.py: how much of each honor roll is in the dataset) is computed
+here too and stored under `honors`.
 
 The frontend reads only that single Firestore document so /data never queries
 BigQuery directly. Rebuilt daily by `gs_crawler` after `percentiles` / `materialize`
@@ -16,6 +18,7 @@ from datetime import datetime, timezone
 
 from google.cloud import bigquery, firestore
 
+from gs_crawler import honor_coverage
 from gs_crawler.config import Config
 from shared.constants import DATASET_STATS_COLLECTION, DATASET_STATS_DOC_ID
 
@@ -318,6 +321,16 @@ def _read_searchable_count(db):
         return None
 
 
+def _honor_coverage(bq):
+    """The honor coverage ledger, or None if it cannot be computed (e.g. before the first honors
+    load): /data then leaves the section out, and the rest of the statistics are unaffected."""
+    try:
+        return honor_coverage.run(client=bq)
+    except Exception:
+        logger.exception("Honor coverage ledger failed; /data will not show the honor rolls")
+        return None
+
+
 def collect_stats(bq=None, db=None):
     """Compute the full GS dataset statistics payload from BigQuery (and name-index metadata)."""
     bq = bq or bigquery.Client(project=Config.PROJECT_ID)
@@ -407,6 +420,7 @@ def collect_stats(bq=None, db=None):
         "cohorts": _parse_json_field(an.get("cohorts_json"), []),
         "quantiles": _parse_json_field(an.get("quantiles_json"), {}),
         "top_domains": top_domains,
+        "honors": _honor_coverage(bq),
     }
 
 

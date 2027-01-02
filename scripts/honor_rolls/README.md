@@ -10,10 +10,15 @@ them into `gs_data` (Google Scholar profiles), both without asking anyone to sea
    INFORMS, Academy of Management, AIS, AFA or POMS honor has even 5 holders with a Scholar ID there), so
    their lists are read from the societies' own pages and matched to Scholar IDs by name.
 
+Every honor, from either route, has one row in the registry `gs_crawler/honors_registry.csv`, and the
+**coverage ledger** (`gs_crawler/honor_coverage.py`, on the `/data` page) counts for each how much of its
+roll is in the dataset. See "Registry and coverage ledger" below.
+
 ## Steps for a society roll
 
 | Step | Script | Output |
 |------|--------|--------|
+| 0. Register the honor | add a row to `gs_crawler/honors_registry.csv`: slug, name, kind, field, `roster` = `society`, `source_url` | the ledger counts the roll; `queue_roll.py` refuses a roll without a row |
 | 1. Read the roll | `fetch_informs.py` (one script per society where the page needs one) | `data/<roll>.csv`: `name, year, deceased, affiliation, source_url` |
 | 2. Match names to Scholar IDs we already know | `match_roll.py data/<roll>.csv --honor <slug>` | `data/<roll>_resolved.csv` (high-confidence IDs filled in), `data/<roll>_candidates.csv` (everything, for review; not committed) |
 | 3. Look up the rest on Google Scholar | `lookup_roll.py data/<roll>_resolved.csv` (`--dry-run` counts the paid searches first) | `_resolved.csv` updated in place (`review` = `lookup`, or a note "searched ..."), `data/<roll>_lookups.csv` (for review; not committed) |
@@ -67,6 +72,27 @@ all the committed rolls for such pairs. Rolls spell a name differently now and t
 names agree, share a word or nearly do (`match_roll.one_person`). For the 779 entries whose profile was
 already crawled on 2027-01-02, the profile's own name was compared with the roll's: none belongs to
 someone else.
+
+## Registry and coverage ledger
+
+A comparison with "the fellows in the dataset" is only as good as the part of the roll that is missing, and
+the missing part is not random: the fellows without a Scholar ID are the senior ones. So the whole roll is
+kept, and counted.
+
+- `gs_crawler/honors_registry.csv` lists the honors (87 on 2027-01-02). Columns: `honor` (slug; for a society
+  roll, the `honor` of its rows here), `name`, `kind` (`academy`, `fellowship`, `prize`, `early_career`),
+  `field` (one or more of the 11 field groups separated by `|`, or `All fields`), `roster` (`wikidata`: the
+  holders Wikidata records for the items in `wikidata`; `society`: the roll in `gs_data.honor_rolls`),
+  `wikidata` (items, `|`-separated; also given for a society roll when Wikidata has the honor, as a
+  cross-check and for crawl order), `source_url`, and the awarding body's own count: `official_count`,
+  `official_scope` (`living` or `all_time`), `official_as_of`, `official_source`, plus a `note` shown on the
+  page. `gs_crawler/honors_registry.py` validates the file; its tests fail on a bad row.
+- The ledger reports per honor: people on the roll, living, living with a Scholar ID, in the dataset, and
+  coverage (living holders in the dataset over the living on the roll, or over the official count of living
+  members when that is larger). A roll that does not mark deaths overstates the living; say so in `note`.
+- An official count is entered only from the awarding body's own page or document, with the date it refers
+  to. A count of everyone ever elected goes in with scope `all_time`: it then measures how complete the
+  roster is, and is not used as the denominator of coverage.
 
 ## Rolls loaded (2027-01-02)
 

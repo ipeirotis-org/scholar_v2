@@ -205,6 +205,134 @@
         {% endif %}
     </section>
 
+    <!-- Honor rolls: how much of each roll is in the dataset -->
+    {% set hon = dataset_stats.honors %}
+    {% if hon and hon.rolls and hon.summary %}
+    {% set hs = hon.summary %}
+    <section id="honors" class="stats-section" aria-labelledby="honorsHeading">
+        <div class="stats-section-head">
+            <h2 class="h3" id="honorsHeading">Honor Rolls &amp; Coverage</h2>
+            <p class="text-muted small mb-0">
+                Percentiles compare a researcher with the authors profiled here. Where the fellows and academy members of a
+                field are missing, everyone else in that field ranks higher than they should. We keep the full roll of
+                {{ hs.honors }} honors (academies, society fellowships, prizes) and count how many of the living holders
+                have a profile in the dataset.
+                {% if hs.wikidata_fetched_at %}Rolls from Wikidata were read on <strong>{{ hs.wikidata_fetched_at[:10] }}</strong>.{% endif %}
+            </p>
+        </div>
+
+        <div class="discovery-strip mb-3">
+            <div class="discovery-item">
+                <span class="discovery-label">Honors tracked</span>
+                <span class="discovery-value">{{ "{:,}".format(hs.honors or 0) }}</span>
+                <span class="discovery-note">{{ "{:,}".format(hs.with_official_count or 0) }} checked against the awarding body&rsquo;s own count</span>
+            </div>
+            <div class="discovery-item">
+                <span class="discovery-label">Holders with a Scholar profile</span>
+                <span class="discovery-value">{{ "{:,}".format(hs.scholar_ids_known or 0) }}</span>
+                <span class="discovery-note">people whose Google Scholar ID we know, each counted once</span>
+            </div>
+            <div class="discovery-item">
+                <span class="discovery-label">In the dataset</span>
+                <span class="discovery-value">{{ "{:,}".format(hs.authors_with_honor or 0) }}</span>
+                <span class="discovery-note">
+                    {% if hs.scholar_ids_known %}{{ "%.0f"|format(100 * (hs.authors_with_honor or 0) / hs.scholar_ids_known) }}% of them; the living among the rest are crawled ahead of other new authors{% endif %}
+                </span>
+            </div>
+        </div>
+
+        {% if hon.fields %}
+        <div class="table-responsive">
+            <table class="table table-sm table-hover stats-table" aria-label="Honor holders among profiled authors by academic field">
+                <thead>
+                    <tr>
+                        <th scope="col">Field group</th>
+                        <th scope="col" class="text-right">Authors</th>
+                        <th scope="col" class="text-right">Hold a tracked honor</th>
+                        <th scope="col" class="text-right">Share</th>
+                        <th scope="col" class="text-right d-none d-md-table-cell">Honors of the field</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for f in hon.fields %}
+                    <tr>
+                        <td>{{ f.field_group }}</td>
+                        <td class="text-right">{{ "{:,}".format(f.authors or 0) }}</td>
+                        <td class="text-right">{{ "{:,}".format(f.honor_holders or 0) }}</td>
+                        <td class="text-right text-muted">{{ "%.1f"|format(100 * f.share) ~ '%' if f.share is not none else '—' }}</td>
+                        <td class="text-right d-none d-md-table-cell">{{ f.field_honors if f.field_honors is not none else '—' }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="text-muted small">
+            &ldquo;Honors of the field&rdquo; counts the tracked honors that belong to that field; academies and prizes open
+            to all fields are not counted there. A field with few honors of its own, or a low share, is one where the
+            rolls still have to be extended.
+        </p>
+        {% endif %}
+
+        <details class="explore-details honor-rolls">
+            <summary>All {{ hon.rolls|length }} honor rolls</summary>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover stats-table honor-rolls-table" aria-label="Coverage of each honor roll">
+                    <thead>
+                        <tr>
+                            <th scope="col">Honor</th>
+                            <th scope="col" class="text-right d-none d-md-table-cell">On the roll</th>
+                            <th scope="col" class="text-right">Living</th>
+                            <th scope="col" class="text-right d-none d-md-table-cell">Official count</th>
+                            <th scope="col" class="text-right d-none d-sm-table-cell">Scholar profile</th>
+                            <th scope="col" class="text-right">In dataset</th>
+                            <th scope="col" class="honor-coverage-col">Coverage</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in hon.rolls %}
+                        <tr>
+                            <td>
+                                {% if r.roster == 'society' and r.source_url and r.source_url.startswith('https://') %}
+                                <a href="{{ r.source_url }}" rel="noopener noreferrer">{{ r.name }}</a>
+                                {% else %}{{ r.name }}{% endif %}
+                                <span class="honor-roll-meta">{{ r.field }} &middot; {{ 'society page' if r.roster == 'society' else 'Wikidata' }}{% if r.latest_year %} &middot; to {{ r.latest_year }}{% endif %}</span>
+                                {% if r.note %}<span class="honor-roll-meta">{{ r.note }}</span>{% endif %}
+                            </td>
+                            <td class="text-right d-none d-md-table-cell">{{ "{:,}".format(r.on_roll or 0) }}</td>
+                            <td class="text-right">{{ "{:,}".format(r.living or 0) }}</td>
+                            <td class="text-right d-none d-md-table-cell">
+                                {% if r.official_count %}
+                                {% if r.official_source and r.official_source.startswith('https://') %}<a href="{{ r.official_source }}" rel="noopener noreferrer">{{ "{:,}".format(r.official_count) }}</a>{% else %}{{ "{:,}".format(r.official_count) }}{% endif %}
+                                <span class="honor-roll-meta">{{ 'living' if r.official_scope == 'living' else 'all time' }}, {{ (r.official_as_of or '')[:4] }}</span>
+                                {% else %}—{% endif %}
+                            </td>
+                            <td class="text-right d-none d-sm-table-cell">{{ "{:,}".format(r.with_scholar_id or 0) }}</td>
+                            <td class="text-right">{{ "{:,}".format(r.crawled or 0) }}</td>
+                            <td class="honor-coverage-col">
+                                {% if r.coverage is not none %}
+                                {% set pct = 100 * r.coverage %}
+                                <span class="honor-coverage-pct">{{ "%.0f"|format(pct) }}%</span>
+                                <progress class="freshness-bar" value="{{ "%.1f"|format(pct) }}" max="100" aria-label="{{ r.name }}: {{ "%.0f"|format(pct) }}% of living holders in the dataset"></progress>
+                                {% else %}—{% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <p class="text-muted small">
+                <strong>Living</strong>: holders on our roll who are not known or presumed dead (a death date on Wikidata,
+                the society&rsquo;s own mark, born 100 or more years ago, or honored 70 or more years ago with no birth year).
+                <strong>Official count</strong>: the awarding body&rsquo;s own number of members or fellows, where it publishes one.
+                <strong>Scholar profile</strong>: living holders whose Google Scholar ID we know.
+                <strong>Coverage</strong>: living holders in the dataset, divided by the living holders on our roll or by
+                the official count of living members when that is larger. Holders without a Google Scholar profile cannot
+                be added, so coverage stays below 100%.
+            </p>
+        </details>
+    </section>
+    {% endif %}
+
     <!-- Metric Distributions & Top Institutions -->
     <section id="distributions" class="stats-section" aria-labelledby="distributionsHeading">
         <div class="stats-section-head">
@@ -381,7 +509,7 @@
 <script nonce="{{ csp_nonce }}">
 document.addEventListener("DOMContentLoaded", function () {
     if (window.initDatasetDashboard) {
-        window.initDatasetDashboard({{ dataset_stats | tojson }});
+        window.initDatasetDashboard({{ chart_stats | tojson }});
     }
 });
 </script>

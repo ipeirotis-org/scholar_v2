@@ -355,6 +355,51 @@ dataset, with business-school fields covered as well as the sciences. Process an
   deceased and inactive Fellows (not published), NBER research associates, Sloan Research Fellows beyond Wikidata's
 - [ ] **Use on the site** (not decided): honors on the profile page, fellows of a society as a comparison group
 
+### Coverage: knowing what is missing (started 2027-01-02)
+
+A percentile is too generous wherever the best people of a field are not in the dataset. The rolls above bring in
+the fellows we can find; these items measure the ones we cannot, and widen the rolls beyond computer science and
+the business school. Design: "Registry, full rosters, coverage ledger" in
+[`docs/architecture-gs-crawler.md`](docs/architecture-gs-crawler.md).
+
+- [x] **Honors registry** (`gs_crawler/honors_registry.csv`): 87 honors, each with kind, field groups, roster
+  source (Wikidata items or a society page) and, for 12, the awarding body's own member count
+- [x] **Full rosters from Wikidata** (`gs_data.wikidata_honor_holders`): every holder with or without a GS ID,
+  136,447 entries, 97,373 people, with death date, birth year and year of the honor
+- [x] **Coverage ledger** (`gs_crawler/honor_coverage.py`): per honor and per field, on `/data` ("Honor Rolls &
+  Coverage") and in `gs_data.honor_coverage` (one row per honor per run). First reading 2027-01-02: 2,992 profiled
+  authors hold a tracked honor, of 14,487 holders with a known GS ID; coverage of the living is 56% for ACM
+  Fellows, 52% INFORMS, 34% Econometric Society, 13% National Academy of Sciences, under 10% for most academies
+- [ ] **Official counts for the other honors**: 12 of 87 have one. Not found on the bodies' sites: AAAS, APS, AMS,
+  SIAM and ASA Fellows. Seen only through search summaries (the sites refused automated reads), so not entered:
+  NAE (2,534 members + 356 international, February 2026), British Academy (over 1,800), KNAW (about 600), ACM
+  (1,627 Fellows named since 1994), IMS (1,098 by 2015). Open the pages by hand and enter them
+- [ ] **Rosters Wikidata holds only in part**: National Academy of Medicine (165 living of more than 2,600), IEEE
+  Fellows (1,891 of 7,867), EMBO (520 of more than 2,200), Royal Society of Canada (777 of 2,769), AGU (422 of
+  about 1,400). Read these rolls from the bodies' own directories (`scripts/honor_rolls/`), as for the societies
+- [ ] **Honors for the fields with few of their own**: Psychology & Cognitive Science has none in the registry,
+  Physics and Chemistry two each. Candidates from the Wikidata census (683 awards and memberships with 15 or more
+  holders with a GS ID; the registry has 75 of them): Royal Academy of Engineering, AIMBE, ASME, Royal Society of
+  Chemistry, Optica, Institute of Physics, ISCB, Ecological Society of America, ASLO, Cognitive Science Society,
+  Association for Psychological Science, APA and Society of Experimental Psychologists fellowships, the Indian,
+  Danish, Norwegian and Finnish academies, the Australian academies of health and medical sciences and of
+  technology and engineering, Spinoza, Gödel and Israel prizes.
+  Not honors of distinction, leave out: plain memberships (ACM, IAU, AMS members), state orders, Rhodes and
+  Fulbright, honorary doctorates, Clarivate Citation Laureates
+- [ ] **Discovery report, monthly**: (a) the Wikidata census above, new candidates only; (b) honors that many of our
+  own top authors in a field hold and the registry lacks; (c) a per-field search for societies with a fellows
+  programme. Output is a list for a person to accept or reject; nothing enters the registry automatically
+- [ ] **External check per field**: compare against a list we did not build (most-cited researchers of a field,
+  editorial boards of its top journals) and report how many are profiled. This catches fields where the honors
+  themselves are the wrong yardstick
+- [ ] **Guards on the site** (decide): where a field's coverage is low, say so next to a field percentile, or hold
+  the percentile back. Thresholds to be set from the ledger once the catch-up crawl has run
+- [ ] **Reference population** (decide): after the catch-up crawl, honor holders will be close to half of the
+  profiled authors, so "percentile among profiled authors" changes meaning. Options: keep one population and
+  state its make-up; weight by field; or report standing among honor holders separately
+- [ ] **Keep the paper's honors list frozen** (`paper/honors/`): the paper validates PiP against honors, and a
+  list that grows with the crawl would make that check circular
+
 ---
 
 ## BigQuery Cache Layer (Architecture Change)
