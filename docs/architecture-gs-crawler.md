@@ -34,8 +34,12 @@ gs-daily-percentiles ──► gs-crawler job (CRAWL_MODE=percentiles): the tabl
 gs-monthly-wikidata ──► gs-crawler job (CRAWL_MODE=wikidata): Wikidata GS IDs + Wikipedia pageviews
         ├─► gs_data.wikidata_authors ──► search index (unprofiled names) + refresh scheduler (new authors)
         │                                + featured authors (homepage)
-        └─► gs_data.wikidata_honors  ──► refresh scheduler (honor holders before other new authors)
-scripts/honor_rolls/ (by hand) ──► gs_data.honor_rolls + gs_data.refresh_queue (society fellows Wikidata lacks)
+        ├─► gs_data.wikidata_honors  ──► refresh scheduler (honor holders before other new authors)
+        └─► gs_data.wikidata_honor_holders (every holder, with or without a GS ID) ─┐
+scripts/honor_rolls/ (by hand) ──► gs_data.honor_rolls + gs_data.refresh_queue ───────┤
+        (society fellows Wikidata lacks)                                            ▼
+gs_crawler/honors_registry.csv (the honors tracked) ──► honor coverage ledger (honor_coverage.py, with the
+        dataset statistics) ──► /data "Honor Rolls & Coverage" + gs_data.honor_coverage (history)
 ```
 
 ## Components
@@ -49,7 +53,9 @@ scripts/honor_rolls/ (by hand) ──► gs_data.honor_rolls + gs_data.refresh_q
 | `gs_crawler/scheduler.py` | Pick authors within the search budget: queued on-demand requests first, then stalest |
 | `gs_crawler/materialize.py` | Deploy `gs_statistics` views / rebuild its tables (`dist_*`, `author_coauthor_fields`) in `deploy_order.txt` order |
 | `gs_crawler/wikidata.py` | GS IDs from Wikidata (P1960) with sitelinks and English Wikipedia pageviews → `gs_data.wikidata_authors` |
-| `gs_crawler/honors.py` | Who holds which scientific honor (82 academies, society fellowships and prizes; Wikidata P166 / P463) among people with a GS ID → `gs_data.wikidata_honors`, read by the scheduler |
+| `gs_crawler/honors.py` | Who holds which honor of the registry (Wikidata P166 / P463): every holder → `gs_data.wikidata_honor_holders` (the ledger's rosters), those with a GS ID → `gs_data.wikidata_honors`, read by the scheduler |
+| `gs_crawler/honors_registry.py`, `honors_registry.csv` | The honors the project tracks, one row each: name, kind, field groups, where its roster comes from (Wikidata items or a society's page), and the awarding body's own member count where it publishes one |
+| `gs_crawler/honor_coverage.py` | The honor coverage ledger: per honor, people on the roll, living, with a GS ID, in the dataset; per field, the share of profiled authors holding a tracked honor. Computed with the dataset statistics, shown on `/data`, appended to `gs_data.honor_coverage` |
 | `gs_crawler/featured.py` | Homepage featured authors: profiled authors with the most-read Wikipedia articles → Firestore `v3_featured_authors/featured_gs` (and refreshes `v3_recent_authors/recent_gs` scores) |
 | `gs_crawler/dataset_stats.py` | Public GS dataset & freshness statistics for `/data` (and `/api/dataset-stats`) → Firestore `v3_dataset_stats/stats_gs` (rebuilt daily with percentiles/materialize and after Wikidata reloads) |
 | `gs_crawler/export.py` | The public CSV behind the app's `/data` page: one row per profiled author (metrics, their percentiles, PiP and PiP-AUC) from `ranked_author_current` and `ranked_author_pip_scores_current`. Rewritten in the weekly materialize run; the replaced copy goes to `archive/`; a result under `EXPORT_MIN_ROWS` is not published |
@@ -196,9 +202,11 @@ fellows of the learned societies wait behind them. Two routes move them forward 
   with a GS ID hold at least one; 2,571 had a profile and 9,536 were living and unprofiled, about 33,000
   searches. The scheduler takes them before every other Wikidata candidate. At the tier's usual pace
   (half of the new-author share, ~56 searches a day) that is about 16 people a day, some 20 months;
-  `NEW_AUTHOR_SHARE` and `COAUTHOR_NEW_SHARE` set the pace. One query on QLever, else one query per honor
-  and property on the Wikidata Query Service (~3 min; all honors in one query there hit the 60 s limit and
-  come back cut short). A load under 6,000 people, or under half the table, is refused.
+  `NEW_AUTHOR_SHARE` and `COAUTHOR_NEW_SHARE` set the pace. One query on QLever (about 15 s with the
+  load), else one query per honor and property on the Wikidata Query Service (164 queries, about 10 min;
+  all honors in one query there hit the 60 s limit and come back cut short). The monthly `wikidata` run
+  asks QLever only, because its hour goes to pageviews; `CRAWL_MODE=honors` has the fallback. A load under
+  6,000 people with a GS ID, under 50,000 holders, or under half of either table, is refused.
 - *Society rolls* (`scripts/honor_rolls/`). Wikidata records almost none of the business-school
   fellowships: no INFORMS, Academy of Management, AIS, AFA or POMS honor has even 5 holders with a GS ID.
   Those rolls are read from the societies' pages, matched by name to GS IDs already known (profiles,
@@ -208,6 +216,36 @@ fellows of the learned societies wait behind them. Two routes move them forward 
   under the profile are in the society's field, or its institution agrees. 17 rolls, 3,125 names
   (2027-01-02): 1,718 living people tied to a GS ID (727 of them through the lookup, 1,612 searches), of
   whom 564 were profiled and 1,139 queued; 778 living names have no profile that could be found.
+
+**Registry, full rosters, coverage ledger (2027-01-02).** Bringing in the fellows with a known GS ID is
+not enough to trust a comparison with "the fellows": the ones nobody has tied to a profile are the senior
+ones (of the living fellows on the society rolls elected before 1990, 15% had a GS ID, against 52% of
+those elected in the 2020s), and Wikidata holds a fraction of some rolls (165 living members of the
+National Academy of Medicine, which states more than 2,600; 1,891 living IEEE Fellows of 7,867). Three
+pieces make the missing part a number:
+
+- *Registry* (`gs_crawler/honors_registry.csv`, 87 honors): every honor tracked, with its kind (academy,
+  fellowship, prize, early career), its field groups (or "All fields"), its roster source (`wikidata` with
+  the items, or `society` with the page; a society roll's slug is its `honor` in `gs_data.honor_rolls`),
+  and, for 12 honors so far, the awarding body's own count with scope, date and source. Adding an honor is
+  one row; `queue_roll.py` refuses a roll that has none. Two Wikidata items of one honor (the body under
+  P463, the fellowship under P166) are one row.
+- *Full rosters*. `honors.py` now loads every holder Wikidata records, with death date, birth year and
+  year of the honor: `gs_data.wikidata_honor_holders`, 136,447 entries of 73 honors, 97,373 people, 13,188
+  of them with a GS ID. Names fall back to Wikidata's language-neutral label; years in the future are
+  dropped (one IEEE Fellow was dated 2911).
+- *Ledger* (`gs_crawler/honor_coverage.py`). Per honor: on the roll, living, living with a GS ID, in the
+  dataset, profile gone, waiting, without a GS ID, newest class, and coverage = living holders in the
+  dataset / the larger of the living on our roster and the official count of living members. Nobody stays
+  "living" forever: a death date, the society's mark, a birth year 100 or more years back, or an honor 70
+  or more years back with no birth year all count as dead. Per field group: the share of profiled authors
+  who hold any tracked honor (38% in Mathematics & Statistics, 27% in Economics & Business, 25% in
+  Computer Science, 5% in Medicine & Health on 2027-01-02) and how many honors of the registry belong to
+  the field (none yet for Psychology & Cognitive Science). The ledger is part of the dataset statistics
+  document (`honors`), so it is recomputed daily and shown on `/data`; each run appends one row per honor
+  to `gs_data.honor_coverage`. A ledger that cannot be computed leaves the rest of `/data` as it is.
+  First reading: 2,992 profiled authors hold a tracked honor, of 14,487 holders with a known GS ID; ACM
+  Fellows 56% covered, INFORMS Fellows 52%, National Academy of Sciences 13%, most academies under 10%.
 
 ## Budget (SerpApi Big Data plan, $275/month, 30,000 searches/month, since 2027-01-02)
 

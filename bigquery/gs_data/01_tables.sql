@@ -56,6 +56,37 @@ CREATE TABLE IF NOT EXISTS `scholar-version2.gs_data.wikidata_honors` (
   fetched_at TIMESTAMP NOT NULL
 );
 
+-- Everyone Wikidata records as holding an honor of the registry (gs_crawler/honors_registry.csv), with
+-- or without a GS ID: the full roster behind the coverage ledger. One row per honor, person and GS ID
+-- (scholar_id NULL for a person with none). Replaced in full together with wikidata_honors.
+CREATE TABLE IF NOT EXISTS `scholar-version2.gs_data.wikidata_honor_holders` (
+  honor STRING NOT NULL,        -- registry slug, e.g. 'nas_member'
+  wikidata_id STRING NOT NULL,  -- the person
+  name STRING,
+  scholar_id STRING,
+  died BOOL NOT NULL,           -- Wikidata has a date of death
+  birth_year INT64,
+  year INT64,                   -- year of the award or of election, when Wikidata gives it
+  fetched_at TIMESTAMP NOT NULL
+);
+
+-- History of the honor coverage ledger (gs_crawler/honor_coverage.py): one row per honor each time the
+-- dataset statistics are rebuilt. Append-only.
+CREATE TABLE IF NOT EXISTS `scholar-version2.gs_data.honor_coverage` (
+  computed_at TIMESTAMP NOT NULL,
+  honor STRING NOT NULL,        -- registry slug
+  roster STRING NOT NULL,       -- where the roll comes from: wikidata | society
+  on_roll INT64 NOT NULL,
+  deceased INT64 NOT NULL,      -- known or presumed dead
+  living INT64 NOT NULL,
+  with_scholar_id INT64 NOT NULL,  -- living, tied to a GS ID
+  crawled INT64 NOT NULL,       -- living, in authors_latest
+  gone INT64 NOT NULL,          -- living, GS profile retired
+  latest_year INT64,            -- newest class on the roll
+  denominator INT64 NOT NULL,   -- living, or the awarding body's own count of living members when larger
+  coverage FLOAT64              -- crawled / denominator
+);
+
 -- Honor rolls read from society pages (scripts/honor_rolls/): one row per person per honor.
 -- scholar_id is NULL until the name is tied to a Google Scholar profile. Replaced per honor by
 -- scripts/honor_rolls/queue_roll.py, which also queues the unprofiled people in refresh_queue.
@@ -66,7 +97,7 @@ CREATE TABLE IF NOT EXISTS `scholar-version2.gs_data.honor_rolls` (
   deceased BOOL,                -- marked deceased by the society: never queued
   affiliation STRING,           -- as printed by the society, when given
   scholar_id STRING,
-  match_source STRING,          -- where the ID came from: profiled | wikidata | coauthor | lookup
+  match_source STRING,          -- where the ID came from: profiled | wikidata | coauthor | gs_search
   review STRING,                -- hand | auto (match_roll.py's high confidence)
   note STRING,
   source_url STRING,

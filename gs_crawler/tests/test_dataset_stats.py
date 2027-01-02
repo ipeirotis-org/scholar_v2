@@ -140,6 +140,31 @@ def test_collect_stats_builds_complete_payload_with_zero_filled_buckets():
     assert stats["top_domains"][0]["domain"] == "stanford.edu"
 
 
+def test_honor_coverage_ledger_is_part_of_the_payload(monkeypatch):
+    ledger = {"summary": {"honors": 87}, "rolls": [{"honor": "acm_fellow", "crawled": 757}], "fields": []}
+    asked = []
+    monkeypatch.setattr(dataset_stats.honor_coverage, "run", lambda client=None: asked.append(client) or ledger)
+    bq = _bq_sequence([[OVERVIEW_ROW], BUCKET_ROWS, DAILY_ROWS, DOMAIN_ROWS, [ANALYTICS_ROW]])
+
+    stats = dataset_stats.collect_stats(bq=bq, db=_db_with_index_count())
+
+    assert stats["honors"] == ledger
+    assert asked == [bq]  # computed with the same BigQuery client
+
+
+def test_a_failing_honor_ledger_leaves_the_other_statistics_alone(monkeypatch):
+    def fail(client=None):
+        raise RuntimeError("Not found: Table gs_data.wikidata_honor_holders")
+
+    monkeypatch.setattr(dataset_stats.honor_coverage, "run", fail)
+    bq = _bq_sequence([[OVERVIEW_ROW], BUCKET_ROWS, DAILY_ROWS, DOMAIN_ROWS, [ANALYTICS_ROW]])
+
+    stats = dataset_stats.collect_stats(bq=bq, db=_db_with_index_count())
+
+    assert stats["honors"] is None
+    assert stats["overview"]["total_authors"] == 17864
+
+
 def test_run_writes_stats_document_to_firestore():
     bq = _bq_sequence([[OVERVIEW_ROW], BUCKET_ROWS, DAILY_ROWS, DOMAIN_ROWS, [ANALYTICS_ROW]])
     db = MagicMock()

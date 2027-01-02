@@ -85,6 +85,8 @@ def no_real_dataset_stats(monkeypatch):
         ),
     )
     monkeypatch.setattr(dataset_stats, "firestore", SimpleNamespace(Client=refuse))
+    # The honor coverage ledger has its own tests; here it is off unless a test puts one in.
+    monkeypatch.setattr(dataset_stats, "honor_coverage", SimpleNamespace(run=lambda client=None: None))
 
 
 @pytest.fixture(autouse=True)
@@ -101,3 +103,15 @@ def no_real_honors(monkeypatch):
     monkeypatch.setattr(honors, "bigquery", SimpleNamespace(
         Client=refuse, LoadJobConfig=honors.bigquery.LoadJobConfig))
     monkeypatch.setattr(honors.time, "sleep", lambda s: None)
+
+
+@pytest.fixture(autouse=True)
+def no_real_honor_coverage(monkeypatch):
+    """The ledger queries BigQuery and appends to a table: its tests pass their own client."""
+    from gs_crawler import honor_coverage
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("honor_coverage needs an explicit client in tests")
+
+    monkeypatch.setattr(honor_coverage, "bigquery", SimpleNamespace(
+        Client=refuse, LoadJobConfig=honor_coverage.bigquery.LoadJobConfig))

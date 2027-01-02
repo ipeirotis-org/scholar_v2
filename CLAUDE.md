@@ -89,7 +89,9 @@ scholar_v2/
 │   ├── crawler.py, parser.py     # Profile pagination; pages → snapshot rows
 │   ├── writer.py, scheduler.py   # GCS raw + BigQuery load; refresh selection within budget (on-demand, new from Wikidata (honor holders first) and co-author lists, stalest)
 │   ├── materialize.py            # gs_statistics views / dist tables (deploy_order.txt)
-│   ├── honors.py                 # Wikidata honors (academies, society fellowships, prizes) → gs_data.wikidata_honors, for crawl priority
+│   ├── honors.py                 # Wikidata honors (academies, society fellowships, prizes): every holder → gs_data.wikidata_honor_holders; those with a GS ID → gs_data.wikidata_honors, for crawl priority
+│   ├── honors_registry.py, .csv  # The honors tracked: kind, field, roster source, the awarding body's own count
+│   ├── honor_coverage.py         # Honor coverage ledger (how much of each roll is in the dataset) → /data + gs_data.honor_coverage
 │   ├── featured.py               # Homepage featured authors (most-read Wikipedia articles) → Firestore
 │   ├── dataset_stats.py          # Public GS dataset statistics & freshness dashboard (/data) → Firestore
 │   ├── export.py                 # Public CSV of author-level statistics (/data download), rewritten weekly
@@ -279,6 +281,14 @@ Ranked views default to `active_authors` for user-facing percentiles.
   field or a matching institution). They are stored in `gs_data.honor_rolls` (`scholar_id` NULL when no profile
   was found), and the unprofiled people with an ID go into `gs_data.refresh_queue` (1,261 queued on 2027-01-02).
   See `scripts/honor_rolls/README.md`.
+- **Honor coverage ledger (GS mode, since 2027-01-02)**: every tracked honor has one row in
+  `gs_crawler/honors_registry.csv` (87: kind, field groups, roster source, and the awarding body's own member
+  count for 12). `honors.py` loads every holder Wikidata records, with or without a GS ID, into
+  `gs_data.wikidata_honor_holders` (97K people). `gs_crawler/honor_coverage.py` counts per honor the people on the
+  roll, the living, those with a GS ID and those in the dataset, and per field the share of profiled authors who
+  hold a tracked honor. It runs with the dataset statistics, is shown on `/data` ("Honor Rolls & Coverage") and
+  appends to `gs_data.honor_coverage`. To add an honor, add a registry row; a society roll needs one before
+  `queue_roll.py` loads it.
 - **Task idempotency**: Cloud Tasks deduplicates naturally (AlreadyExists is caught gracefully)
 - **BigQuery schema**: S2 data stored in native tables; legacy `scholar_raw_data` stored as `{document_id, timestamp, data}` where `data` is a JSON string
 - **Author IDs**: Google Scholar user IDs (12 chars, e.g., `PA9La6oAAAAJ`) in GS mode; S2 numeric IDs (e.g., `2942126`) only when `DATA_SOURCE=s2`

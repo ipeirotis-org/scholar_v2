@@ -3239,6 +3239,32 @@
         color: var(--code-color);
     }
 
+    /* Honor rolls: one row per honor, with the share of its living holders in the dataset */
+    .honor-rolls > summary {
+        margin-block-end: 0.6rem;
+    }
+
+    .honor-roll-meta {
+        display: block;
+        font-size: 0.75rem;
+        color: var(--text-muted);
+    }
+
+    .honor-rolls-table td {
+        font-variant-numeric: tabular-nums;
+    }
+
+    .honor-coverage-col {
+        min-width: 6.5rem;
+    }
+
+    .honor-coverage-pct {
+        display: block;
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: var(--heading-color);
+    }
+
     .quantiles-table .quantile-median {
         background: var(--quantile-median-bg);
         font-weight: 600;

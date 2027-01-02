@@ -10,9 +10,10 @@ Modes (CRAWL_MODE):
     the public CSV export.
   - deploy: create/replace all gs_statistics views and tables.
   - wikidata: reload gs_data.wikidata_authors (GS IDs from Wikidata, for name search
-    and ingestion priority) and gs_data.wikidata_honors (who holds which scientific
-    honor: those are crawled first), then the app's author search index and featured authors.
-  - honors: reload only gs_data.wikidata_honors.
+    and ingestion priority) and the honor rosters (gs_data.wikidata_honor_holders: everyone
+    who holds a registry honor; gs_data.wikidata_honors: those with a GS ID, crawled first),
+    then the app's author search index and featured authors.
+  - honors: reload only the honor rosters.
   - featured: rebuild only the homepage's featured and recent authors.
   - dataset_stats: rebuild only the public GS dataset statistics for /data.
   - export: rewrite only the public CSV of author-level statistics (/data download).
@@ -201,10 +202,11 @@ def refresh_featured():
 
 
 def refresh_honors():
-    """Reload the Wikidata honors that order the new-author tier; failures are logged
-    (the table then keeps its previous contents)."""
+    """Reload the Wikidata honor rosters (crawl order and the coverage ledger) within the monthly
+    run: one QLever query, without the ten-minute fallback that CRAWL_MODE=honors has. Failures are
+    logged (the tables then keep their previous contents)."""
     try:
-        return honors.run()
+        return honors.run(fallback=False)
     except Exception:
         logger.exception("Wikidata honors reload failed")
         return 0
