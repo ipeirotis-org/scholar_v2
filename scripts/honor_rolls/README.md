@@ -78,7 +78,8 @@ someone else.
 since deleted, made private or replaced: the crawl then fails with "profile not found" and the ID appears
 in `gs_data.retired_profiles`. Each run of `lookup_roll.py` clears such IDs from the roll, marks the rows
 `review` = `gone` with the old ID in the note (so it is not proposed again), and searches the names like
-any other. `match_roll.py` leaves retired IDs out of its pools. On 2027-01-02, 33 roll entries held a
+any other, except that a cached search is not used: it dates from before the profile went, and a
+replacement profile would not be in it. `match_roll.py` leaves retired IDs out of its pools. On 2027-01-02, 33 roll entries held a
 stale ID (26 from that day's crawl of the queue, 7 retired by earlier crawls). The 30 entries not marked
 deceased were searched: 10 have a current profile (Annamaria Lusardi, Christine Shoemaker, Alice E. Smith,
 Erica Field, ...), and for the other 20 none could be found (Hal Varian, Paul Krugman, Dorit Hochbaum,

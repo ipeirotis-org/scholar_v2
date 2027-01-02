@@ -23,7 +23,8 @@ again (--again judges every searched name anew, from the cache while it lasts). 
 it without an ID (the candidates known then were namesakes) is searched too: its note is kept, and an ID the
 note names is never proposed again. The same goes for a row whose ID turned out to have no profile behind
 it (the crawl failed with "profile not found", gs_data.retired_profiles): each run clears such IDs, marks
-the rows "gone" and searches the names. An ID that another row of the roll holds under a different name is not
+the rows "gone" and searches the names, without the cached search, which dates from before the profile
+went. An ID that another row of the roll holds under a different name is not
 accepted either: a profile belongs to one person. A row changes only once its own search has come back, so
 --limit and a failed search leave the other rows as they were. Raw results are cached in --cache, so a name
 on several rolls is searched once. Then run queue_roll.py as usual.
@@ -90,11 +91,12 @@ def cache_path(directory, query):
     return os.path.join(directory, "-".join(name_words(query)) + ".json")
 
 
-def search(query, key, directory):
+def search(query, key, directory, fresh=False):
     """Profiles Google Scholar shows for a name, and the papers it lists with their linked authors; cached.
+    With `fresh`, a cached search is not used, and the new one replaces it.
     Returns ({"candidates": [...], "papers": [...]}, paid), or (None, False) when the search failed."""
     path = cache_path(directory, query)
-    if os.path.exists(path):
+    if os.path.exists(path) and not fresh:
         with open(path, encoding="utf-8") as f:
             return json.load(f), False
     params = {"engine": "google_scholar", "q": query, "hl": "en", "num": 20, "api_key": key}
@@ -222,12 +224,23 @@ def mark_gone(rows, retired, today):
     changed = 0
     for r in rows:
         if r["scholar_id"] and r["scholar_id"] in retired:
-            earlier = f"; earlier note: {r['note']}" if r.get("note") else ""
+            # Without the outcome of a search made before: it is out of date, and to_look_up would take
+            # it to mean that the name needs no search.
+            kept = " | ".join(part for part in (r.get("note") or "").split(" | ") if not part.startswith(SEARCHED))
+            earlier = f"; earlier note: {kept}" if kept else ""
             r.update(note=f"{GONE}{r['scholar_id']} (from {r.get('match_source') or 'an earlier match'}), "
                           f"checked {today}{earlier}",
                      scholar_id="", match_source="", review="gone")
             changed += 1
     return changed
+
+
+def needs_fresh_search(row):
+    """A row whose ID is gone and that was not searched since: a search cached before that shows Google
+    Scholar as it was while the old profile was there (for an ID that a lookup found, the very search
+    that found it), so the cache is not used. That search replaces the cached one, and a later run with
+    --again judges the row from it."""
+    return row.get("review") == "gone" and SEARCHED not in row.get("note", "")
 
 
 def to_look_up(rows, again=False, limit=None):
@@ -311,7 +324,8 @@ def main():
     if gone:
         print(f"{gone} rows held an ID with no profile behind it any more: cleared, the names are searched")
     todo = to_look_up(rows, args.again, args.limit)
-    cached = sum(os.path.exists(cache_path(args.cache, query_for(r["name"]))) for r in todo)
+    cached = sum(not needs_fresh_search(r) and os.path.exists(cache_path(args.cache, query_for(r["name"])))
+                 for r in todo)
     print(f"{len(todo)} names to look up, {cached} already in the cache: up to {len(todo) - cached} paid searches")
     if args.dry_run or not (todo or gone):
         return
@@ -321,7 +335,8 @@ def main():
     by_surname = load_pools(args.pools)
     known = {c["scholar_id"]: c["pool"] for people in by_surname.values() for c in reversed(people)}
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
-        results = list(pool.map(lambda r: search(query_for(r["name"]), key, args.cache), todo))
+        results = list(pool.map(lambda r: search(query_for(r["name"]), key, args.cache, needs_fresh_search(r)),
+                                todo))
 
     today = datetime.date.today().isoformat()
     counts, paid, report = collections.Counter(), 0, []
