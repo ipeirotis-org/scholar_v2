@@ -13,7 +13,7 @@ list with per-paper totals. No per-paper citation histograms, so the temporal vi
 ## Data flow
 
 ```
-gs-daily-refresh (Cloud Scheduler, every 6 hours) ──► gs-crawler job (CRAWL_MODE=refresh)
+gs-daily-refresh (Cloud Scheduler, 04:17 and 16:17 UTC) ──► gs-crawler job (CRAWL_MODE=refresh)
 cache miss in GS mode ──► cache layer ──► gs_crawler.crawl_and_store (on demand)
         │
         ├─► SerpApi google_scholar_author (100 publications per search, validated)
@@ -32,8 +32,10 @@ gs-weekly-materialize ──► gs-crawler job (CRAWL_MODE=materialize): rebuild
 gs-daily-percentiles ──► gs-crawler job (CRAWL_MODE=percentiles): the tables, the stale marks and the featured / recent
         lists (so their scores match the profile pages), on the other six days
 gs-monthly-wikidata ──► gs-crawler job (CRAWL_MODE=wikidata): Wikidata GS IDs + Wikipedia pageviews
-        └─► gs_data.wikidata_authors ──► search index (unprofiled names) + refresh scheduler (new authors)
-                                         + featured authors (homepage)
+        ├─► gs_data.wikidata_authors ──► search index (unprofiled names) + refresh scheduler (new authors)
+        │                                + featured authors (homepage)
+        └─► gs_data.wikidata_honors  ──► refresh scheduler (honor holders before other new authors)
+scripts/honor_rolls/ (by hand) ──► gs_data.honor_rolls + gs_data.refresh_queue (society fellows Wikidata lacks)
 ```
 
 ## Components
@@ -47,11 +49,13 @@ gs-monthly-wikidata ──► gs-crawler job (CRAWL_MODE=wikidata): Wikidata GS 
 | `gs_crawler/scheduler.py` | Pick authors within the search budget: queued on-demand requests first, then stalest |
 | `gs_crawler/materialize.py` | Deploy `gs_statistics` views / rebuild its tables (`dist_*`, `author_coauthor_fields`) in `deploy_order.txt` order |
 | `gs_crawler/wikidata.py` | GS IDs from Wikidata (P1960) with sitelinks and English Wikipedia pageviews → `gs_data.wikidata_authors` |
+| `gs_crawler/honors.py` | Who holds which scientific honor (82 academies, society fellowships and prizes; Wikidata P166 / P463) among people with a GS ID → `gs_data.wikidata_honors`, read by the scheduler |
 | `gs_crawler/featured.py` | Homepage featured authors: profiled authors with the most-read Wikipedia articles → Firestore `v3_featured_authors/featured_gs` (and refreshes `v3_recent_authors/recent_gs` scores) |
 | `gs_crawler/dataset_stats.py` | Public GS dataset & freshness statistics for `/data` (and `/api/dataset-stats`) → Firestore `v3_dataset_stats/stats_gs` (rebuilt daily with percentiles/materialize and after Wikidata reloads) |
 | `gs_crawler/export.py` | The public CSV behind the app's `/data` page: one row per profiled author (metrics, their percentiles, PiP and PiP-AUC) from `ranked_author_current` and `ranked_author_pip_scores_current`. Rewritten in the weekly materialize run; the replaced copy goes to `archive/`; a result under `EXPORT_MIN_ROWS` is not published |
 | `gs_crawler/cache_invalidate.py` | Marks cached author profiles stale after crawls and percentile rebuilds by deleting their `v3_author_freshness` document: the frontend keeps serving the stored profile and enqueues a refresh on the next view. Deletes all four `v3_author_*` documents only for profiles that are gone (`purge=True`) and in the one-off schema migration (`invalidate_missing_pip`) |
-| `gs_crawler/main.py` | Job entry point: `CRAWL_MODE=refresh \| authors \| percentiles \| materialize \| deploy \| wikidata \| featured \| dataset_stats \| export \| invalidate_legacy_pip` |
+| `gs_crawler/main.py` | Job entry point: `CRAWL_MODE=refresh \| authors \| percentiles \| materialize \| deploy \| wikidata \| honors \| featured \| dataset_stats \| export \| invalidate_legacy_pip` |
+| `scripts/honor_rolls/` | Society rolls Wikidata does not record (INFORMS, Academy of Management, AIS, AFA and others): read the society's page, match names to known GS IDs, look the rest up on Google Scholar, load `gs_data.honor_rolls`, queue the unprofiled people. Run by hand; see its README |
 | `bigquery/gs_data/` | Snapshot tables, latest views (`authors_latest` leaves out `retired_profiles`: profiles Google Scholar no longer serves), one-off legacy seed |
 | `bigquery/gs_statistics/` | GS versions of the non-temporal analytics views, PiP peer-standing tables (`dist_pip_thresholds`, `dist_pip_scores`, `pip_standing_json`), field groups (`author_*fields`), and field-relative percentiles (`dist_pip_auc_scores_field`; `field_*` columns on `ranked_author_pip_scores_current` and `ranked_author_current`) |
 
@@ -160,9 +164,11 @@ Names that are in neither still need a pasted profile URL; the empty result says
 to a web search for the profile.
 
 **Ingestion priority.** Each refresh run spends up to `NEW_AUTHOR_SHARE` (25%) of its budget on
-Wikidata authors we have never crawled, most-viewed Wikipedia article first, then by sitelinks.
+Wikidata authors we have never crawled: holders of a scientific honor first (see "Honor holders" below),
+then the rest; within each group, most-viewed Wikipedia article first, then by sitelinks.
 Only living people with a scholarly occupation are eligible (~116K): researcher, engineer, academic,
-university teacher or physician (or a subclass), and not a politician. Unfiltered, the most-viewed
+university teacher or physician (or a subclass), and not a politician. A recorded honor counts as a
+scholarly occupation when Wikidata lists none. Unfiltered, the most-viewed
 candidates were Einstein, Newton, Marx, Xi Jinping and Joe Biden. Search still lists everyone.
 Unused share goes back to refreshes. The share is enforced on actual searches: a new profile's crawl is
 capped at what is left of it, and one too large to fit is cooled down like a failure. Permanent failures (no profile behind the ID) go to
@@ -180,30 +186,60 @@ left out; an ID with no profile behind it cools down like any other failure. Co-
 self-curated and cluster around the fields already covered, so this route deepens coverage where it
 exists; Wikidata stays the route to other fields.
 
-## Budget (SerpApi Production plan, $150/month, 15,000 searches/month, since 2026-12-29)
+**Honor holders.** Ordered by pageviews alone, the Wikidata tier reaches the famous first, and the
+fellows of the learned societies wait behind them. Two routes move them forward (2027-01-02):
+
+- *Wikidata honors* (`gs_crawler/honors.py`, reloaded in the monthly `wikidata` run; `CRAWL_MODE=honors`
+  reloads it alone). 82 honors: national academies, society fellowships (AAAS, IEEE, ACM, APS, ASA, AMS,
+  IMS, SIAM, Econometric Society, ...) and major prizes, the list curated for the paper's validation
+  (`paper/honors/fetch_wikidata_honors.py`) plus economics and operations research prizes. 13,188 people
+  with a GS ID hold at least one; 2,571 had a profile and 9,536 were living and unprofiled, about 33,000
+  searches. The scheduler takes them before every other Wikidata candidate. At the tier's usual pace
+  (half of the new-author share, ~56 searches a day) that is about 16 people a day, some 20 months;
+  `NEW_AUTHOR_SHARE` and `COAUTHOR_NEW_SHARE` set the pace. One query on QLever, else one query per honor
+  and property on the Wikidata Query Service (~3 min; all honors in one query there hit the 60 s limit and
+  come back cut short). A load under 6,000 people, or under half the table, is refused.
+- *Society rolls* (`scripts/honor_rolls/`). Wikidata records almost none of the business-school
+  fellowships: no INFORMS, Academy of Management, AIS, AFA or POMS honor has even 5 holders with a GS ID.
+  Those rolls are read from the societies' pages, matched by name to GS IDs already known (profiles,
+  Wikidata, co-author lists) and loaded into `gs_data.honor_rolls`; unprofiled people with an ID go into
+  `gs_data.refresh_queue`, which a refresh run serves first. Names the system has never seen are looked up
+  on Google Scholar (`lookup_roll.py`, one paid search a name) and accepted only when the papers listed
+  under the profile are in the society's field, or its institution agrees. 17 rolls, 3,125 names
+  (2027-01-02): 1,718 living people tied to a GS ID (727 of them through the lookup, 1,612 searches), of
+  whom 564 were profiled and 1,139 queued; 778 living names have no profile that could be found.
+
+## Budget (SerpApi Big Data plan, $275/month, 30,000 searches/month, since 2027-01-02)
 
 - **Catch-up history.** On 2026-11-19, 15,213 of the 16,356 reference profiles still carried their legacy
   snapshot (8,241 from 2024-02 and 6,650 from 2025-04/05). The account was temporarily upgraded to Big Data
   (30,000 searches/month, 4 runs/day × 600 searches, `NEW_AUTHOR_SHARE=0.10`, `COAUTHOR_NEW_SHARE=0`). By
   2026-12-12 every profile in `authors_latest` (17,622) had been freshly crawled through SerpApi, and on
-  2026-12-29 the account and crawler moved to steady-state Production ($150/month, 15,000 searches/month).
-- **Refresh:** one run a day (`gs-daily-refresh`, `17 4 * * *` UTC) of up to `MAX_SEARCHES_PER_RUN=450`
-  (~13,500 searches/month), leaving `SERPAPI_SEARCH_RESERVE=1000` for on-demand lookups until the plan renews
-  (around the 2nd of the month). A search takes ~3.2 s, so a run lasts ~24 min; `RUN_TIME_LIMIT_SECONDS=2700`
+  2026-12-29 the account and crawler moved to steady-state Production ($150/month, 15,000 searches/month):
+  one run a day of up to 450 searches, `NEW_AUTHOR_SHARE=0.25`, `COAUTHOR_NEW_SHARE=0.5`.
+- **Honor-holder catch-up (since 2027-01-02).** Back on Big Data to bring in the society fellows and academy
+  members ("Honor holders" above): 1,261 queued from society rolls and 9,536 from Wikidata, about 37,000
+  searches, a little over two months. Return to the Production settings when the unprofiled honor holders run out;
+  after that the larger new-author share would go to Wikidata's most-viewed people instead.
+- **Refresh:** two runs a day (`gs-daily-refresh`, `17 4,16 * * *` UTC) of up to `MAX_SEARCHES_PER_RUN=480`
+  (~29,000 searches/month), leaving `SERPAPI_SEARCH_RESERVE=1000` for on-demand lookups until the plan renews
+  (on the 2nd of the month). A search takes ~3.2 s, so a run lasts ~26 min; `RUN_TIME_LIMIT_SECONDS=2700`
   stops it from starting new profiles after 45 min, ahead of the job's 60 min task timeout. Snapshots are
   loaded every `STORE_EVERY_AUTHORS=25` profiles and when the run ends, also if it ends in an error. Each
   chunk is sent once: a failed load ends the run and is not repeated, because repeating the two appends could
   store its publications twice. A failed raw-page upload is retried and then only logged; a profile that
   cannot be parsed or exceeds `MAX_PAGES_PER_AUTHOR` is recorded as a failure (30-day cooldown).
-- **New authors:** `NEW_AUTHOR_SHARE=0.25` of each run (~112 searches/day, ~3,400/month), split evenly
-  (`COAUTHOR_NEW_SHARE=0.5`) between Wikidata authors (by Wikipedia pageviews) and unprofiled co-authors
-  listed by at least 3 profiled authors (~400 co-authors + ~400 Wikidata authors/month). Unused new-author
+- **New authors:** `NEW_AUTHOR_SHARE=0.6` of each run (~576 searches/day, ~17,500/month), all of it
+  (`COAUTHOR_NEW_SHARE=0`) for Wikidata authors, honor holders first: about 165 people a day. On the
+  Production plan it was 0.25 (~112 searches/day), split evenly (`COAUTHOR_NEW_SHARE=0.5`) between Wikidata
+  authors and unprofiled co-authors listed by at least 3 profiled authors. Unused new-author
   share rolls over to refreshing the stalest profiles; an already-started new profile finishes within the
   run's remaining total budget instead of aborting mid-profile.
 - **Recently crawled profiles are left alone:** the stalest-first tier only takes profiles last crawled more than
   `REFRESH_MIN_AGE_DAYS=30` ago. Without it, a budget larger than the backlog re-crawls week-old profiles.
 - **Cost per author:** an average profile costs ~2.7 searches (218 works); the best-known Wikidata authors
-  average ~4. At ~10,000 refresh searches/month, ~17.6K profiles refresh roughly every 5 months; the refresh
+  average ~4. At ~11,500 refresh searches/month, ~18K profiles refresh roughly every 4 months (every 7 once
+  the ~10K honor holders are in); the refresh
   load grows by ~2.7 searches per cycle for every author added.
 - **On-demand:** a new author costs ~3 searches. A Firestore lock (`v3_gs_crawl_locks/{id}`, 10 min) ensures one crawl per author even when several visitors (or instances) enqueue a populate task for the same new author. These crawls stop when the account is down to
   `GS_ON_DEMAND_MIN_SEARCHES=25`. There is deliberately no daily cap (decided 2026-11-02).

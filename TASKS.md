@@ -307,6 +307,56 @@ via a managed scraping API instead of `scholarly`. Vendor evaluation: [docs/goog
 
 ---
 
+## Honor holders: fellows, academies, prizes (started 2027-01-02)
+
+Goal: the people a promotion committee compares against (society fellows, academy members) should all be in the
+dataset, with business-school fields covered as well as the sciences. Process and per-roll numbers:
+[`scripts/honor_rolls/README.md`](scripts/honor_rolls/README.md); crawler side: "Honor holders" in
+[`docs/architecture-gs-crawler.md`](docs/architecture-gs-crawler.md).
+
+- [x] **Society rolls read and loaded** into `gs_data.honor_rolls`: 17 rolls, 3,421 entries, 3,125 names (INFORMS,
+  Econometric Society, AEA Distinguished Fellows, AFA, FMA, Accounting Hall of Fame, AAA Outstanding Educator, POMS,
+  MSOM, ISMS, AMA, ACR, Academy of Management, AIS Fellows, AIS LEO, AIB, Decision Sciences)
+- [x] **Names matched to Scholar IDs already known** (profiles, Wikidata, co-author lists): 369 living people already
+  profiled; 658 queued in `gs_data.refresh_queue` (served first by the refresh runs; the first run, 2027-01-02
+  03:34 UTC, stored 120 fellows)
+- [x] **Names the system did not know, looked up on Google Scholar** (`scripts/honor_rolls/lookup_roll.py`, 1,612
+  paid searches on 2027-01-02, all 17 rolls): 727 more people tied to a profile, accepted on papers in the
+  society's field or on the institution, the doubtful ones read by hand. Now 1,718 living people with a Scholar ID;
+  when the rolls were loaded 564 were profiled and **1,139 were in the queue** (~4,000 searches, about four days of
+  runs at the Big Data settings)
+- [x] **Wikidata honors drive the new-author order** (`gs_crawler/honors.py`, `gs_data.wikidata_honors`): 13,188
+  holders of 82 honors with a GS ID, 9,536 of them living and unprofiled. Table loaded 2027-01-02; the scheduler
+  change takes effect when this branch is deployed
+- [x] **Pace for the 9.5K Wikidata honor holders** (about 33,000 searches): SerpApi account moved to Big Data
+  (30,000 searches a month) on 2027-01-02. Crawler set to two runs a day of 480 searches, `NEW_AUTHOR_SHARE=0.6`,
+  `COAUTHOR_NEW_SHARE=0`: ~165 honor holders a day, about two months; refreshes keep their earlier pace
+  - [ ] **Go back to the Production plan and settings** (one run a day of 450, `NEW_AUTHOR_SHARE=0.25`,
+    `COAUTHOR_NEW_SHARE=0.5`) when the unprofiled honor holders run out, around early March 2027. Check with:
+    `SELECT COUNT(DISTINCT h.scholar_id) FROM gs_data.wikidata_honors h JOIN gs_data.wikidata_authors w USING
+    (scholar_id) LEFT JOIN gs_data.authors_latest a USING (scholar_id) WHERE a.scholar_id IS NULL AND w.died IS
+    NOT TRUE AND w.is_politician IS NOT TRUE`
+  - [ ] The reference population gains ~10K fellows and academy members (now ~18K, mostly faculty), so the
+    percentile scale moves: recompute the GS medians quoted in CLAUDE.md once they are in
+- [ ] **778 living names still without a Scholar ID** (171 Econometric Society, 127 AEA, 126 INFORMS, 119
+  Accounting Hall of Fame, 86 Decision Sciences, ...): each was searched; most have no Google Scholar profile
+  (many on the older rolls are dead, which those rolls do not mark), about 100 have candidates that could not be
+  told from namesakes (`*_lookups.csv`, confidence `review`). A search with the institution added to the name, or
+  the society's own page for the person, would settle some
+- [ ] **Hand review of the `review` tier of `match_roll.py`** for the 16 rolls after INFORMS (`*_candidates.csv`,
+  candidates among people the system already knew): on INFORMS the hand review confirmed 74 of 95 such names. The
+  lookup found many of these people anyway; what is left is small
+- [ ] **After the queue is crawled**: check `auto` and `lookup` matches for namesakes (first paper later than the
+  honor year, field group far from the society's, a profile name that is not the roll's) and clear the wrong IDs
+  in `gs_data.honor_rolls`; expect about one in a hundred. The name comparison was run for the 779 entries
+  profiled on 2027-01-02 (none differ); one wrong ID came from a paper linked to another person's profile
+  (David Romer's textbook on Paul Romer's profile), and `queue_roll.py` now refuses one ID under two people
+- [ ] **Rolls not read yet**: Strategic Management Society (site refused automated requests), Academy of Management
+  deceased and inactive Fellows (not published), NBER research associates, Sloan Research Fellows beyond Wikidata's
+- [ ] **Use on the site** (not decided): honors on the profile page, fellows of a society as a comparison group
+
+---
+
 ## BigQuery Cache Layer (Architecture Change)
 
 Decouple the frontend from BigQuery by introducing a dedicated **cache_layer** component. The frontend becomes a pure Firestore reader; all BigQuery queries and cache writes are owned by the cache layer, triggered via Cloud Tasks queues.

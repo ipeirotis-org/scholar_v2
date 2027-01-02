@@ -85,3 +85,19 @@ def no_real_dataset_stats(monkeypatch):
         ),
     )
     monkeypatch.setattr(dataset_stats, "firestore", SimpleNamespace(Client=refuse))
+
+
+@pytest.fixture(autouse=True)
+def no_real_honors(monkeypatch):
+    """The honors reload queries Wikidata and replaces a BigQuery table: tests of honors.run and
+    honors.fetch pass their own session and client."""
+    from gs_crawler import honors
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("honors needs an explicit session and client in tests")
+
+    monkeypatch.setattr(honors, "requests", SimpleNamespace(
+        Session=refuse, RequestException=honors.requests.RequestException))
+    monkeypatch.setattr(honors, "bigquery", SimpleNamespace(
+        Client=refuse, LoadJobConfig=honors.bigquery.LoadJobConfig))
+    monkeypatch.setattr(honors.time, "sleep", lambda s: None)

@@ -46,6 +46,33 @@ CREATE TABLE IF NOT EXISTS `scholar-version2.gs_data.refresh_queue` (
   source STRING
 );
 
+-- Who holds which scientific honor, among people with a GS ID on Wikidata (gs_crawler/honors.py,
+-- replaced in full with the monthly wikidata run). The refresh scheduler crawls honor holders
+-- before the other unprofiled Wikidata authors.
+CREATE TABLE IF NOT EXISTS `scholar-version2.gs_data.wikidata_honors` (
+  scholar_id STRING NOT NULL,
+  honor_qid STRING NOT NULL,    -- Wikidata item of the honor, e.g. Q270794
+  honor STRING NOT NULL,        -- e.g. 'National Academy of Sciences'
+  fetched_at TIMESTAMP NOT NULL
+);
+
+-- Honor rolls read from society pages (scripts/honor_rolls/): one row per person per honor.
+-- scholar_id is NULL until the name is tied to a Google Scholar profile. Replaced per honor by
+-- scripts/honor_rolls/queue_roll.py, which also queues the unprofiled people in refresh_queue.
+CREATE TABLE IF NOT EXISTS `scholar-version2.gs_data.honor_rolls` (
+  honor STRING NOT NULL,        -- e.g. 'informs_fellow'
+  name STRING NOT NULL,         -- as printed by the society
+  year INT64,                   -- year elected, when the source gives it
+  deceased BOOL,                -- marked deceased by the society: never queued
+  affiliation STRING,           -- as printed by the society, when given
+  scholar_id STRING,
+  match_source STRING,          -- where the ID came from: profiled | wikidata | coauthor | lookup
+  review STRING,                -- hand | auto (match_roll.py's high confidence)
+  note STRING,
+  source_url STRING,
+  loaded_at TIMESTAMP NOT NULL
+);
+
 -- GS author IDs from Wikidata (P1960) for name search of unprofiled authors.
 -- Replaced in full by gs_crawler CRAWL_MODE=wikidata (schema in gs_crawler/wikidata.py).
 CREATE TABLE IF NOT EXISTS `scholar-version2.gs_data.wikidata_authors` (
