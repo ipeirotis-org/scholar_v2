@@ -295,7 +295,7 @@ Ranked views default to `active_authors` for user-facing percentiles.
   registry lacks, at the end of the monthly `wikidata` run. It reads every award and membership that people with
   a GS ID hold on Wikidata (10.7K honors), sets apart orders, grants, plain memberships and honors that would add
   few people, and stores the rest in `gs_data.honor_candidates` with the number of people each would add (first
-  run: 86 candidates, 2,894 people). `gs_crawler/honors_reviewed.csv` keeps the leads found by web search (50)
+  run: 87 candidates, 2,908 people). `gs_crawler/honors_reviewed.csv` keeps the leads found by web search (50)
   and the rejections (10). Nothing enters the registry by itself: a person adds a registry row or a rejection.
   `python3 -m gs_crawler.honor_discovery --out report.md` writes the report; see `scripts/honor_rolls/README.md`.
 - **Task idempotency**: Cloud Tasks deduplicates naturally (AlreadyExists is caught gracefully)

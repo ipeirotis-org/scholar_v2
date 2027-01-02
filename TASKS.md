@@ -391,8 +391,8 @@ the business school. Design: "Registry, full rosters, coverage ledger" in
   people each honor would add, in `gs_data.honor_candidates` (`first_seen` marks a month's new ones); (b) per
   field, the untracked honors its top authors hold and how many of them hold any tracked honor; (c) leads from
   a web search per field and rejections, in `gs_crawler/honors_reviewed.csv`. Nothing enters the registry by
-  itself. First run 2027-01-02: 86 candidates (63 academies and fellowships, 23 prizes) that would add 2,894
-  living people with a GS ID (2,766 not crawled), 7 second items of tracked honors (about 90 people), 50 leads for
+  itself. First run 2027-01-02: 87 candidates (64 academies and fellowships, 23 prizes) that would add 2,908
+  living people with a GS ID (2,778 not crawled), 7 second items of tracked honors (about 90 people), 50 leads for
   the eight fields outside CS, business and mathematics, 10 rejections (media lists, a teaching credential, a
   best-paper award, Clarivate Citation Laureates and the like)
 - [ ] **Decide on the first report** (a person's call, it changes what is crawled first):

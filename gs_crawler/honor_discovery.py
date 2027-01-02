@@ -9,7 +9,8 @@ the missing honors, every month, in two places.
   1. The Wikidata census. One query reads every award (P166) and every membership (P463) of every
      person who has a Google Scholar ID on Wikidata (73.8K statements, 10.7K honors, 29K people on
      2027-01-02). An honor with MIN_HOLDERS such people or more that is neither in the registry nor
-     rejected before is a candidate. Each comes with: how many people Wikidata lists for it in all, how
+     rejected before is a candidate (the Wikidata items of one honor, each with MERGE_MIN_HOLDERS such
+     people or more, are put together first). Each comes with: how many people Wikidata lists for it in all, how
      many have a Scholar ID, how many of those are living, in the dataset, without any tracked honor
      (the people it would add to the honor holders) and of those not crawled yet; the field its
      profiled holders work in; and where its profiled holders stand among our authors, as a sanity check.
@@ -69,6 +70,8 @@ from gs_crawler.wikidata import GS_ID_RE, QLEVER_URL, USER_AGENT, WikidataError
 logger = logging.getLogger(__name__)
 
 MIN_HOLDERS = 10         # people with a Scholar ID who hold an honor, for the honor to be proposed
+MERGE_MIN_HOLDERS = 3    # ... and who hold one Wikidata item, for the item to be looked at: an honor kept under
+                         # several items (the academy, its fellowship) is put together before MIN_HOLDERS applies
 MIN_STATEMENTS = 30000   # a census smaller than this is refused as incomplete (73.8K on 2027-01-02)
 TOP_PERCENTILE = 0.9     # "top authors" of a field: PiP percentile at or above this
 FIELD_MIN_HOLDERS = 3    # profiled holders with a field, for the field of an honor to be read off them
@@ -147,6 +150,11 @@ _PRIZE_RE = re.compile(r"\b(award|awards|prize|medal|lecture|lectureship)\b", re
 # "Royal Society" are one honor.
 _ROLE_WORDS = frozenset({"fellow", "fellows", "member", "members", "foreign", "honorary", "corresponding",
                          "international", "of", "the", "or", "fellowship", "membership"})
+# ... and the ones that make an item a membership or fellowship of a body.
+_MEMBER_WORDS = frozenset({"fellow", "fellows", "member", "members", "fellowship", "membership"})
+# Words that say what kind of thing an honor is, not which one: Wikidata's own "award" and "fellowship award"
+# are held as awards by a few dozen people each.
+_KIND_WORDS = frozenset({"award", "awards", "prize", "prizes", "medal", "medals", "honor", "honour", "distinction"})
 
 # The field of an honor whose profiled holders are too few to tell: what Wikidata calls the award.
 _CLASS_FIELDS = (
@@ -338,19 +346,23 @@ def merge_same_honor(seen, items):
 
     Wikidata often has the academy ("member of") and its fellowship ("award received") as two items.
     Items whose names agree once the role words are set aside (core_name) are merged when each is an
-    academy or an award; a society's plain membership stays apart from its fellowship. The merged item
-    carries every item ("Q1|Q2", most holders first), so it can go into a registry row as it is."""
+    academy or an award and one of them is named as a fellowship or membership; a society's plain
+    membership stays apart from its fellowship. Two prizes that merely share a name stay apart: the Darwin
+    Medal of the Royal Society is not the Darwin Medal of the reef-studies society. The merged item carries
+    every item ("Q1|Q2", most holders first), so it can go into a registry row as it is."""
     groups = defaultdict(list)
     for qid, people in seen.items():
         item = items.get(qid) or Item(qid=qid)
-        mergeable = item.name and (is_academy(item) or _member_share(people) < 0.5)
-        groups[core_name(item.name) if mergeable else qid].append((item, people))
+        core = core_name(item.name)
+        named = core and not set(core.split()) <= _KIND_WORDS   # "fellow", "award": the name of no honor
+        mergeable = named and (is_academy(item) or _member_share(people) < 0.5)
+        groups[core if mergeable else qid].append((item, people))
     merged = []
     for members in groups.values():
         members.sort(key=lambda m: (-len(m[1]), m[0].qid))
         first = members[0][0]
-        if len(members) == 1:
-            merged.append(members[0])
+        if len(members) == 1 or not any(_names_membership(item.name) for item, _ in members):
+            merged.extend(members)
             continue
         people = {}
         for _, part in members:
@@ -371,6 +383,11 @@ def merge_same_honor(seen, items):
             # The items overlap (a fellow is usually also listed as a member), so the largest one.
             holders=max(item.holders for item, _ in members)), people))
     return merged
+
+
+def _names_membership(name):
+    """Whether a name says "fellow" or "member": the item is what a person is to a body, not a prize."""
+    return bool(_MEMBER_WORDS & set(re.sub(r"[^a-z]+", " ", name.lower()).split()))
 
 
 def core_name(name):
@@ -540,7 +557,8 @@ def candidate_row(item, people, authors, tracked_people, related="", related_kin
 
 def field_rows(authors, holders, tracked_ids, tracked_items, open_items, registry, candidates, leads):
     """Per field group: the top authors and what honors they hold, and what is on the table for the field.
-    `open_items` are the candidate items that passed the screen. `top_honors` lists the untracked honors most
+    `open_items` are the items of the proposed candidates (not set apart, and not a second item of a tracked
+    honor). `top_honors` lists the untracked honors most
     of the field's top authors hold, also those that would add few people: such an honor does not help the
     crawl, but it gives a field without honors of its own a roll to measure coverage against."""
     listed = {}    # item -> the candidate, for honors a person might still accept
@@ -623,13 +641,20 @@ def tracked_query():
 
 
 def _first_seen(client):
-    """{item: the day it was first proposed}, from the previous run; empty before the first run."""
+    """{Wikidata item: the day its honor was first listed}, from the previous run; empty before the first
+    run. A candidate made of several items is stored as "Q1|Q2" in an order that follows the holder counts,
+    so the day is kept per item."""
     try:
         table = Config.bq_table_ref(Config.HONOR_CANDIDATES_TABLE)
         rows = client.query(f"SELECT item, first_seen FROM {table}").result()
-        return {row["item"]: str(row["first_seen"]) for row in rows}
     except NotFound:
         return {}
+    seen = {}
+    for row in rows:
+        day = str(row["first_seen"])
+        for qid in row["item"].split("|"):
+            seen[qid] = min(day, seen.get(qid, day))
+    return seen
 
 
 # ---------------------------------------------------------------------------
@@ -661,14 +686,20 @@ def build(statements, items, authors, tracked_ids, registry, reviewed, first_see
                 tracked_people.add(person)
 
     seen = {honor: people for honor, people in holders.items() if len(people) >= MIN_HOLDERS}
-    undecided = {honor: people for honor, people in seen.items()
-                 if honor not in tracked_items and honor not in rejected_items}
+    # The items of one honor are put together first, then the threshold applies to the honor: an academy
+    # with 9 such members and its fellowship item with 9 others is one honor with 18 holders.
+    undecided = {honor: people for honor, people in holders.items()
+                 if len(people) >= MERGE_MIN_HOLDERS and honor not in tracked_items and honor not in rejected_items}
     candidates = []
     added, to_crawl = set(), set()   # the people the proposed candidates would add, each counted once
     for item, people in merge_same_honor(undecided, items):
+        if len(people) < MIN_HOLDERS:
+            continue
         related = related_honor(item, kind_guess(item, _member_share(people)), names, bodies, tracked)
         row = candidate_row(item, people, authors, tracked_people, related, kinds.get(related))
-        row["first_seen"] = first_seen.get(item.qid, today)
+        # By item, whatever their order: the first item of "Q1|Q2" is the one with most holders this month.
+        row["first_seen"] = min((first_seen[qid] for qid in item.qid.split("|") if qid in first_seen),
+                                default=today)
         candidates.append(row)
         if not row["screen"] and not row["related"]:
             untracked, uncrawled = holder_counts(people, authors, tracked_people)[2]
@@ -696,8 +727,7 @@ def build(statements, items, authors, tracked_ids, registry, reviewed, first_see
                       "without_tracked_honor": counts.get("without_tracked_honor"),
                       "to_crawl": counts.get("to_crawl"), "candidate": bool(proposed_items & set(lead.wikidata)),
                       "note": lead.note, "reviewed_on": lead.reviewed_on})
-    open_items = {qid for c in candidates if not c["screen"] for qid in c["item"].split("|")}
-    fields = field_rows(authors, holders, tracked_ids, tracked_items, open_items, registry, candidates, leads)
+    fields = field_rows(authors, holders, tracked_ids, tracked_items, proposed_items, registry, candidates, leads)
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "day": today,
@@ -733,7 +763,7 @@ def collect(client=None, session=None, registry=None, reviewed=None):
     counts = Counter()
     for honor, people in census(statements).items():
         counts[honor] = len(people)
-    wanted = {honor for honor, count in counts.items() if count >= MIN_HOLDERS}
+    wanted = {honor for honor, count in counts.items() if count >= MERGE_MIN_HOLDERS}
     items = fetch_items(session, wanted | set(honors_registry.by_wikidata_item(registry))
                         | set(honors_reviewed.by_wikidata_item(reviewed)))
     lead_holders = fetch_lead_holders(session, reviewed)
@@ -837,8 +867,9 @@ def markdown(report, per_reason=6):
         "",
         f"Wikidata records {summary['statements']:,} awards and memberships for {summary['people']:,} people "
         f"with a Google Scholar ID, across {summary['honors_on_wikidata']:,} honors. {summary['honors_seen']:,} "
-        f"honors have {MIN_HOLDERS} such holders or more: {summary['tracked']} are in the registry, "
-        f"{summary['rejected_seen']} were rejected before, and the rest come to",
+        f"honors have {MIN_HOLDERS} such holders or more; {summary['tracked']} of them are in the registry "
+        f"and {summary['rejected_seen']} were rejected before. With the Wikidata items of one honor put "
+        "together, the others come to",
         "",
         f"- **{summary['candidates']} candidates** ({summary['new']} new in this run): {len(rolls)} academies "
         f"and fellowships, {len(prizes)} prizes. Together they would add {summary['people_added']:,} living "

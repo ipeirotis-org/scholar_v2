@@ -259,7 +259,7 @@ every monthly `wikidata` run (`CRAWL_MODE=honor_discovery` runs it alone) and le
 person: nothing enters the registry by itself.
 
 - *Census.* One QLever query reads every award (P166) and membership (P463) of every person with a GS ID
-  on Wikidata: 73,780 statements, 10,661 honors, 29,250 people. 1,109 honors have 10 such holders or more;
+  on Wikidata: 73,798 statements, 10,664 honors, 29,252 people. 1,110 honors have 10 such holders or more;
   76 are in the registry. For each of the others a second query brings name, class, conferring body,
   country and the number of all holders. QLever meters query time per client address (600 s an hour) and
   answers 429 once it is spent; the module waits as long as the answer says, up to four times, which is
@@ -270,11 +270,16 @@ person: nothing enters the registry by itself.
 - *Screen.* Most of what the census finds is not an honor of distinction. The item's class or name sets
   apart state orders and honorary titles (110), memberships not known to be by election (83), early-career
   honors (49), grants and scholarships (29), honorary degrees (22), the plain membership of the body behind
-  a tracked fellowship (14: ACM, IEEE, APS members), media lists and paper awards; and 607 honors would add
+  a tracked fellowship (14: ACM, IEEE, APS members), media lists and paper awards; and 608 honors would add
   fewer than 10 people (20 for a prize, whose laureates mostly hold a tracked honor already). Items set
   apart stay in the table with the reason, since a rule can be wrong.
 - *One honor, several items.* A body (held under "member of") and its fellowship (under "award received")
   are merged when the names agree once "Fellow of" and the like are set aside and the body is an academy.
+  Two items of one fellowship are merged the same way ("ACL Fellow" has two). Two prizes that share a name
+  are not (several bodies give a "Darwin Medal"), nor are Wikidata's generic items ("award", "fellow").
+  Items with 3 or more holders with a GS ID are put together first; the threshold of 10 then applies to the
+  honor, so an academy with 9 such members and a fellowship item with 9 others is one honor with 18
+  (11 honors gained holders this way on 2027-01-02).
   An item that matches an honor already tracked (same body, same name, or conferred by a tracked academy)
   is listed as a possible second item of that honor: 7 on 2027-01-02, with about 90 people the rosters miss
   ("Member of the National Academy of Medicine", "Fellow of the Academy of Social Sciences", "TWAS fellow"
@@ -294,8 +299,8 @@ person: nothing enters the registry by itself.
 - *Output.* `gs_data.honor_candidates`, replaced on every run; `first_seen` is carried over, so a month's
   new candidates are the rows with `first_seen = DATE(computed_at)`, and the job's log names them.
   `python3 -m gs_crawler.honor_discovery --out report.md` writes the whole report for reading.
-  First run: 86 candidates (63 academies and fellowships, 23 prizes) that would add 2,894 living people
-  with a GS ID, 2,766 of them not crawled; the ten largest rolls account for about 1,100 (the academies of South
+  First run: 87 candidates (64 academies and fellowships, 23 prizes) that would add 2,908 living people
+  with a GS ID, 2,778 of them not crawled; the ten largest rolls account for about 1,200 (the academies of South
   Africa, New Zealand, Africa, Denmark, the Australian academies of social sciences, of health and medical
   sciences and of technology and engineering, the Royal Academy of Engineering, the Biomedical Engineering
   Society and AIMBE fellowships).

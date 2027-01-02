@@ -370,6 +370,34 @@ class TestMerge:
         merged = discovery.merge_same_honor(seen, items)
         assert sorted(item.qid for item, _ in merged) == ["Q1503216", "Q61744931"]
 
+    def test_two_prizes_that_share_a_name_stay_apart(self):
+        # Several bodies give a "Darwin Medal"; nothing in the names says they are one honor.
+        seen = {"Q756994": _people(1, 2), "Q47507798": _people(3, 4)}
+        items = {"Q756994": _item("Q756994", "Darwin Medal", ["science award"]),
+                 "Q47507798": _item("Q47507798", "Darwin Medal", ["science award"])}
+        merged = discovery.merge_same_honor(seen, items)
+        assert sorted(item.qid for item, _ in merged) == ["Q47507798", "Q756994"]
+
+    def test_two_items_of_one_fellowship_are_one_honor(self):
+        seen = {"Q59765913": _people(1, 2, 3), "Q110454352": _people(3, 4)}
+        items = {"Q59765913": _item("Q59765913", "ACL Fellow", ["fellowship award"]),
+                 "Q110454352": _item("Q110454352", "ACL Fellow", ["award"])}
+        ((item, people),) = discovery.merge_same_honor(seen, items)
+        assert item.qid == "Q59765913|Q110454352" and len(people) == 4
+
+    def test_a_name_that_is_only_a_role_is_no_honor_to_merge_on(self):
+        # Wikidata's generic items "fellow" and "member" are used as awards now and then.
+        seen = {"Q1404101": _people(1, 2), "Q10519151": _people(3, 4)}
+        items = {"Q1404101": _item("Q1404101", "fellow"), "Q10519151": _item("Q10519151", "Fellow")}
+        merged = discovery.merge_same_honor(seen, items)
+        assert sorted(item.qid for item, _ in merged) == ["Q10519151", "Q1404101"]
+
+    def test_a_name_that_is_only_a_kind_of_honor_is_no_honor_to_merge_on(self):
+        seen = {"Q618779": _people(1, 2), "Q20006438": _people(3, 4)}
+        items = {"Q618779": _item("Q618779", "award"), "Q20006438": _item("Q20006438", "fellowship award")}
+        merged = discovery.merge_same_honor(seen, items)
+        assert sorted(item.qid for item, _ in merged) == ["Q20006438", "Q618779"]
+
     def test_items_without_a_name_stay_apart(self):
         merged = discovery.merge_same_honor({"Q1": _people(1, 2), "Q2": _people(3, 4)}, {})
         assert sorted(item.qid for item, _ in merged) == ["Q1", "Q2"]
@@ -423,6 +451,7 @@ REVIEWED = _reviewed(
 @pytest.fixture
 def small_thresholds(monkeypatch):
     monkeypatch.setattr(discovery, "MIN_HOLDERS", 2)
+    monkeypatch.setattr(discovery, "MERGE_MIN_HOLDERS", 2)
     monkeypatch.setattr(discovery, "MIN_GAIN", 2)
     monkeypatch.setattr(discovery, "PRIZE_MIN_GAIN", 3)
     monkeypatch.setattr(discovery, "FIELD_MIN_HOLDERS", 2)
@@ -475,6 +504,47 @@ class TestBuild:
     def test_most_people_to_crawl_first(self):
         candidates = _build()["candidates"]
         assert [c["to_crawl"] for c in candidates] == sorted((c["to_crawl"] for c in candidates), reverse=True)
+
+    def test_the_threshold_applies_to_the_honor_not_to_each_of_its_items(self, monkeypatch):
+        # An academy with one member and its fellowship item with another: one honor with two holders.
+        monkeypatch.setattr(discovery, "MERGE_MIN_HOLDERS", 1)
+        statements = [("Q10", gs(10), "Q910", True, False), ("Q11", gs(11), "Q911", False, False),
+                      ("Q12", gs(12), "Q912", False, False)]
+        items = {"Q910": _item("Q910", "Ghana Academy of Arts and Sciences", ["academy of sciences"], holders=5),
+                 "Q911": _item("Q911", "Fellow of the Ghana Academy of Arts and Sciences", ["fellowship award"],
+                               holders=217),
+                 "Q912": _item("Q912", "Lone Prize", ["science award"])}
+        (candidate,) = _build(statements=statements, items=items, reviewed=())["candidates"]
+        assert candidate["item"] == "Q910|Q911" and candidate["with_scholar_id"] == 2
+        assert candidate["holders"] == 217 and candidate["kind"] == "academy" and candidate["screen"] == ""
+
+    def test_an_item_with_too_few_holders_is_not_put_together(self):
+        # The fixture's MERGE_MIN_HOLDERS is 2: neither item is looked at.
+        statements = [("Q10", gs(10), "Q910", True, False), ("Q11", gs(11), "Q911", False, False)]
+        items = {"Q910": _item("Q910", "Ghana Academy of Arts and Sciences", ["academy of sciences"]),
+                 "Q911": _item("Q911", "Fellow of the Ghana Academy of Arts and Sciences", ["fellowship award"])}
+        assert _build(statements=statements, items=items, reviewed=())["candidates"] == []
+
+    def test_first_seen_survives_a_change_in_the_order_or_number_of_merged_items(self, monkeypatch):
+        monkeypatch.setattr(discovery, "MERGE_MIN_HOLDERS", 1)
+        statements = [("Q10", gs(10), "Q910", True, False), ("Q11", gs(11), "Q911", False, False),
+                      ("Q12", gs(12), "Q911", False, False)]
+        items = {"Q910": _item("Q910", "Ghana Academy of Arts and Sciences", ["academy of sciences"]),
+                 "Q911": _item("Q911", "Fellow of the Ghana Academy of Arts and Sciences", ["fellowship award"])}
+        # Stored last month as "Q910|Q911" (the academy had more holders then), or under one item only.
+        for first_seen in ({"Q910": "2026-12-03", "Q911": "2026-12-03"}, {"Q910": "2026-12-03"},
+                           {"Q911": "2026-11-03", "Q910": "2026-12-03"}):
+            (candidate,) = _build(statements=statements, items=items, reviewed=(), first_seen=first_seen)["candidates"]
+            assert candidate["item"] == "Q911|Q910"
+            assert candidate["first_seen"] == min(first_seen.values())
+
+    def test_a_second_item_of_a_tracked_honor_is_not_a_candidate_held(self):
+        # Person 8 is a top author whose only honors are a prize set apart, a second item of the National
+        # Academy of Sciences and a rejected list: not "holds only a candidate".
+        authors = {**AUTHORS, gs(8): {"field_group": "Computer Science", "percentile": 0.97, "on_wikidata": True}}
+        fields = {f["field_group"]: f for f in _build(authors=authors)["fields"]}
+        cs = fields["Computer Science"]
+        assert (cs["top_authors"], cs["top_tracked"], cs["top_candidate"]) == (4, 1, 1)
 
     def test_a_candidate_seen_for_the_first_time_is_dated_today(self):
         by_item = {c["item"]: c for c in _build(first_seen={})["candidates"]}
@@ -599,6 +669,13 @@ class TestCollectAndStore:
         assert "wd:Q905 " not in asked          # one holder, nobody's item
         queries = [call.args[0] for call in client.query.call_args_list]
         assert "authors_latest" in queries[0] and "honor_rolls" in queries[1] and "honor_candidates" in queries[2]
+
+    def test_first_seen_is_kept_per_item(self):
+        client = MagicMock()
+        client.query.return_value.result.return_value = [
+            {"item": "Q1|Q2", "first_seen": "2026-12-03"}, {"item": "Q2", "first_seen": "2026-11-03"},
+            {"item": "Q3|Q1", "first_seen": "2027-01-03"}]
+        assert discovery._first_seen(client) == {"Q1": "2026-12-03", "Q2": "2026-11-03", "Q3": "2027-01-03"}
 
     def test_before_the_first_run_there_is_no_table_to_read(self):
         client = MagicMock()
