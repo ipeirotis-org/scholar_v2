@@ -94,6 +94,68 @@ kept, and counted.
   to. A count of everyone ever elected goes in with scope `all_time`: it then measures how complete the
   roster is, and is not used as the denominator of coverage.
 
+## Finding honors the registry lacks (discovery report)
+
+The registry started from one list (national academies, computer science, the business school), and the ledger
+only measures the rolls the registry names. `gs_crawler/honor_discovery.py` looks for the rest, monthly, at the
+end of the `wikidata` run (`CRAWL_MODE=honor_discovery` runs it alone).
+
+```bash
+python3 -m gs_crawler.honor_discovery --out report.md
+```
+
+writes the report for reading (add `--store` to also replace `gs_data.honor_candidates`). It has three parts:
+
+- **Candidates from Wikidata.** Every award and membership that 10 or more people with a Scholar ID hold on
+  Wikidata, less the honors of the registry and the ones rejected before. For each: everyone Wikidata lists,
+  those with a Scholar ID, those in the dataset, the living holders with no tracked honor (the people the honor
+  would add), and those of them not crawled. Orders, honorary degrees, grants, early-career awards, plain
+  memberships and honors that would add few people (under 10, or under 20 for a prize) are set apart with the
+  reason; an item that looks like a second Wikidata item of a tracked honor is listed on its own.
+- **Per field.** How many of the field's top authors (90th PiP percentile and up) hold a tracked honor, hold
+  only a candidate one, and are on Wikidata at all; and the untracked honors most of them hold.
+- **Leads on file.** Honors found by a web search, from `gs_crawler/honors_reviewed.csv`.
+
+**Deciding.** Nothing enters the registry by itself.
+
+| Decision | What to do |
+|----------|------------|
+| Accept an honor whose roster Wikidata holds | add a row to `honors_registry.csv` with `roster` = `wikidata` and the item(s) from the report's link (`item` in `gs_data.honor_candidates`); the next `honors` run loads its holders and the scheduler crawls them first |
+| Accept an honor whose roll is on the body's page | add a row with `roster` = `society` and the page, then read the roll with the steps above |
+| It is a second item of a tracked honor | add the item to that row's `wikidata` column (`|`-separated) |
+| Reject | add a row to `honors_reviewed.csv` with `status` = `rejected` and the reason in `note` |
+
+An accepted lead is deleted from `honors_reviewed.csv` (its tests refuse an honor that is in both files).
+
+**`honors_reviewed.csv`.** Columns: `name`, `body`, `field` (as in the registry), `kind` (may be empty for a
+rejection), `status` (`lead` or `rejected`), `wikidata` (items, `|`-separated, when known), `roster_url`,
+`roster_form` (single page, paginated directory, PDF, one page per year, searchable directory only),
+`holders` (the body's own count, when it states one), `note` (for a rejection: the reason; for a lead: what the
+selection rule is and whether the roll was actually read), `reviewed_on`.
+
+**The web search, per field.** Wikidata holds little of most society fellowships, so a field with few top
+authors on Wikidata needs a search. Prompt for a Claude session with web search (one field at a time):
+
+> For the field *<field group>*, list the honors that mark senior researchers and that are not in the registry
+> below: fellowships of the field's learned societies chosen by election or nomination, academies of the field,
+> and career prizes with at least 30 laureates. Leave out early-career awards, best-paper awards, grants, and
+> grades of membership obtained by application or seniority. For each give: the awarding body, how holders are
+> chosen, the address of the page that lists all holders, the form of that list (one page, paginated, PDF, one
+> page per year, search form only), the number of holders the body states, and whether you opened the page and
+> saw names. Do not report a roll you could not open as read. Registry: *<paste the `name` column of
+> `honors_registry.csv` and of `honors_reviewed.csv`>*.
+
+Enter what it finds as `lead` rows, with the date. On 2027-01-02 two such searches over eight fields gave 50
+leads. Sites that refused automated reads then (open them in a browser): aiaa.org, aiche.org, mrs.org,
+chemistryviews.org, aas.org, ametsoc.org, lamont.columbia.edu, psychonomic.org, aannet.org, www.icahdq.org
+(link.icahdq.org answers); pages that came back without their list: acs.org, cae-acg.ca, crafoordprize.se,
+tylerprize.org, ascb.org.
+
+**Reading the numbers.** A prize's laureates mostly hold a tracked honor already: of the 19 prizes among the
+leads whose Wikidata items are known, none would add more than 9 people (2027-01-02). Fellowship rolls are
+where the new people are, and Wikidata holds a small part of most of them (15 of the AIAA Fellows with a
+Scholar ID, of about 2,100 elected), so those rolls have to be read from the body's page.
+
 ## Rolls loaded (2027-01-02)
 
 Read from the societies' pages on 2027-01-02: 17 rolls, 3,421 entries, 3,125 different names, 536 of them

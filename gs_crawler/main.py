@@ -12,8 +12,10 @@ Modes (CRAWL_MODE):
   - wikidata: reload gs_data.wikidata_authors (GS IDs from Wikidata, for name search
     and ingestion priority) and the honor rosters (gs_data.wikidata_honor_holders: everyone
     who holds a registry honor; gs_data.wikidata_honors: those with a GS ID, crawled first),
-    then the app's author search index and featured authors.
+    then the app's author search index and featured authors, and last the discovery report
+    (gs_data.honor_candidates: honors the registry does not track yet).
   - honors: reload only the honor rosters.
+  - honor_discovery: rebuild only the discovery report.
   - featured: rebuild only the homepage's featured and recent authors.
   - dataset_stats: rebuild only the public GS dataset statistics for /data.
   - export: rewrite only the public CSV of author-level statistics (/data download).
@@ -34,6 +36,7 @@ from gs_crawler import (
     dataset_stats,
     export,
     featured,
+    honor_discovery,
     honors,
     materialize,
     scheduler,
@@ -212,6 +215,16 @@ def refresh_honors():
         return 0
 
 
+def refresh_honor_discovery():
+    """Look for honors the registry does not track (the discovery report) at the end of the monthly run,
+    with the rosters reloaded. Failures are logged: gs_data.honor_candidates then keeps last month's list."""
+    try:
+        return honor_discovery.run()["summary"]["candidates"]
+    except Exception:
+        logger.exception("Honor discovery failed")
+        return 0
+
+
 def refresh_export():
     """Rewrite the public CSV of author-level statistics; failures are logged."""
     try:
@@ -286,9 +299,14 @@ def main():
         refresh_search_index()
         refresh_featured()
         refresh_dataset_stats()
+        # Last: it may wait minutes on QLever's query budget, and nothing on the site depends on it.
+        refresh_honor_discovery()
         return
     elif mode == "honors":
         logger.info("Wikidata honor holders loaded: %d", honors.run())
+        return
+    elif mode == "honor_discovery":
+        logger.info("Honor candidates: %d", honor_discovery.run()["summary"]["candidates"])
         return
     elif mode == "featured":
         count = featured.run()

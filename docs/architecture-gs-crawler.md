@@ -40,6 +40,9 @@ scripts/honor_rolls/ (by hand) ──► gs_data.honor_rolls + gs_data.refresh_q
         (society fellows Wikidata lacks)                                            ▼
 gs_crawler/honors_registry.csv (the honors tracked) ──► honor coverage ledger (honor_coverage.py, with the
         dataset statistics) ──► /data "Honor Rolls & Coverage" + gs_data.honor_coverage (history)
+Wikidata (every award and membership of people with a GS ID) + gs_crawler/honors_reviewed.csv (leads, rejections)
+        ──► discovery report (honor_discovery.py, end of the monthly wikidata run) ──► gs_data.honor_candidates
+        (honors the registry lacks; a person accepts or rejects them)
 ```
 
 ## Components
@@ -56,11 +59,13 @@ gs_crawler/honors_registry.csv (the honors tracked) ──► honor coverage led
 | `gs_crawler/honors.py` | Who holds which honor of the registry (Wikidata P166 / P463): every holder → `gs_data.wikidata_honor_holders` (the ledger's rosters), those with a GS ID → `gs_data.wikidata_honors`, read by the scheduler |
 | `gs_crawler/honors_registry.py`, `honors_registry.csv` | The honors the project tracks, one row each: name, kind, field groups, where its roster comes from (Wikidata items or a society's page), and the awarding body's own member count where it publishes one |
 | `gs_crawler/honor_coverage.py` | The honor coverage ledger: per honor, people on the roll, living, with a GS ID, in the dataset; per field, the share of profiled authors holding a tracked honor. Computed with the dataset statistics, shown on `/data`, appended to `gs_data.honor_coverage` |
+| `gs_crawler/honor_discovery.py` | The discovery report: honors the registry does not track yet. A census of every award and membership that people with a GS ID hold on Wikidata, screened and counted (people the honor would add, people to crawl), plus the leads on file, per field → `gs_data.honor_candidates`; `python3 -m gs_crawler.honor_discovery --out report.md` writes it for reading |
+| `gs_crawler/honors_reviewed.py`, `honors_reviewed.csv` | Honors somebody looked at that are not in the registry: leads from web searches (with the page that lists the holders) and rejections (with the reason) |
 | `gs_crawler/featured.py` | Homepage featured authors: profiled authors with the most-read Wikipedia articles → Firestore `v3_featured_authors/featured_gs` (and refreshes `v3_recent_authors/recent_gs` scores) |
 | `gs_crawler/dataset_stats.py` | Public GS dataset & freshness statistics for `/data` (and `/api/dataset-stats`) → Firestore `v3_dataset_stats/stats_gs` (rebuilt daily with percentiles/materialize and after Wikidata reloads) |
 | `gs_crawler/export.py` | The public CSV behind the app's `/data` page: one row per profiled author (metrics, their percentiles, PiP and PiP-AUC) from `ranked_author_current` and `ranked_author_pip_scores_current`. Rewritten in the weekly materialize run; the replaced copy goes to `archive/`; a result under `EXPORT_MIN_ROWS` is not published |
 | `gs_crawler/cache_invalidate.py` | Marks cached author profiles stale after crawls and percentile rebuilds by deleting their `v3_author_freshness` document: the frontend keeps serving the stored profile and enqueues a refresh on the next view. Deletes all four `v3_author_*` documents only for profiles that are gone (`purge=True`) and in the one-off schema migration (`invalidate_missing_pip`) |
-| `gs_crawler/main.py` | Job entry point: `CRAWL_MODE=refresh \| authors \| percentiles \| materialize \| deploy \| wikidata \| honors \| featured \| dataset_stats \| export \| invalidate_legacy_pip` |
+| `gs_crawler/main.py` | Job entry point: `CRAWL_MODE=refresh \| authors \| percentiles \| materialize \| deploy \| wikidata \| honors \| honor_discovery \| featured \| dataset_stats \| export \| invalidate_legacy_pip` |
 | `scripts/honor_rolls/` | Society rolls Wikidata does not record (INFORMS, Academy of Management, AIS, AFA and others): read the society's page, match names to known GS IDs, look the rest up on Google Scholar, load `gs_data.honor_rolls`, queue the unprofiled people. Run by hand; see its README |
 | `bigquery/gs_data/` | Snapshot tables, latest views (`authors_latest` leaves out `retired_profiles`: profiles Google Scholar no longer serves), one-off legacy seed |
 | `bigquery/gs_statistics/` | GS versions of the non-temporal analytics views, PiP peer-standing tables (`dist_pip_thresholds`, `dist_pip_scores`, `pip_standing_json`), field groups (`author_*fields`), and field-relative percentiles (`dist_pip_auc_scores_field`; `field_*` columns on `ranked_author_pip_scores_current` and `ranked_author_current`) |
@@ -246,6 +251,54 @@ pieces make the missing part a number:
   to `gs_data.honor_coverage`. A ledger that cannot be computed leaves the rest of `/data` as it is.
   First reading: 2,992 profiled authors hold a tracked honor, of 14,487 holders with a known GS ID; ACM
   Fellows 56% covered, INFORMS Fellows 52%, National Academy of Sciences 13%, most academies under 10%.
+
+The ledger measures the rolls the registry names. It says nothing about an honor nobody thought of, so a
+field whose fellowships are missing from the registry looks no worse than one that has them all. The
+**discovery report** (`gs_crawler/honor_discovery.py`, since 2027-01-02) looks for those honors at the end of
+every monthly `wikidata` run (`CRAWL_MODE=honor_discovery` runs it alone) and leaves the decision to a
+person: nothing enters the registry by itself.
+
+- *Census.* One QLever query reads every award (P166) and membership (P463) of every person with a GS ID
+  on Wikidata: 73,775 statements, 10,657 honors, 29,249 people. 1,109 honors have 10 such holders or more;
+  76 are in the registry. For each of the others a second query brings name, class, conferring body,
+  country and the number of all holders. QLever meters query time per client address (600 s an hour) and
+  answers 429 once it is spent; the module waits as long as the answer says, up to four times, which is
+  why the step runs last in the monthly job.
+- *Counts.* Per honor: everyone on Wikidata, those with a GS ID, the living, those in the dataset, the
+  living holders with no tracked honor (on Wikidata or on a society roll: the people the honor would add)
+  and those of them not crawled; the field of its profiled holders; their median PiP percentile.
+- *Screen.* Most of what the census finds is not an honor of distinction. The item's class or name sets
+  apart state orders and honorary titles (110), memberships not known to be by election (83), early-career
+  honors (49), grants and scholarships (29), honorary degrees (22), the plain membership of the body behind
+  a tracked fellowship (14: ACM, IEEE, APS members), media lists and paper awards; and 607 honors would add
+  fewer than 10 people (20 for a prize, whose laureates mostly hold a tracked honor already). Items set
+  apart stay in the table with the reason, since a rule can be wrong.
+- *One honor, several items.* A body (held under "member of") and its fellowship (under "award received")
+  are merged when the names agree once "Fellow of" and the like are set aside and the body is an academy.
+  An item that matches an honor already tracked (same body, same name, or conferred by a tracked academy)
+  is listed as a possible second item of that honor: 7 on 2027-01-02, with 90 people the rosters miss
+  ("Member of the National Academy of Medicine", "Fellow of the Academy of Social Sciences", "TWAS fellow"
+  and four more).
+- *Per field.* How many of the field's top authors (90th PiP percentile and up) hold a tracked honor, hold
+  only a candidate one, and are on Wikidata at all (49% in Medicine & Health, 74% in Social Sciences &
+  Humanities), and the untracked honors most of them hold, whatever those would add: for Psychology &
+  Cognitive Science, which has no honor in the registry, the William James Fellow Award, the APA
+  Distinguished Scientific Contribution award and the Cognitive Science Society and Society of Experimental
+  Psychologists fellowships.
+- *Leads and rejections* (`gs_crawler/honors_reviewed.csv`). Wikidata holds little of most society
+  fellowships, so those are found by a web search per field (prompt in `scripts/honor_rolls/README.md`) and
+  kept as leads with the page that lists the holders: 50 on 2027-01-02 for the eight fields outside computer
+  science, business and mathematics. Where a lead's Wikidata items are known the report shows what Wikidata
+  holds of the roll. Honors a person rejected are kept with the reason and never proposed again (10: media
+  lists, a teaching credential, a best-paper award, Clarivate Citation Laureates, and others).
+- *Output.* `gs_data.honor_candidates`, replaced on every run; `first_seen` is carried over, so a month's
+  new candidates are the rows with `first_seen = DATE(computed_at)`, and the job's log names them.
+  `python3 -m gs_crawler.honor_discovery --out report.md` writes the whole report for reading.
+  First run: 86 candidates (63 academies and fellowships, 23 prizes) that would add 2,894 living people
+  with a GS ID, 2,766 of them not crawled; the ten largest rolls account for 1,123 (the academies of South
+  Africa, New Zealand, Africa, Denmark, the Australian academies of social sciences, of health and medical
+  sciences and of technology and engineering, the Royal Academy of Engineering, the Biomedical Engineering
+  Society and AIMBE fellowships).
 
 ## Budget (SerpApi Big Data plan, $275/month, 30,000 searches/month, since 2027-01-02)
 

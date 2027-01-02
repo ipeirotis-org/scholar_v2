@@ -87,6 +87,33 @@ CREATE TABLE IF NOT EXISTS `scholar-version2.gs_data.honor_coverage` (
   coverage FLOAT64              -- crawled / denominator
 );
 
+-- Honors the registry does not track yet (gs_crawler/honor_discovery.py): every award or membership that
+-- 10 or more people with a GS ID hold on Wikidata and that is neither in honors_registry.csv nor rejected
+-- in honors_reviewed.csv. Replaced in the monthly wikidata run; first_seen is carried over, so
+-- `WHERE first_seen = DATE(computed_at) AND screen = '' AND related = ''` gives a month's new candidates.
+CREATE TABLE IF NOT EXISTS `scholar-version2.gs_data.honor_candidates` (
+  computed_at TIMESTAMP NOT NULL,
+  item STRING NOT NULL,            -- Wikidata item; several joined by | when they are one honor
+  name STRING,
+  description STRING,
+  classes STRING,                  -- what the item is an instance of, joined by ' | '
+  conferred_by STRING,
+  country STRING,
+  kind STRING,                     -- a guess: academy | fellowship | prize | early_career | ''
+  field STRING,                    -- field groups of its profiled holders, 'All fields' or ''
+  holders INT64,                   -- everyone Wikidata lists for it
+  with_scholar_id INT64 NOT NULL,
+  living INT64 NOT NULL,           -- of those with a GS ID
+  in_dataset INT64 NOT NULL,
+  without_tracked_honor INT64 NOT NULL,  -- living, with a GS ID, holding no honor of the registry
+  to_crawl INT64 NOT NULL,         -- of those, not in authors_latest
+  median_percentile FLOAT64,       -- PiP percentile of its holders in the dataset
+  top_share FLOAT64,               -- share of them at or above the 90th percentile
+  screen STRING,                   -- why it is set apart ('' = proposed)
+  related STRING,                  -- registry slug when it looks like a second item of a tracked honor
+  first_seen DATE NOT NULL
+);
+
 -- Honor rolls read from society pages (scripts/honor_rolls/): one row per person per honor.
 -- scholar_id is NULL until the name is tied to a Google Scholar profile. Replaced per honor by
 -- scripts/honor_rolls/queue_roll.py, which also queues the unprofiled people in refresh_queue.

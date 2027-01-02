@@ -115,3 +115,20 @@ def no_real_honor_coverage(monkeypatch):
 
     monkeypatch.setattr(honor_coverage, "bigquery", SimpleNamespace(
         Client=refuse, LoadJobConfig=honor_coverage.bigquery.LoadJobConfig))
+
+
+@pytest.fixture(autouse=True)
+def no_real_honor_discovery(monkeypatch):
+    """The discovery report queries Wikidata and BigQuery and replaces a table: its tests pass their own
+    session and client."""
+    from gs_crawler import honor_discovery
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("honor_discovery needs an explicit session and client in tests")
+
+    monkeypatch.setattr(honor_discovery, "requests", SimpleNamespace(
+        Session=refuse, RequestException=honor_discovery.requests.RequestException))
+    monkeypatch.setattr(honor_discovery, "bigquery", SimpleNamespace(
+        Client=refuse, LoadJobConfig=honor_discovery.bigquery.LoadJobConfig,
+        SchemaField=honor_discovery.bigquery.SchemaField))
+    monkeypatch.setattr(honor_discovery.time, "sleep", lambda s: None)
