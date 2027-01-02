@@ -103,11 +103,21 @@ def candidates_query(include_coauthors=True):
                'coauthor' AS new_source
         FROM new_coauthors""" if include_coauthors else ""
     return f"""
-        WITH pending AS (
+        WITH last_failure AS (
+          SELECT scholar_id, MAX(failed_at) AS failed_at FROM {failures} GROUP BY scholar_id
+        ),
+        pending AS (
+          -- Queued requests not served yet. One whose crawl failed after it was made (no
+          -- profile behind the ID, too many pages) waits out the cooldown instead of being
+          -- tried, and paid for, in every run (2027-01-02: two IDs had failed 83 times each).
+          -- A newer request for the same author is tried at once.
           SELECT q.scholar_id, MIN(q.requested_at) AS requested_at
           FROM {queue} q
           LEFT JOIN {latest} a USING (scholar_id)
-          WHERE a.fetched_at IS NULL OR a.fetched_at < q.requested_at
+          LEFT JOIN last_failure f USING (scholar_id)
+          WHERE (a.fetched_at IS NULL OR a.fetched_at < q.requested_at)
+            AND (f.failed_at IS NULL OR f.failed_at < q.requested_at
+                 OR f.failed_at < TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL @cooldown_days DAY))
           GROUP BY q.scholar_id
         ),
         failed AS (

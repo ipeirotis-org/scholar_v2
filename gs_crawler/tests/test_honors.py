@@ -125,6 +125,14 @@ class TestSchedulerOrder:
         # Still never the dead or politicians.
         assert "AND w.died IS NOT TRUE AND w.is_politician IS NOT TRUE" in sql
 
+    def test_a_queued_author_whose_crawl_failed_waits_out_the_cooldown(self):
+        sql = scheduler.candidates_query()
+        pending = sql[sql.index("pending AS ("):sql.index("failed AS (")]
+        assert "LEFT JOIN last_failure f USING (scholar_id)" in pending
+        # Tried again when requested anew after the failure, or once the cooldown is over.
+        assert "f.failed_at IS NULL OR f.failed_at < q.requested_at" in pending
+        assert "f.failed_at < TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL @cooldown_days DAY)" in pending
+
     def test_honors_table_is_created_if_missing(self):
         sql = scheduler.honors_migration_sql()
         assert "CREATE TABLE IF NOT EXISTS `scholar-version2.gs_data.wikidata_honors`" in sql
